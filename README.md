@@ -2,6 +2,10 @@
 
 Unity 6000.3.24f1
 
+## IMPORTANTE!!!
+
+Lembrar de fechar a Unity quando for fazer pull de algum commit, pois ela não dá reload automático quando o commit entra e pode gerar confusões   :D
+
 ## Estrutura do projeto
 
 Todo o conteúdo do jogo fica organizado dentro de `Assets/_Project/`. O prefixo `_` mantém essa pasta no topo da lista de pastas em alfabética dentro da Unity, dando um destaque para ela ou qualquer outra que queira fazer isso.
