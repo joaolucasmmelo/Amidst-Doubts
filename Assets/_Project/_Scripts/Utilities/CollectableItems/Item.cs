@@ -8,6 +8,9 @@ public class Item
 
     public Sprite icon;
 
+    public int gridX;
+    public int gridY;
+
     public Item(string itemName, int width, int height, Sprite icon)
     {
         this.itemName = itemName;
