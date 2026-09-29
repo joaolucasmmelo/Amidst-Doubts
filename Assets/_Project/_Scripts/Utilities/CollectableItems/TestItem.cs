@@ -2,20 +2,20 @@ using UnityEngine;
 
 public class TestItem : MonoBehaviour, IInteractable
 {
-    // Start is called once before the first execution of Update after the MonoBehaviour is created
-    void Start()
-    {
-        
-    }
+    public string itemName;
+    public int width;
+    public int height;
 
-    // Update is called once per frame
-    void Update()
-    {
-        
-    }
-
+    public Sprite icon;
+    
     public void Interact()
     {
-        Destroy(gameObject);
+        Item item = new Item(itemName, width, height, icon);
+        PlayerInventory inventory = FindFirstObjectByType<PlayerInventory>();
+        if (inventory.AddItem(item))
+        {
+            Destroy(gameObject);
+        }
+        
     }
 }
