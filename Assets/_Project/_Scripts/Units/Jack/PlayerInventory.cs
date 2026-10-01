@@ -1,10 +1,15 @@
 using UnityEngine;
 using System.Collections.Generic;
+using UnityEngine.InputSystem;
 
 public class PlayerInventory : MonoBehaviour
 {
     public Grid grid;
     public List<Item> items = new List<Item>();
+    [SerializeField] InputActionReference inventoryAction;
+    bool inventoryOpen = false;
+
+    [SerializeField] TestMovement playerMovement;
 
     public GameObject cellPrefab;
     public Transform inventoryPanel;
@@ -14,6 +19,7 @@ public class PlayerInventory : MonoBehaviour
     public Transform itemContainer;
     void Start()
     {
+        
         grid = new Grid(6, 5, 1f, Vector3.zero);
 
         for(int y = 0; y < 6; y++)
@@ -24,12 +30,19 @@ public class PlayerInventory : MonoBehaviour
                 
             }
         }
+        inventoryOpen = true;
+        playerMovement.inventoryOpen = true;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
     }
 
     
     void Update()
     {
-        
+        if (inventoryAction.action.WasPressedThisFrame())
+        {
+            ToggleInventory();
+        }
     }
 
     public bool AddItem(Item item)
@@ -69,5 +82,64 @@ public class PlayerInventory : MonoBehaviour
         int index = y * 6 + x;
 
         return gridContainer.GetChild(index);
+    }
+    void OnEnable()
+    {
+        inventoryAction.action.Enable();
+    }
+
+    void OnDisable()
+    {
+        inventoryAction.action.Disable();
+    }
+    void ToggleInventory()
+    {
+        inventoryOpen = !inventoryOpen;
+        playerMovement.inventoryOpen = inventoryOpen;
+
+        inventoryPanel.gameObject.SetActive(inventoryOpen);
+
+        if (inventoryOpen)
+        {
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+        else
+        {
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
+    }
+    public void RemoveItemFromGrid(Item item)
+    {
+        grid.RemoveItem(item);
+    }
+    public void GetGridPosition(Vector2 screenPosition, out int x, out int y)
+    {
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(
+            gridContainer as RectTransform,
+            screenPosition,
+            null,
+            out Vector2 localPosition
+        );
+
+        x = Mathf.FloorToInt(localPosition.x / 52f);
+        y = Mathf.FloorToInt(-localPosition.y / 52f);
+    }
+    public bool CanPlaceItemAt(Item item, int x, int y)
+    {
+        return grid.CanPlaceItem(x, y, item.width, item.height);
+    }
+    public bool PlaceItem(Item item, int x, int y)
+    {
+        if (!grid.CanPlaceItem(x, y, item.width, item.height))
+            return false;
+
+        grid.PlaceItem(x, y, item);
+
+        item.gridX = x;
+        item.gridY = y;
+
+        return true;
     }
 }

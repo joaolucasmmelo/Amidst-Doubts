@@ -3,6 +3,7 @@ using UnityEngine.InputSystem;
 
 public class TestMovement : MonoBehaviour
 {
+    public bool inventoryOpen = false;
     [Header("Input Actions")]
     public InputActionReference moveAction;
     public InputActionReference lookAction;
@@ -52,6 +53,8 @@ public class TestMovement : MonoBehaviour
 
     private void ProcessLook()
     {
+        if (inventoryOpen) return;
+
         if (playerCamera == null || lookAction == null) return;
 
         Vector2 lookInput = lookAction.action.ReadValue<Vector2>();
@@ -61,6 +64,7 @@ public class TestMovement : MonoBehaviour
 
         cameraPitch -= mouseY;
         cameraPitch = Mathf.Clamp(cameraPitch, -verticalLookLimit, verticalLookLimit);
+
         playerCamera.localRotation = Quaternion.Euler(cameraPitch, 0f, 0f);
 
         transform.Rotate(Vector3.up * mouseX);
