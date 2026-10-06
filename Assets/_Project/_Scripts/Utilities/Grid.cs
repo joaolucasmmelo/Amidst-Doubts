@@ -11,6 +11,7 @@ public class Grid
     TextMesh[,] debugTextArray;
     Vector3 originPosition;
 
+    // Constructor to initialize the grid with specified dimensions, cell size, and origin position
     public Grid(int width, int height, float cellSize, Vector3 originPosition)
     {
         this.width = width;
@@ -32,15 +33,18 @@ public class Grid
             Debug.DrawLine(GetWorldPosition(width, 0), GetWorldPosition(width, height), Color.white, 100f);
         }
     }
+    // Returns the world position of a grid cell based on its x and y indices
     Vector3 GetWorldPosition(int x, int y)
     {
         return new Vector3(x, y) * cellSize + originPosition;
     }
+    // Converts a world position to grid coordinates (x, y) based on the cell size and origin position
     public void GetXY(Vector3 worldPosition, out int x, out int y)
     {
         x = Mathf.FloorToInt((worldPosition - originPosition).x / cellSize);
         y = Mathf.FloorToInt((worldPosition - originPosition).y / cellSize);
     }
+    // Sets the value of a grid cell at the specified x and y indices, updating the debug text accordingly
     public void SetValue(int x, int y, Item value)
     {
         if (x >= 0 && y >= 0 && x < width && y < height)
@@ -49,12 +53,14 @@ public class Grid
             debugTextArray[x, y].text = value != null ? "1" : "0";
         }
     }
+    // Sets the value of a grid cell based on a world position, converting it to grid coordinates first
     public void SetValue(Vector3 worldPosition, Item value)
     {
         int x, y;
         GetXY(worldPosition, out x, out y);
         SetValue(x, y, value);
     }
+    // Retrieves the value of a grid cell at the specified x and y indices, returning null if the indices are out of bounds
     public Item GetValue(int x, int y)
     {
         if (x >= 0 && y >= 0 && x < width && y < height)
@@ -66,13 +72,14 @@ public class Grid
             return null;
         }
     }
+    // Retrieves the value of a grid cell based on a world position, converting it to grid coordinates first
     public Item GetValue(Vector3 worldPosition)
     {
         int x, y;
         GetXY(worldPosition, out x, out y);
         return GetValue(x, y);
     }
-
+    // Checks if a grid cell at the specified x and y indices is empty (null), returning false if the indices are out of bounds
     public bool IsEmpty(int x, int y)
     {
         if(x < 0 || y < 0 || x >= width || y >= height)
@@ -84,6 +91,7 @@ public class Grid
             return gridArray[x, y] == null;
         }
     }
+    // Checks if an item can be placed at the specified starting grid coordinates (startX, startY) with the given width and height, ensuring all required cells are empty
     public bool CanPlaceItem(int startX, int startY, int itemWidth, int itemHeight)
     {
         for (int i = 0; i < itemWidth; i++)
@@ -98,6 +106,7 @@ public class Grid
         }
         return true;
     }
+    // Places an item at the specified starting grid coordinates (startX, startY) if it can be placed, updating the grid cells accordingly
     public void PlaceItem(int startX, int startY, Item item)
     {
         if(!CanPlaceItem(startX, startY, item.width, item.height))
@@ -113,6 +122,7 @@ public class Grid
             }
         }
     }
+    // Removes an item from the grid by iterating through all grid cells and setting the value to null for any cell that contains the specified item
     public void RemoveItem(Item item)
     {
         for (int x = 0; x < width; x++)

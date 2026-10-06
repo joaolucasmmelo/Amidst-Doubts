@@ -1109,6 +1109,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d1b5aa91c18bf564a8ebd6163ec20f79, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TestMovement
+  inventoryOpen: 0
   moveAction: {fileID: -1680190386980627800, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   lookAction: {fileID: -5630151704836100654, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   jumpAction: {fileID: -2099379676528639254, guid: 052faaac586de48259a63d0c4782560b, type: 3}
@@ -1251,6 +1252,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fdf2b2f0b532eb947a2091ac6f5793b5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerInventory
+  inventoryAction: {fileID: -5668803954815603352, guid: 052faaac586de48259a63d0c4782560b, type: 3}
+  playerMovement: {fileID: 2065382975}
   cellPrefab: {fileID: 1987622828794541345, guid: 7b85fd2cbac28d048aea8b080b83f722, type: 3}
   inventoryPanel: {fileID: 1165475839}
   itemUIPrefab: {fileID: 3818465117096991840, guid: dd666e20aedfdec478f5519c300c6107, type: 3}

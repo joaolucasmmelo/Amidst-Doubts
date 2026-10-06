@@ -11,6 +11,7 @@ public class Item
     public int gridX;
     public int gridY;
 
+    // Constructor to initialize the item with its name, dimensions, and icon
     public Item(string itemName, int width, int height, Sprite icon)
     {
         this.itemName = itemName;
