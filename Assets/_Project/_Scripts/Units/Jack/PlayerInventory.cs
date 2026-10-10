@@ -1,15 +1,18 @@
 using UnityEngine;
 using System.Collections.Generic;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
 public class PlayerInventory : MonoBehaviour
 {
     public Grid grid;
     public List<Item> items = new List<Item>();
     [SerializeField] InputActionReference inventoryAction;
-    bool inventoryOpen = false;
+    public bool inventoryOpen = false;
 
     [SerializeField] TestMovement playerMovement;
+    [SerializeField] GameObject pickupPanel;
+    [SerializeField] Image itemPreviewImage;
 
     public GameObject cellPrefab;
     public Transform inventoryPanel;
@@ -17,14 +20,18 @@ public class PlayerInventory : MonoBehaviour
     public Transform gridContainer;
 
     public Transform itemContainer;
+    public Item pendingItem;
+    public GameObject pendingWorldObject;
+    public ItemUI pendingItemUI;
+
     void Start()
     {
         // Initialize the grid with 6 columns, 5 rows, cell size of 1f, and origin at (0,0,0) [PENDING INVENTORY SIZE DISCUSSION]
         grid = new Grid(6, 5, 1f, Vector3.zero);
 
-        for(int y = 0; y < 6; y++)
+        for(int y = 0; y < 5; y++)
         {
-            for (int x = 0; x < 5; x++)
+            for (int x = 0; x < 6; x++)
             {
                 Instantiate(cellPrefab, gridContainer);
                 
@@ -111,6 +118,7 @@ public class PlayerInventory : MonoBehaviour
         }
         else
         {
+            CancelPendingPickup();
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
         }
@@ -142,7 +150,10 @@ public class PlayerInventory : MonoBehaviour
     public bool PlaceItem(Item item, int x, int y)
     {
         if (!grid.CanPlaceItem(x, y, item.width, item.height))
+        {
             return false;
+        }
+            
 
         grid.PlaceItem(x, y, item);
 
@@ -150,5 +161,64 @@ public class PlayerInventory : MonoBehaviour
         item.gridY = y;
 
         return true;
+    }
+    // Initiates the item pickup process, creating a pending item UI and opening the inventory if it is not already open
+    public void BeginItemPickup(Item item, GameObject worldObject)
+    {
+        if(pendingItem != null)
+        {
+            return;
+        }
+        pendingItem = item;
+        pendingWorldObject = worldObject;
+        if(!inventoryOpen)
+        {
+            ToggleInventory();
+        }
+        pickupPanel.SetActive(true);
+
+        ItemUI previewItemUI = itemPreviewImage.GetComponent<ItemUI>();
+        previewItemUI.SetPickupPreview(item);
+    }
+    // Completes the pending item pickup process, adding the item to the inventory, destroying the world object, and updating the UI accordingly
+    public void CompletePendingPickup(Item item)
+    {
+        if (pendingItem != item)
+        {
+            return;
+        }
+
+        items.Add(item);
+
+        Destroy(pendingWorldObject);
+        GameObject newPreview = Instantiate(itemUIPrefab, pickupPanel.transform);
+
+        RectTransform previewRect = newPreview.GetComponent<RectTransform>();
+
+        previewRect.anchorMin = new Vector2(0.5f, 0.5f);
+        previewRect.anchorMax = new Vector2(0.5f, 0.5f);
+        previewRect.pivot = new Vector2(0.5f, 0.5f);
+        previewRect.anchoredPosition = new Vector2(0, 40);
+
+        itemPreviewImage = newPreview.GetComponent<Image>();
+        pickupPanel.SetActive(false);
+        pendingItem = null;
+        pendingWorldObject = null;
+        pendingItemUI = null;
+    }
+    // Cancels the pending item pickup process, clearing the pending state and hiding the pickup panel
+    public void CancelPendingPickup()
+    {
+        if (pendingItem == null)
+        {
+            return;
+        }
+            
+
+        pendingItem = null;
+        pendingWorldObject = null;
+        pendingItemUI = null;
+
+        pickupPanel.SetActive(false);
     }
 }
