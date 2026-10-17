@@ -1,0 +1,62 @@
+using UnityEngine;
+using System.Collections.Generic;
+
+// Owns the inventory data: which items the player has and where they are in the grid
+public class Inventory : MonoBehaviour
+{
+    [SerializeField] int width = 6;
+    [SerializeField] int height = 5;
+
+    InventoryGrid grid;
+    readonly List<Item> items = new List<Item>();
+
+    public int Width => grid.Width;
+    public int Height => grid.Height;
+    public IReadOnlyList<Item> Items => items;
+
+    // Creates the grid in Awake so it is ready before any UI reads it in Start
+    void Awake()
+    {
+        grid = new InventoryGrid(width, height);
+    }
+
+    // Checks if the item fits at the grid coordinates (x, y)
+    public bool CanPlace(Item item, int x, int y)
+    {
+        return grid.CanPlace(x, y, item.width, item.height);
+    }
+
+    // Places the item at (x, y), registering it in the inventory if it is new
+    public bool TryPlace(Item item, int x, int y)
+    {
+        if (!grid.TryPlace(item, x, y))
+        {
+            return false;
+        }
+
+        item.gridX = x;
+        item.gridY = y;
+
+        if (!items.Contains(item))
+        {
+            items.Add(item);
+        }
+        return true;
+    }
+
+    // Places the item in the first free spot available
+    public bool TryAdd(Item item)
+    {
+        if (!grid.TryFindFreeSpot(item.width, item.height, out int x, out int y))
+        {
+            return false;
+        }
+        return TryPlace(item, x, y);
+    }
+
+    // Frees the cells of the item while keeping it in the inventory (used while it is being moved)
+    public void RemoveFromGrid(Item item)
+    {
+        grid.Remove(item);
+    }
+}

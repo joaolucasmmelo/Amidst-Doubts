@@ -3,7 +3,9 @@ using UnityEngine.InputSystem;
 
 public class TestMovement : MonoBehaviour
 {
-    public bool inventoryOpen = false;
+    [SerializeField] InventoryUI inventoryUI;
+    bool inventoryOpen = false;
+
     [Header("Input Actions")]
     public InputActionReference moveAction;
     public InputActionReference lookAction;
@@ -28,6 +30,7 @@ public class TestMovement : MonoBehaviour
         if (moveAction != null) moveAction.action.Enable();
         if (lookAction != null) lookAction.action.Enable();
         if (jumpAction != null) jumpAction.action.Enable();
+        if (inventoryUI != null) inventoryUI.OnOpenChanged += HandleInventoryOpenChanged;
     }
 
     private void OnDisable()
@@ -35,14 +38,17 @@ public class TestMovement : MonoBehaviour
         if (moveAction != null) moveAction.action.Disable();
         if (lookAction != null) lookAction.action.Disable();
         if (jumpAction != null) jumpAction.action.Disable();
+        if (inventoryUI != null) inventoryUI.OnOpenChanged -= HandleInventoryOpenChanged;
+    }
+
+    private void HandleInventoryOpenChanged(bool open)
+    {
+        inventoryOpen = open;
     }
 
     private void Start()
     {
         controller = GetComponent<CharacterController>();
-
-        Cursor.lockState = CursorLockMode.Locked;
-        Cursor.visible = false;
     }
 
     private void Update()
@@ -72,6 +78,8 @@ public class TestMovement : MonoBehaviour
 
     private void ProcessMovement()
     {
+        if (inventoryOpen) return;
+
         if (moveAction == null) return;
 
         bool isGrounded = controller.isGrounded;

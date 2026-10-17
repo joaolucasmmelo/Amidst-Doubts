@@ -13,8 +13,8 @@ public class TestItem : MonoBehaviour, IInteractable
     {
         Item item = new Item(itemName, width, height, icon);
 
-        PlayerInventory inventory = FindFirstObjectByType<PlayerInventory>();
+        InventoryUI inventoryUI = FindFirstObjectByType<InventoryUI>();
 
-        inventory.BeginItemPickup(item, gameObject);
+        inventoryUI.BeginItemPickup(item, gameObject);
     }
 }
