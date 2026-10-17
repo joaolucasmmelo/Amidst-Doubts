@@ -44,6 +44,8 @@ GameObject:
   - component: {fileID: 6284287975686263065}
   - component: {fileID: 4543716949019911683}
   - component: {fileID: 3974224789180106375}
+  - component: {fileID: 4307346993275627912}
+  - component: {fileID: 1824564043719888851}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -177,6 +179,14 @@ MonoBehaviour:
       m_Calls: []
     m_ActionId: 9caa3d8a-6b2f-4e8e-8bad-6ede561bd9be
     m_ActionName: UI/TrackedDeviceOrientation
+  - m_PersistentCalls:
+      m_Calls: []
+    m_ActionId: 852140f2-7766-474d-8707-702459ba45f3
+    m_ActionName: 'Player/Interact[/Keyboard/e,/XInputControllerWindows/buttonNorth]'
+  - m_PersistentCalls:
+      m_Calls: []
+    m_ActionId: 461b1eeb-df9a-42c3-a2b7-4ffb4e1fd4c3
+    m_ActionName: 'Player/Inventory[/Keyboard/tab]'
   m_NeverAutoSwitchControlSchemes: 0
   m_DefaultControlScheme: Keyboard&Mouse
   m_DefaultActionMap: Player
@@ -222,6 +232,35 @@ MonoBehaviour:
   speed: 8
   gravity: -9.8
   orientation: {fileID: 6716322135435176962}
+--- !u!114 &4307346993275627912
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 112734115373780076}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 77872dcce8d81be438ca3744fdb95747, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Inventory
+  width: 6
+  height: 5
+--- !u!114 &1824564043719888851
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 112734115373780076}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cc1ae75dac51d8b47b41a50074bcf834, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerInteractor
+  interactorSource: {fileID: 4570764967460593899}
+  interactRange: 10
+  interactAction: {fileID: 1781555164194001046, guid: 052faaac586de48259a63d0c4782560b, type: 3}
 --- !u!1 &2206270387977074501
 GameObject:
   m_ObjectHideFlags: 0

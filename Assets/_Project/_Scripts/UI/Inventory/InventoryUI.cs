@@ -1,0 +1,205 @@
+using System;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+// Visual side of the inventory: opening/closing, layout, item UIs and the pending pickup flow
+public class InventoryUI : MonoBehaviour
+{
+    [SerializeField] Inventory inventory;
+    [SerializeField] InputActionReference inventoryAction;
+
+    [Header("Layout")]
+    [SerializeField] float cellSize = 50f;
+    [SerializeField] float cellSpacing = 2f;
+
+    [Header("References")]
+    [SerializeField] GameObject inventoryPanel;
+    [SerializeField] RectTransform gridContainer;
+    [SerializeField] RectTransform itemContainer;
+    [SerializeField] GameObject cellPrefab;
+    [SerializeField] ItemUI itemUIPrefab;
+
+    [Header("Pickup")]
+    [SerializeField] GameObject pickupPanel;
+    [SerializeField] ItemUI pickupPreview;
+
+    public bool IsOpen { get; private set; }
+    public event Action<bool> OnOpenChanged;
+
+    public RectTransform ItemContainer => itemContainer;
+
+    Item pendingItem;
+    GameObject pendingWorldObject;
+
+    // Distance between the start of one cell and the start of the next
+    float CellPitch => cellSize + cellSpacing;
+
+    // Enables the inventory action when the script is enabled
+    void OnEnable()
+    {
+        inventoryAction.action.Enable();
+    }
+
+    // Disables the inventory action when the script is disabled
+    void OnDisable()
+    {
+        inventoryAction.action.Disable();
+    }
+
+    // Creates the visual cells and starts with the inventory closed
+    void Start()
+    {
+        for (int i = 0; i < inventory.Width * inventory.Height; i++)
+        {
+            Instantiate(cellPrefab, gridContainer);
+        }
+        SetOpen(false);
+    }
+
+    // Toggles the inventory when the inventory action is pressed
+    void Update()
+    {
+        if (inventoryAction.action.WasPressedThisFrame())
+        {
+            SetOpen(!IsOpen);
+        }
+    }
+
+    // Opens or closes the inventory, pausing the game and freeing the cursor while it is open
+    public void SetOpen(bool open)
+    {
+        IsOpen = open;
+        inventoryPanel.SetActive(open);
+
+        Time.timeScale = open ? 0f : 1f;
+        Cursor.lockState = open ? CursorLockMode.None : CursorLockMode.Locked;
+        Cursor.visible = open;
+
+        if (!open)
+        {
+            CancelPendingPickup();
+        }
+
+        OnOpenChanged?.Invoke(open);
+    }
+
+    // Adds an item directly to the first free spot and creates its UI
+    public bool AddItem(Item item)
+    {
+        if (!inventory.TryAdd(item))
+        {
+            return false;
+        }
+        SpawnItemUI(item);
+        return true;
+    }
+
+    // Starts the pickup of a world item, showing it in the pickup panel until the player drags it into the grid
+    public void BeginItemPickup(Item item, GameObject worldObject)
+    {
+        if (pendingItem != null)
+        {
+            return;
+        }
+        pendingItem = item;
+        pendingWorldObject = worldObject;
+
+        if (!IsOpen)
+        {
+            SetOpen(true);
+        }
+        pickupPanel.SetActive(true);
+        pickupPreview.Setup(this, item, true);
+    }
+
+    // Cancels the pending pickup, leaving the world item where it is
+    public void CancelPendingPickup()
+    {
+        if (pendingItem == null)
+        {
+            return;
+        }
+        pendingItem = null;
+        pendingWorldObject = null;
+        pickupPanel.SetActive(false);
+    }
+
+    // Called by ItemUI when a drag starts; frees the item's cells so it can be dropped elsewhere
+    public void BeginItemDrag(ItemUI itemUI)
+    {
+        if (!itemUI.IsPickupPreview)
+        {
+            inventory.RemoveFromGrid(itemUI.Item);
+        }
+    }
+
+    // Called by ItemUI when a drag ends; places the item under the cursor or sends it back
+    public void EndItemDrag(ItemUI itemUI, Vector2 screenPosition)
+    {
+        ScreenToCell(screenPosition, out int x, out int y);
+        bool placed = inventory.TryPlace(itemUI.Item, x, y);
+
+        if (itemUI.IsPickupPreview)
+        {
+            itemUI.ReturnToOrigin();
+            if (placed)
+            {
+                CompletePendingPickup();
+            }
+            return;
+        }
+
+        if (!placed)
+        {
+            // Item position was not changed, so it goes back to where it was
+            inventory.TryPlace(itemUI.Item, itemUI.Item.gridX, itemUI.Item.gridY);
+        }
+        SnapToGrid(itemUI);
+    }
+
+    // Finishes the pending pickup after the item was placed in the grid
+    void CompletePendingPickup()
+    {
+        SpawnItemUI(pendingItem);
+        Destroy(pendingWorldObject);
+
+        pendingItem = null;
+        pendingWorldObject = null;
+        pickupPanel.SetActive(false);
+    }
+
+    // Creates the UI for an item already placed in the grid
+    void SpawnItemUI(Item item)
+    {
+        ItemUI itemUI = Instantiate(itemUIPrefab, itemContainer);
+        itemUI.Setup(this, item, false);
+        SnapToGrid(itemUI);
+    }
+
+    // Moves the item UI to the cell stored in its item
+    void SnapToGrid(ItemUI itemUI)
+    {
+        itemUI.SetGridPosition(itemContainer, CellToAnchoredPosition(itemUI.Item.gridX, itemUI.Item.gridY));
+    }
+
+    // Converts a screen position to grid coordinates (x, y)
+    public void ScreenToCell(Vector2 screenPosition, out int x, out int y)
+    {
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(gridContainer, screenPosition, null, out Vector2 localPosition);
+
+        x = Mathf.FloorToInt(localPosition.x / CellPitch);
+        y = Mathf.FloorToInt(-localPosition.y / CellPitch);
+    }
+
+    // Converts grid coordinates (x, y) to the anchored position of the top-left corner of the cell
+    public Vector2 CellToAnchoredPosition(int x, int y)
+    {
+        return new Vector2(x * CellPitch, -y * CellPitch);
+    }
+
+    // Size in pixels an item occupies, covering its cells and the spacing between them
+    public Vector2 GetItemSize(Item item)
+    {
+        return new Vector2(item.width * CellPitch - cellSpacing, item.height * CellPitch - cellSpacing);
+    }
+}

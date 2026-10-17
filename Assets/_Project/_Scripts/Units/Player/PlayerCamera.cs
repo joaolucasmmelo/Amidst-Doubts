@@ -22,6 +22,9 @@ public class PlayerCamera : MonoBehaviour
 
     public void Update()
     {
+        // Game is paused (e.g. inventory open)
+        if (Time.timeScale == 0f) return;
+
         if (Mouse.current == null) return;
 
         float mouseX = Mouse.current.delta.x.ReadValue() * sensX;
