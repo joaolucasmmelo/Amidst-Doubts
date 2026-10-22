@@ -3,8 +3,8 @@ using UnityEngine.InputSystem;
 
 public class PlayerCamera : MonoBehaviour
 {
-    [SerializeField] private float sensX;
-    [SerializeField] private float sensY;
+    [SerializeField] private float sensX = 0.5f;
+    [SerializeField] private float sensY = 0.5f;
 
     public Transform orientation;
 
@@ -15,9 +15,6 @@ public class PlayerCamera : MonoBehaviour
     {
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
-
-        sensX = 0.5f;
-        sensY = 0.5f;
     }
 
     public void Update()

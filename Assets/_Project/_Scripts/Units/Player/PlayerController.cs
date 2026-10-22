@@ -3,7 +3,7 @@ using UnityEngine.InputSystem;
 
 public class PlayerController : MonoBehaviour
 {
-    [SerializeField] private float speed = 8f;
+    [SerializeField] private float speed = 4f;
     [SerializeField] private float gravity = -9.8f;
     [SerializeField] private Transform orientation;
 
