@@ -7,6 +7,7 @@ public class InventoryUI : MonoBehaviour
 {
     [SerializeField] Inventory inventory;
     [SerializeField] InputActionReference inventoryAction;
+    [SerializeField] InputActionReference rotateAction;
 
     [Header("Layout")]
     [SerializeField] float cellSize = 50f;
@@ -26,6 +27,11 @@ public class InventoryUI : MonoBehaviour
     public bool IsOpen { get; private set; }
     public event Action<bool> OnOpenChanged;
 
+    readonly Vector3[] cornersBuffer = new Vector3[4];
+
+    ItemUI draggedItemUI;
+    bool dragStartRotated;
+
     public RectTransform ItemContainer => itemContainer;
 
     Item pendingItem;
@@ -38,12 +44,14 @@ public class InventoryUI : MonoBehaviour
     void OnEnable()
     {
         inventoryAction.action.Enable();
+        rotateAction.action.Enable();
     }
 
     // Disables the inventory action when the script is disabled
     void OnDisable()
     {
         inventoryAction.action.Disable();
+        rotateAction.action.Disable();
     }
 
     // Creates the visual cells and starts with the inventory closed
@@ -62,6 +70,10 @@ public class InventoryUI : MonoBehaviour
         if (inventoryAction.action.WasPressedThisFrame())
         {
             SetOpen(!IsOpen);
+        }
+        if (draggedItemUI != null && !draggedItemUI.IsPickupPreview && rotateAction.action.WasPressedThisFrame())
+        {
+            draggedItemUI.Rotate();
         }
     }
 
@@ -97,17 +109,14 @@ public class InventoryUI : MonoBehaviour
     // Starts the pickup of a world item, showing it in the pickup panel until the player drags it into the grid
     public void BeginItemPickup(Item item, GameObject worldObject)
     {
-        if (pendingItem != null)
+        if (IsOpen)
         {
             return;
         }
         pendingItem = item;
         pendingWorldObject = worldObject;
 
-        if (!IsOpen)
-        {
-            SetOpen(true);
-        }
+        SetOpen(true);
         pickupPanel.SetActive(true);
         pickupPreview.Setup(this, item, true);
     }
@@ -127,6 +136,8 @@ public class InventoryUI : MonoBehaviour
     // Called by ItemUI when a drag starts; frees the item's cells so it can be dropped elsewhere
     public void BeginItemDrag(ItemUI itemUI)
     {
+        draggedItemUI = itemUI;
+        dragStartRotated = itemUI.Item.isRotated;
         if (!itemUI.IsPickupPreview)
         {
             inventory.RemoveFromGrid(itemUI.Item);
@@ -136,9 +147,15 @@ public class InventoryUI : MonoBehaviour
     // Called by ItemUI when a drag ends; places the item under the cursor or sends it back
     public void EndItemDrag(ItemUI itemUI, Vector2 screenPosition)
     {
-        ScreenToCell(screenPosition, out int x, out int y);
+        draggedItemUI = null;
+        ItemTopLeftToCell(itemUI, out int x, out int y);
+        ScreenToCell(screenPosition, out int cursorX, out int cursorY);
+        Vector3 pivotLocal = itemContainer.InverseTransformPoint(itemUI.RectTransform.position);
+        
+        
         bool placed = inventory.TryPlace(itemUI.Item, x, y);
 
+        // If the item is a pickup preview, it will be placed in the grid and the pending pickup will be completed
         if (itemUI.IsPickupPreview)
         {
             itemUI.ReturnToOrigin();
@@ -148,11 +165,16 @@ public class InventoryUI : MonoBehaviour
             }
             return;
         }
-
+        // If the item was not placed, it will be returned to its original position and orientation
         if (!placed)
         {
+            if(itemUI.Item.isRotated != dragStartRotated)
+            {
+                itemUI.Item.Rotate();
+            }
             // Item position was not changed, so it goes back to where it was
             inventory.TryPlace(itemUI.Item, itemUI.Item.gridX, itemUI.Item.gridY);
+            
         }
         SnapToGrid(itemUI);
     }
@@ -166,6 +188,7 @@ public class InventoryUI : MonoBehaviour
         pendingItem = null;
         pendingWorldObject = null;
         pickupPanel.SetActive(false);
+        
     }
 
     // Creates the UI for an item already placed in the grid
@@ -201,5 +224,23 @@ public class InventoryUI : MonoBehaviour
     public Vector2 GetItemSize(Item item)
     {
         return new Vector2(item.width * CellPitch - cellSpacing, item.height * CellPitch - cellSpacing);
+    }
+    // Converts the world position of the top-left corner of an item UI to grid coordinates (x, y)
+    void ItemTopLeftToCell(ItemUI itemUI, out int x, out int y)
+    {
+        itemUI.RectTransform.GetWorldCorners(cornersBuffer);
+
+        float left = float.MaxValue;
+        float top = float.MinValue;
+        for (int i = 0; i < 4; i++)
+        {
+            Vector3 local = itemContainer.InverseTransformPoint(cornersBuffer[i]);
+            left = Mathf.Min(left, local.x);
+            top = Mathf.Max(top, local.y);
+        }
+
+        Rect rect = itemContainer.rect;
+        x = Mathf.RoundToInt((left - rect.xMin) / CellPitch);
+        y = Mathf.RoundToInt((rect.yMax - top) / CellPitch);
     }
 }
