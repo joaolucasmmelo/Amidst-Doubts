@@ -13,6 +13,8 @@ public class ItemUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHa
     Transform originalParent;
     Vector2 originalAnchoredPosition;
 
+    Image image;
+
     public RectTransform RectTransform => (RectTransform)transform;
 
     // Sets the item shown by this UI element and resizes it to cover the item's cells
@@ -22,8 +24,13 @@ public class ItemUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHa
         Item = item;
         IsPickupPreview = isPickupPreview;
 
-        GetComponent<Image>().sprite = item.icon;
+        image = GetComponent<Image>();
         RectTransform.sizeDelta = owner.GetItemSize(item);
+    }
+    // Colors the item (used to show whether the held item fits); white means no tint
+    public void SetTint(Color color)
+    {
+        image.color = color;
     }
     // Updates the pivot, rotation, and size of the RectTransform based on whether the item is rotated
     void ApplyOrientation()

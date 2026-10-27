@@ -3,13 +3,24 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using static UnityEngine.Rendering.DebugUI.Table;
+using System.Collections.Generic;
 
+enum InventoryState
+{
+    Browsing, Holding
+}
 // Visual side of the inventory: opening/closing, layout, item UIs and the pending pickup flow
 public class InventoryUI : MonoBehaviour
 {
     [SerializeField] Inventory inventory;
     [SerializeField] InputActionReference inventoryAction;
     [SerializeField] InputActionReference rotateAction;
+    [SerializeField] InputActionReference confirmAction;
+    [SerializeField] InputActionReference cancelAction;
+
+    [Header("Held item feedback")]
+    [SerializeField] Color validColor = new Color(0.6f, 1f, 0.6f, 1f);
+    [SerializeField] Color invalidColor = new Color(1f, 0.45f, 0.45f, 1f);
 
     [Header("Layout")]
     [SerializeField] float cellSize = 50f;
@@ -51,6 +62,15 @@ public class InventoryUI : MonoBehaviour
     Item pendingItem;
     GameObject pendingWorldObject;
 
+    InventoryState state = InventoryState.Browsing;
+    Item heldItem;
+    ItemUI heldItemUI;
+    int heldX, heldY;
+    int originX, originY;
+
+    readonly Dictionary<Item, ItemUI> itemsUI = new Dictionary<Item, ItemUI>();
+
+
     // Distance between the start of one cell and the start of the next
     float CellPitch => cellSize + cellSpacing;
 
@@ -60,6 +80,8 @@ public class InventoryUI : MonoBehaviour
         inventoryAction.action.Enable();
         rotateAction.action.Enable();
         navigateAction.action.Enable();
+        confirmAction.action.Enable();
+        cancelAction.action.Enable();
     }
 
     // Disables the inventory action when the script is disabled
@@ -68,6 +90,8 @@ public class InventoryUI : MonoBehaviour
         inventoryAction.action.Disable();
         rotateAction.action.Disable();
         navigateAction.action.Disable();
+        confirmAction.action.Disable();
+        cancelAction.action.Disable();
     }
 
     // Creates the visual cells and starts with the inventory closed
@@ -100,7 +124,29 @@ public class InventoryUI : MonoBehaviour
         Vector2Int step = ReadNavStep();
         if(step != Vector2Int.zero)
         {
-            MoveCursor(step);
+            if(state == InventoryState.Holding)
+            {
+                MoveHeld(step);
+            }
+            else
+            {
+                MoveCursor(step);
+            }
+        }
+        if(confirmAction.action.WasPressedThisFrame())
+        {
+            if (state == InventoryState.Browsing)
+            {
+                TryGrabItemUnderCursor();
+            }
+            else
+            {
+                TryDropHeldItem();
+            }
+        }
+        if(cancelAction.action.WasPressedThisFrame() && state == InventoryState.Holding)
+        {
+            CancelHolding();
         }
 
         if (draggedItemUI != null && !draggedItemUI.IsPickupPreview && rotateAction.action.WasPressedThisFrame())
@@ -121,10 +167,20 @@ public class InventoryUI : MonoBehaviour
 
         if (!open)
         {
+            if (state == InventoryState.Holding)
+            {
+                CancelHolding();
+            }
             CancelPendingPickup();
         }
 
         OnOpenChanged?.Invoke(open);
+
+        inventoryAction.action.Enable();
+        navigateAction.action.Enable();
+        rotateAction.action.Enable();
+        confirmAction.action.Enable();
+        cancelAction.action.Enable();
     }
 
     // Adds an item directly to the first free spot and creates its UI
@@ -228,6 +284,7 @@ public class InventoryUI : MonoBehaviour
     {
         ItemUI itemUI = Instantiate(itemUIPrefab, itemContainer);
         itemUI.Setup(this, item, false);
+        itemsUI[item] = itemUI;
         SnapToGrid(itemUI);
     }
 
@@ -276,6 +333,7 @@ public class InventoryUI : MonoBehaviour
         y = Mathf.RoundToInt((rect.yMax - top) / CellPitch);
     }
 
+    // Reads the navigation input and returns a step in grid coordinates, with repeat delay and rate
     Vector2Int ReadNavStep()
     {
         Vector2 navValue = navigateAction.action.ReadValue<Vector2>();
@@ -306,18 +364,84 @@ public class InventoryUI : MonoBehaviour
 
         return Vector2Int.zero;
     }
-    
+    // Moves the cursor by the given step in grid coordinates, clamping it to the grid bounds
     void MoveCursor(Vector2Int step)
     {
         cursorX = Mathf.Clamp(cursorX + step.x, 0, inventory.Width - 1);
         cursorY = Mathf.Clamp(cursorY + step.y, 0, inventory.Height - 1);
         UpdateCursorVisual();
     }
+    // Updates the cursor frame position to match the current cursor coordinates
     void UpdateCursorVisual()
     {
         cursorFrame.anchoredPosition = CellToAnchoredPosition(cursorX, cursorY);
         cursorFrame.SetAsLastSibling();
     }
 
-    
+    // Picks up the item under the cursor: frees its cells and starts moving it
+    void TryGrabItemUnderCursor()
+    {
+        Item item = inventory.GetItemAt(cursorX, cursorY);
+        if(item == null || !itemsUI.TryGetValue(item, out ItemUI itemUI))
+        {
+            return;
+        }
+        state = InventoryState.Holding;
+        heldItem = item;
+        heldItemUI = itemUI;
+
+        originX = item.gridX;
+        originY = item.gridY;
+        heldX = originX;
+        heldY = originY;
+
+        inventory.RemoveFromGrid(item);
+        cursorFrame.gameObject.SetActive(false);
+        RefreshHeld();
+    }
+    // Moves the held item by one step, keeping it fully inside the grid
+    void MoveHeld(Vector2Int step)
+    {
+        heldX = Mathf.Clamp(heldX + step.x, 0, Mathf.Max(0, inventory.Width - heldItem.width));
+        heldY = Mathf.Clamp(heldY + step.y, 0, Mathf.Max(0, inventory.Height - heldItem.height));
+        RefreshHeld();
+    }
+    // Draws the held item at its candidate position, green if it fits and red if it does not
+    void RefreshHeld()
+    {
+        heldItemUI.SetGridPosition(itemContainer, CellToAnchoredPosition(heldX, heldY));
+        heldItemUI.transform.SetAsLastSibling();
+        heldItemUI.SetTint(inventory.CanPlace(heldItem, heldX, heldY) ? validColor : invalidColor);
+    }
+    // Drops the held item at its current position, if it fits
+    void TryDropHeldItem()
+    {
+        if (!inventory.TryPlace(heldItem, heldX, heldY))
+        {
+            return;
+        }
+        FinishHolding();
+    }
+    // Leaves the Holding state: resets the item's look and brings the cursor back on top of it
+    void FinishHolding()
+    {
+        heldItemUI.SetGridPosition(itemContainer, CellToAnchoredPosition(heldX, heldY));
+        heldItemUI.SetTint(Color.white);
+
+        cursorX = heldX;
+        cursorY = heldY;
+        cursorFrame.gameObject.SetActive(true);
+
+        heldItem = null;
+        heldItemUI = null;
+        state = InventoryState.Browsing;
+    }
+    // Leaves the Holding state: resets the item's look and brings the cursor back on top of it
+    void CancelHolding()
+    {
+        heldX = originX;
+        heldY = originY;
+        inventory.TryPlace(heldItem, heldX, heldY);
+        FinishHolding();
+    }
 }
