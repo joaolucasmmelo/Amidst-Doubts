@@ -1,6 +1,8 @@
 using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using static UnityEngine.Rendering.DebugUI.Table;
 
 // Visual side of the inventory: opening/closing, layout, item UIs and the pending pickup flow
 public class InventoryUI : MonoBehaviour
@@ -24,6 +26,18 @@ public class InventoryUI : MonoBehaviour
     [SerializeField] GameObject pickupPanel;
     [SerializeField] ItemUI pickupPreview;
 
+    [Header("Input")]
+    [SerializeField] InputActionReference navigateAction;
+    [SerializeField] float repeatDelay = 0.35f;
+    [SerializeField] float repeatRate = 0.1f;
+
+    [Header("Cursor")]
+    [SerializeField] RectTransform cursorFrame;
+    int cursorX;
+    int cursorY;
+    Vector2Int lastDirection;
+    float nextRepeatTime;
+
     public bool IsOpen { get; private set; }
     public event Action<bool> OnOpenChanged;
 
@@ -45,6 +59,7 @@ public class InventoryUI : MonoBehaviour
     {
         inventoryAction.action.Enable();
         rotateAction.action.Enable();
+        navigateAction.action.Enable();
     }
 
     // Disables the inventory action when the script is disabled
@@ -52,6 +67,7 @@ public class InventoryUI : MonoBehaviour
     {
         inventoryAction.action.Disable();
         rotateAction.action.Disable();
+        navigateAction.action.Disable();
     }
 
     // Creates the visual cells and starts with the inventory closed
@@ -61,6 +77,11 @@ public class InventoryUI : MonoBehaviour
         {
             Instantiate(cellPrefab, gridContainer);
         }
+        cursorFrame.SetParent(itemContainer, false);
+        cursorFrame.anchorMin = new Vector2(0, 1);
+        cursorFrame.anchorMax = new Vector2(0, 1);
+        cursorFrame.pivot = new Vector2(0, 1);
+        cursorFrame.sizeDelta = new Vector2(cellSize, cellSize);
         SetOpen(false);
     }
 
@@ -71,6 +92,17 @@ public class InventoryUI : MonoBehaviour
         {
             SetOpen(!IsOpen);
         }
+        if (!IsOpen)
+        {
+            return;
+        }
+
+        Vector2Int step = ReadNavStep();
+        if(step != Vector2Int.zero)
+        {
+            MoveCursor(step);
+        }
+
         if (draggedItemUI != null && !draggedItemUI.IsPickupPreview && rotateAction.action.WasPressedThisFrame())
         {
             draggedItemUI.Rotate();
@@ -243,4 +275,49 @@ public class InventoryUI : MonoBehaviour
         x = Mathf.RoundToInt((left - rect.xMin) / CellPitch);
         y = Mathf.RoundToInt((rect.yMax - top) / CellPitch);
     }
+
+    Vector2Int ReadNavStep()
+    {
+        Vector2 navValue = navigateAction.action.ReadValue<Vector2>();
+        Vector2Int direction = Vector2Int.zero;
+
+        if(navValue.magnitude > 0.5f)
+        {
+            if(Mathf.Abs(navValue.x) > Mathf.Abs(navValue.y))
+            {
+                direction = new Vector2Int(navValue.x > 0 ? 1 : -1, 0);
+            }
+            else
+            {
+                direction = new Vector2Int(0, navValue.y > 0 ? -1 : 1);
+            }
+        }
+        if(direction == Vector2Int.zero)
+        {
+            lastDirection = Vector2Int.zero;
+            return Vector2Int.zero;
+        }
+        if(direction != lastDirection)
+        {
+            lastDirection = direction;
+            nextRepeatTime = Time.unscaledTime + repeatDelay;
+            return direction;
+        }
+
+        return Vector2Int.zero;
+    }
+    
+    void MoveCursor(Vector2Int step)
+    {
+        cursorX = Mathf.Clamp(cursorX + step.x, 0, inventory.Width - 1);
+        cursorY = Mathf.Clamp(cursorY + step.y, 0, inventory.Height - 1);
+        UpdateCursorVisual();
+    }
+    void UpdateCursorVisual()
+    {
+        cursorFrame.anchoredPosition = CellToAnchoredPosition(cursorX, cursorY);
+        cursorFrame.SetAsLastSibling();
+    }
+
+    
 }
