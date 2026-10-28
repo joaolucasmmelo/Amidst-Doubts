@@ -1,0 +1,434 @@
+using System.Collections.Generic;
+using System.IO;
+using Unity.AI.Navigation;
+using Unity.AI.Navigation.Editor;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.AI;
+
+// Bake Map: bakes the NavMesh, then splits its floor into rooms and checks the map for mistakes.
+// Passages cut the floor, so every room is a separate island of NavMesh. Starting at each room's
+// seed, the bake floods the island; whatever it reaches is that room's floor
+public static class MapBaker
+{
+    // Vertices closer than 1 / WeldPrecision meters are treated as the same vertex
+    const float WeldPrecision = 100f;
+    // Extra distance searched below/around a seed to find the floor
+    const float SeedSearchMargin = 2f;
+
+    [MenuItem("Tools/Amidst Doubts/Bake Map")]
+    static void BakeMapMenu()
+    {
+        Map map = Object.FindFirstObjectByType<Map>();
+        if (map == null)
+        {
+            EditorUtility.DisplayDialog("Bake Map", "No Map component in the scene. Add it to the Level object (the one with the NavMeshSurface).", "OK");
+            return;
+        }
+        BakeMap(map);
+    }
+
+    // NavMesh bake is async: rooms are baked once it finishes
+    public static void BakeMap(Map map)
+    {
+        NavMeshSurface[] surfaces = map.GetComponentsInChildren<NavMeshSurface>();
+        if (surfaces.Length == 0)
+        {
+            Debug.LogError("Bake Map: the Map object has no NavMeshSurface", map);
+            return;
+        }
+
+        NavMeshAssetManager.instance.StartBakingSurfaces(surfaces);
+
+        EditorApplication.CallbackFunction waitForNavMesh = null;
+        waitForNavMesh = () =>
+        {
+            if (map == null)
+            {
+                EditorApplication.update -= waitForNavMesh;
+                return;
+            }
+            foreach (NavMeshSurface surface in surfaces)
+            {
+                if (NavMeshAssetManager.instance.IsSurfaceBaking(surface))
+                {
+                    return;
+                }
+            }
+            EditorApplication.update -= waitForNavMesh;
+            BakeRooms(map);
+        };
+        EditorApplication.update += waitForNavMesh;
+    }
+
+    // ========================================================
+    // ROOMS
+    // ========================================================
+
+    public static void BakeRooms(Map map)
+    {
+        string scenePath = map.gameObject.scene.path;
+        if (string.IsNullOrEmpty(scenePath))
+        {
+            Debug.LogError("Bake Map: save the scene before baking", map);
+            return;
+        }
+
+        NavMeshTriangulation navMesh = NavMesh.CalculateTriangulation();
+        int triangleCount = navMesh.indices.Length / 3;
+        if (triangleCount == 0)
+        {
+            Debug.LogError("Bake Map: the NavMesh is empty", map);
+            return;
+        }
+
+        int errors = 0;
+        int warnings = 0;
+
+        List<Room> rooms = new List<Room>(map.GetComponentsInChildren<Room>());
+        int[] triangleRooms = FloodRooms(navMesh, rooms, ref errors);
+
+        int unclaimed = 0;
+        foreach (int room in triangleRooms)
+        {
+            if (room < 0)
+            {
+                unclaimed++;
+            }
+        }
+        if (unclaimed > 0)
+        {
+            Debug.LogWarning($"Bake Map: {unclaimed} NavMesh triangles belong to no room (red in the Scene view). Missing a Room, or a ceiling/top surface without NavMeshModifier?", map);
+            warnings++;
+        }
+
+        RoomMapData data = GetOrCreateData(map, scenePath);
+        data.cellSize = map.CellSize;
+        data.cells = BuildCells(navMesh, triangleRooms, map.CellSize);
+        EditorUtility.SetDirty(data);
+
+        // Connections are resolved with the new lookup, so it is applied first
+        Undo.RecordObject(map, "Bake Map");
+        map.SetBakeResult(data, rooms, new List<RoomConnection>());
+        List<RoomConnection> connections = BuildConnections(map, ref errors, ref warnings);
+        map.SetBakeResult(data, rooms, connections);
+
+        foreach (Room room in rooms)
+        {
+            if (room.Zone == null)
+            {
+                Debug.LogError($"Bake Map: room '{room.name}' is not under any Zone", room);
+                errors++;
+            }
+        }
+
+        EditorUtility.SetDirty(map);
+        EditorSceneManager.MarkSceneDirty(map.gameObject.scene);
+        AssetDatabase.SaveAssets();
+        SceneView.RepaintAll();
+
+        int borders = 0;
+        foreach (RoomConnection connection in connections)
+        {
+            if (connection.IsBorder)
+            {
+                borders++;
+            }
+        }
+        string summary = $"Bake Map: {rooms.Count} rooms, {connections.Count} connections ({borders} zone borders), {errors} errors, {warnings} warnings. Save the scene to keep it.";
+        if (errors > 0)
+        {
+            Debug.LogError(summary, map);
+        }
+        else
+        {
+            Debug.Log(summary, map);
+        }
+    }
+
+    // Returns the room index of every NavMesh triangle (-1 when no room reached it)
+    static int[] FloodRooms(NavMeshTriangulation navMesh, List<Room> rooms, ref int errors)
+    {
+        int triangleCount = navMesh.indices.Length / 3;
+
+        // Tiles duplicate vertices, so vertices at the same spot are merged before linking triangles
+        int[] welded = new int[navMesh.vertices.Length];
+        Dictionary<Vector3Int, int> weldIds = new();
+        for (int i = 0; i < navMesh.vertices.Length; i++)
+        {
+            Vector3Int key = Vector3Int.RoundToInt(navMesh.vertices[i] * WeldPrecision);
+            if (!weldIds.TryGetValue(key, out int id))
+            {
+                id = weldIds.Count;
+                weldIds[key] = id;
+            }
+            welded[i] = id;
+        }
+
+        // Triangles touching each vertex. Triangles sharing a vertex are neighbours
+        List<int>[] vertexTriangles = new List<int>[weldIds.Count];
+        for (int t = 0; t < triangleCount; t++)
+        {
+            for (int corner = 0; corner < 3; corner++)
+            {
+                int vertex = welded[navMesh.indices[t * 3 + corner]];
+                vertexTriangles[vertex] ??= new List<int>(6);
+                vertexTriangles[vertex].Add(t);
+            }
+        }
+
+        int[] triangleRooms = new int[triangleCount];
+        for (int t = 0; t < triangleCount; t++)
+        {
+            triangleRooms[t] = -1;
+        }
+
+        Queue<int> open = new();
+        for (int r = 0; r < rooms.Count; r++)
+        {
+            Room room = rooms[r];
+            Vector3 seed = room.GetSeedPoint();
+            float searchDistance = GetRoomHeight(room) + SeedSearchMargin;
+
+            if (!NavMesh.SamplePosition(seed, out NavMeshHit hit, searchDistance, NavMesh.AllAreas))
+            {
+                Debug.LogError($"Bake Map: room '{room.name}' has no NavMesh near its seed point. Is its floor inside the Level? For L/U shaped rooms set a Seed", room);
+                errors++;
+                continue;
+            }
+
+            int start = FindTriangle(navMesh, hit.position);
+            if (triangleRooms[start] >= 0)
+            {
+                Room other = rooms[triangleRooms[start]];
+                Debug.LogError($"Bake Map: rooms '{other.name}' and '{room.name}' share the same floor. Missing a passage between them, or a Seed in the wrong room?", room);
+                errors++;
+                continue;
+            }
+
+            triangleRooms[start] = r;
+            open.Enqueue(start);
+            while (open.Count > 0)
+            {
+                int current = open.Dequeue();
+                for (int corner = 0; corner < 3; corner++)
+                {
+                    foreach (int neighbour in vertexTriangles[welded[navMesh.indices[current * 3 + corner]]])
+                    {
+                        if (triangleRooms[neighbour] < 0)
+                        {
+                            triangleRooms[neighbour] = r;
+                            open.Enqueue(neighbour);
+                        }
+                    }
+                }
+            }
+        }
+        return triangleRooms;
+    }
+
+    // Triangle under the point (closest in height when floors stack), or the closest one
+    static int FindTriangle(NavMeshTriangulation navMesh, Vector3 point)
+    {
+        int best = 0;
+        float bestHeightGap = float.MaxValue;
+        float bestDistance = float.MaxValue;
+        bool foundUnder = false;
+
+        for (int t = 0; t < navMesh.indices.Length / 3; t++)
+        {
+            Vector3 a = navMesh.vertices[navMesh.indices[t * 3]];
+            Vector3 b = navMesh.vertices[navMesh.indices[t * 3 + 1]];
+            Vector3 c = navMesh.vertices[navMesh.indices[t * 3 + 2]];
+
+            if (TryGetHeight(a, b, c, point.x, point.z, out float height))
+            {
+                float gap = Mathf.Abs(height - point.y);
+                if (!foundUnder || gap < bestHeightGap)
+                {
+                    foundUnder = true;
+                    bestHeightGap = gap;
+                    best = t;
+                }
+            }
+            else if (!foundUnder)
+            {
+                float distance = ((a + b + c) / 3f - point).sqrMagnitude;
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    best = t;
+                }
+            }
+        }
+        return best;
+    }
+
+    // Height of the triangle at (x, z), if that point is inside it seen from above
+    static bool TryGetHeight(Vector3 a, Vector3 b, Vector3 c, float x, float z, out float height)
+    {
+        height = 0f;
+        float denominator = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+        if (Mathf.Abs(denominator) < 1e-8f)
+        {
+            return false;
+        }
+
+        float u = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / denominator;
+        float v = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / denominator;
+        float w = 1f - u - v;
+        const float tolerance = -0.0001f;
+        if (u < tolerance || v < tolerance || w < tolerance)
+        {
+            return false;
+        }
+
+        height = u * a.y + v * b.y + w * c.y;
+        return true;
+    }
+
+    static float GetRoomHeight(Room room)
+    {
+        float height = 0f;
+        foreach (Collider roomCollider in room.GetComponentsInChildren<Collider>())
+        {
+            height = Mathf.Max(height, roomCollider.bounds.size.y);
+        }
+        return height;
+    }
+
+    // ========================================================
+    // LOOKUP GRID
+    // ========================================================
+
+    // Marks every grid cell whose center lies on a triangle with that triangle's room
+    static List<RoomCell> BuildCells(NavMeshTriangulation navMesh, int[] triangleRooms, float cellSize)
+    {
+        List<RoomCell> cells = new();
+        // Same column can hold several floors; heights closer than this are the same floor
+        HashSet<(int, int, int)> used = new();
+
+        for (int t = 0; t < triangleRooms.Length; t++)
+        {
+            Vector3 a = navMesh.vertices[navMesh.indices[t * 3]];
+            Vector3 b = navMesh.vertices[navMesh.indices[t * 3 + 1]];
+            Vector3 c = navMesh.vertices[navMesh.indices[t * 3 + 2]];
+
+            int minX = Mathf.FloorToInt(Mathf.Min(a.x, b.x, c.x) / cellSize);
+            int maxX = Mathf.FloorToInt(Mathf.Max(a.x, b.x, c.x) / cellSize);
+            int minZ = Mathf.FloorToInt(Mathf.Min(a.z, b.z, c.z) / cellSize);
+            int maxZ = Mathf.FloorToInt(Mathf.Max(a.z, b.z, c.z) / cellSize);
+
+            bool addedAny = false;
+            for (int x = minX; x <= maxX; x++)
+            {
+                for (int z = minZ; z <= maxZ; z++)
+                {
+                    float centerX = (x + 0.5f) * cellSize;
+                    float centerZ = (z + 0.5f) * cellSize;
+                    if (TryGetHeight(a, b, c, centerX, centerZ, out float height))
+                    {
+                        addedAny |= AddCell(cells, used, x, z, height, triangleRooms[t]);
+                    }
+                }
+            }
+
+            // Thin triangles may miss every cell center: keep at least the cell under their middle
+            if (!addedAny)
+            {
+                Vector3 middle = (a + b + c) / 3f;
+                AddCell(cells, used, Mathf.FloorToInt(middle.x / cellSize), Mathf.FloorToInt(middle.z / cellSize), middle.y, triangleRooms[t]);
+            }
+        }
+        return cells;
+    }
+
+    static bool AddCell(List<RoomCell> cells, HashSet<(int, int, int)> used, int x, int z, float y, int room)
+    {
+        if (!used.Add((x, z, Mathf.RoundToInt(y))))
+        {
+            return false;
+        }
+        cells.Add(new RoomCell { x = x, z = z, y = y, room = room });
+        return true;
+    }
+
+    static RoomMapData GetOrCreateData(Map map, string scenePath)
+    {
+        if (map.Data != null && AssetDatabase.Contains(map.Data))
+        {
+            return map.Data;
+        }
+
+        // Next to the scene's NavMesh data: Scenes/<scene name>/RoomMap-<object name>.asset
+        string folder = Path.Combine(Path.GetDirectoryName(scenePath), Path.GetFileNameWithoutExtension(scenePath)).Replace('\\', '/');
+        if (!AssetDatabase.IsValidFolder(folder))
+        {
+            AssetDatabase.CreateFolder(Path.GetDirectoryName(folder).Replace('\\', '/'), Path.GetFileName(folder));
+        }
+
+        RoomMapData data = ScriptableObject.CreateInstance<RoomMapData>();
+        AssetDatabase.CreateAsset(data, AssetDatabase.GenerateUniqueAssetPath($"{folder}/RoomMap-{map.name}.asset"));
+        return data;
+    }
+
+    // ========================================================
+    // ROOM GRAPH
+    // ========================================================
+
+    static List<RoomConnection> BuildConnections(Map map, ref int errors, ref int warnings)
+    {
+        List<RoomConnection> connections = new();
+
+        foreach (Passage passage in map.GetComponentsInChildren<Passage>())
+        {
+            if (passage.SideA == null || passage.SideB == null)
+            {
+                Debug.LogError($"Bake Map: passage '{passage.name}' is missing SideA/SideB", passage);
+                errors++;
+                continue;
+            }
+
+            Room roomA = map.GetRoomAt(passage.SideA.position);
+            Room roomB = map.GetRoomAt(passage.SideB.position);
+
+            if (roomA == null || roomB == null)
+            {
+                string side = roomA == null ? "SideA" : "SideB";
+                Debug.LogError($"Bake Map: {side} of passage '{passage.name}' is not on any room's floor. Move the side point onto the floor (blue NavMesh)", passage);
+                errors++;
+                continue;
+            }
+
+            if (roomA == roomB)
+            {
+                Debug.LogWarning($"Bake Map: passage '{passage.name}' has both sides in '{roomA.name}'. Is it cutting the floor all the way across?", passage);
+                warnings++;
+                continue;
+            }
+
+            connections.Add(new RoomConnection { passage = passage, roomA = roomA, roomB = roomB });
+        }
+        return connections;
+    }
+}
+
+// Bake button on the Map inspector
+[CustomEditor(typeof(Map))]
+public class MapEditor : Editor
+{
+    public override void OnInspectorGUI()
+    {
+        DrawDefaultInspector();
+
+        Map map = (Map)target;
+        EditorGUILayout.Space();
+        EditorGUILayout.HelpBox($"{map.Rooms.Count} rooms, {map.Connections.Count} connections", MessageType.None);
+
+        if (GUILayout.Button("Bake Map", GUILayout.Height(30f)))
+        {
+            MapBaker.BakeMap(map);
+        }
+    }
+}

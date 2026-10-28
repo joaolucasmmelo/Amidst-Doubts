@@ -47,6 +47,29 @@ public class Passage : MonoBehaviour
         return side == sideA ? sideB : sideA;
     }
 
+    // True when the position is inside the passage area (between its sides, within its width).
+    // onSideA tells which half of the passage it is in
+    public bool TryGetSide(Vector3 position, out bool onSideA)
+    {
+        onSideA = false;
+        if (sideA == null || sideB == null)
+        {
+            return false;
+        }
+
+        NavMeshLink link = Link != null ? Link : GetComponent<NavMeshLink>();
+        Vector3 local = transform.InverseTransformPoint(position);
+        float depth = Mathf.Abs(sideA.localPosition.z);
+
+        if (Mathf.Abs(local.x) > link.width / 2f || Mathf.Abs(local.z) > depth || local.y < -0.5f || local.y > 2.5f)
+        {
+            return false;
+        }
+
+        onSideA = Mathf.Sign(local.z) == Mathf.Sign(sideA.localPosition.z);
+        return true;
+    }
+
     protected virtual void OnDrawGizmos()
     {
         if (sideA == null || sideB == null)

@@ -48,6 +48,7 @@ GameObject:
   - component: {fileID: 1824564043719888851}
   - component: {fileID: 2887887643608530987}
   - component: {fileID: 7556777276933992577}
+  - component: {fileID: 6479883017158651293}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -313,6 +314,20 @@ MonoBehaviour:
   hitLayers:
     serializedVersion: 2
     m_Bits: 4294967295
+--- !u!114 &6479883017158651293
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 112734115373780076}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dea0dcc9f4af5c751b86333759e89d3e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RoomTracker
+  checkInterval: 0.2
+  showDebug: 1
 --- !u!1 &2206270387977074501
 GameObject:
   m_ObjectHideFlags: 0
