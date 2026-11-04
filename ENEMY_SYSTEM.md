@@ -26,11 +26,11 @@ Documento de design e status do sistema de inimigos do Amidst Doubts. Branch: `f
 
 - Cada `Passage` tem um `NavMeshModifierVolume` (área *Not Walkable*) que corta uma faixa do chão embaixo dela, e um `NavMeshLink` atravessando o corte. Resultado: na NavMesh as rooms são **regiões desconectadas**, e os links das passagens são a única ligação entre elas.
 - O designer coloca um componente `Room` (semente) em cada sala. O ponto-semente é o centro do chão da sala; em sala irregular (L/U, onde o centro cai fora do chão), um filho `Seed` define o ponto manualmente.
-- **Bake de salas** (tool de editor, a fazer):
+- **Bake de salas** (`Editor/MapBaker.cs`, feito):
   1. `NavMesh.CalculateTriangulation()` → vértices, índices, áreas.
   2. Soldar vértices por posição (os tiles duplicam vértices) e montar a adjacência dos triângulos por arestas compartilhadas.
   3. Para cada semente: achar o triângulo mais próximo (`NavMesh.SamplePosition`) e fazer flood fill pela adjacência. Como as passagens cortam o chão, o flood para sozinho nelas. Tudo que foi alcançado pertence àquela room.
-  4. Gerar uma **tabela de consulta** posição → room (grid XZ, célula ~0.5 m, com faixas de altura para vários andares/escadas). Não usar `MeshCollider` trigger: não-convexo não funciona como trigger.
+  4. Gerar uma **tabela de consulta** posição → room (grid XZ, célula ~0.5 m, cada célula guarda a altura do chão, então vários andares/escadas funcionam). Fica num asset `RoomMapData` ao lado da cena (`Scenes/<cena>/RoomMap-<objeto>.asset`), fora do `.unity`. Não usar `MeshCollider` trigger: não-convexo não funciona como trigger.
   5. Resolver cada `Passage`: em qual room cai `SideA` e `SideB` → aresta do **grafo de salas** (nós = rooms, arestas = passages).
   6. A passage é **fronteira** se `room(SideA).Zone != room(SideB).Zone`. Fronteira é detectada automaticamente, nunca configurada à mão.
   7. Salvar o resultado (ScriptableObject `RoomGraph` ou dado serializado no `Map`).
@@ -40,11 +40,15 @@ Documento de design e status do sistema de inimigos do Amidst Doubts. Branch: `f
   - duas sementes na mesma região (faltou passagem separando);
   - passage com lado fora da NavMesh ou sem link;
   - inimigo com `HomeRoom` fora do território.
-- **Gizmos**: chão pintado por zona (uma cor por zona, tons por room), nome da room/zone flutuando, passagens de fronteira destacadas, erros em vermelho. Ao selecionar um inimigo: rooms do território dele acesas, resto apagado, marcador na `HomeRoom`.
+- **Gizmos** (feito): chão pintado por zona (cor da zona, hue e brilho variam por room), nome da room/zone flutuando, grafo desenhado como linha de room a room passando por um círculo na passagem (branca = interna, magenta grossa com "BORDER" = fronteira), chão sem room em vermelho. A fazer na Parte 4: ao selecionar um inimigo, rooms do território dele acesas, resto apagado, marcador na `HomeRoom`.
+- **Consulta** `Map.GetRoomAt(posição)`:
+  1. Se a posição está dentro da área de uma passagem (entre os lados, dentro da largura do link), a própria passagem decide: room do lado da linha do meio (`Passage.TryGetSide`). Troca exata no meio da porta.
+  2. Senão, célula mais próxima (distância real ao centro da célula) num raio de 2 células (1 m), aceitando só células de -0.5 m a 2.5 m abaixo da posição. Cobre a margem das paredes.
+  3. Nada encontrado → `null`; o `RoomTracker` mantém a última room conhecida.
 
 ## 3. Hierarquia de cena
 
-Os componentes `Zone` e `Room` vão nos próprios grupos da hierarquia:
+Os componentes `Map`, `Zone` e `Room` vão nos próprios grupos da hierarquia (`Map` no `Level`; `Room` está no prefab `Prefabs/Level/Rooms/Room`, então toda sala criada com ele já vem marcada):
 
 ```
 Level                     (NavMeshSurface: Collect Objects = Current Object Hierarchy,
@@ -63,7 +67,8 @@ Level                     (NavMeshSurface: Collect Objects = Current Object Hier
 - Tetos: prefab `Ceiling` com `NavMeshModifier` (*Mode = Remove Object*) embutido.
 - Player e inimigos ficam **fora** do `Level`.
 - **Toda divisa entre zonas precisa de um objeto Passage** (Door ou Open Passage), mesmo em corredor aberto. Sem ele, as rooms se fundem numa região só.
-- Depois de cada bake, salvar a cena (senão a Unity cria novos `NavMesh-Level N.asset`).
+- Usar sempre o botão **Bake Map** do componente `Map` (ou **Tools > Amidst Doubts > Bake Map**), não o Bake do NavMeshSurface: ele refaz a NavMesh substituindo o asset antigo, refaz as rooms e valida. Depois salvar a cena (Ctrl+S); senão a Unity pode criar novos `NavMesh-Level N.asset`.
+- Raio do agente Humanoid no projeto: **0.2** (em *Navigation > Agents*).
 
 ## 4. Passagens: permissão e travessia
 
@@ -113,6 +118,7 @@ Level                     (NavMeshSurface: Collect Objects = Current Object Hier
 | 1. Portas e passagens | `IBashable`, `Passage`, `Door`, menu **GameObject > Amidst Doubts > Door / Open Passage** |
 | 2. Hollow | `EnemyData`, `EnemyVision`, `EnemyBrain`, `EnemyHealth`, `PlayerHealth`, menu **Enemy (Capsule)**, `HollowData`, prefab `Hollow` |
 | Player e mapa | Tiro e mira restaurados (tinham sumido no merge do inventário), sensibilidade pelo Inspector, speed 4, ProBuilder, kit de prefabs de parede/porta/sala, mapa do `_Sandbox` |
+| 3. Salas e zonas | `Map`, `Zone`, `Room`, `RoomMapData`, `RoomTracker`, `MapBaker` (+ botão no Inspector do `Map`), `Passage.TryGetSide`. Testado: contagem de rooms, rooms em andares sobrepostos, troca de room pela porta, encostado na parede, fronteira (`1 zone borders`), validação de porta faltando, room sem `Room` e ilha sem room |
 
 Detalhes do código:
 
@@ -127,15 +133,26 @@ Detalhes do código:
 - `Editor/EnemyMenu.cs`: cápsula com `NavMeshAgent` (`baseOffset` 1) e o primeiro `EnemyData` do projeto.
 - Assets: `Data/Enemies/HollowData.asset`, `Prefabs/Units/Hollow.prefab`, `Prefabs/Level/` (Walls: `Wall2`, `Wall10`, `WallDoor`; Rooms: `Room`).
 
+- `World/Zone.cs`: só marca a zona; `color` (aleatória ao adicionar) para os gizmos.
+- `World/Room.cs`: `seed` opcional (Transform); `GetSeedPoint()` = seed ou centro dos colliders não-trigger da room; `Zone` = `GetComponentInParent<Zone>()` (cacheado só em Play).
+- `World/Map.cs`: no `Level`. `Map.Instance`; `GetRoomAt(pos)`; `GetConnections(room)`; `Rooms`; `Connections` (`RoomConnection`: `passage`, `roomA` = lado A, `roomB` = lado B, `IsBorder`, `GetOtherRoom`); `cellSize` (0.5); `showRooms`.
+- `World/RoomMapData.cs`: ScriptableObject com `cellSize` e a lista de `RoomCell` (`x`, `z`, `y`, `room`; `room` -1 = chão sem room).
+- `World/RoomTracker.cs`: checa a room a cada `checkInterval` (0.2 s; 0.05 no player dá troca mais precisa); `CurrentRoom`, `CurrentZone`, evento `RoomChanged(anterior, nova)`; `showDebug` mostra a room na tela.
+- `Editor/MapBaker.cs`: `NavMeshAssetManager.StartBakingSurfaces` (assíncrono) → `BakeRooms`: `NavMesh.CalculateTriangulation`, solda vértices, vizinhança por vértice compartilhado, flood por room, grid, conexões pelos lados das passagens, validação no Console (com resumo `X rooms, Y connections (Z zone borders), E errors, W warnings`). `MapEditor` põe o botão **Bake Map** no Inspector do `Map`.
+
 **Hollow** (único inimigo por enquanto; Crawler e Victor ficam para depois): cápsula, não patrulha, detecta por cone de visão, persegue, arromba porta e ataca.
+
+### Falta confirmar da Parte 3
+
+- Troca de room exatamente no meio da porta (`Passage.TryGetSide`), entrou no último commit sem teste.
+- Linhas do grafo (branca/magenta) visíveis depois da mudança no desenho.
 
 ### Próximas partes
 
 | Parte | Conteúdo |
 |---|---|
-| **3. Salas** ← próxima | `Zone`/`Room` nos grupos da hierarquia, `Seed` opcional, bake de salas (seção 2), `RoomGraph`, tabela de consulta, resolução dos lados das passagens + detecção de fronteira, validação, gizmos, botão **Bake Map** |
-| 4. Território | Seção 6 + permissões da seção 4 + dano 0 em porta proibida |
-| 5. Ativação | Seção 7 |
+| **4. Território** ← próxima | Seção 6 + permissões da seção 4 + dano 0 em porta proibida + área `ZoneBorder` no link das passagens de fronteira (definida no bake) + realce do território ao selecionar um inimigo. O `EnemyBrain` troca "posição de spawn" por `HomeRoom` |
+| 5. Ativação | Seção 7 (usa `Map.GetConnections` para andar no grafo) |
 
 ### Pendências
 
