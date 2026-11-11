@@ -53,7 +53,11 @@ public class Inventory : MonoBehaviour
         }
         return TryPlace(item, x, y);
     }
-
+    // Finds a free spot for the item and returns its coordinates in (x, y)
+    public bool TryFindFreeSpot(Item item, out int x, out int y)
+    {
+        return grid.TryFindFreeSpot(item.width, item.height, out x, out y);
+    }
     // Frees the cells of the item while keeping it in the inventory (used while it is being moved)
     public void RemoveFromGrid(Item item)
     {

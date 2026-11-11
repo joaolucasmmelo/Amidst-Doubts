@@ -46,10 +46,16 @@ public class InventoryUI : MonoBehaviour
     [SerializeField] RectTransform cursorFrame;
     int cursorX;
     int cursorY;
-    Vector2Int lastDirection;
+
+    int pickupFrame =  -1;
     float nextRepeatTime;
+    Vector2Int lastDirection;
+    bool heldFromWorld;
+    
 
     public bool IsOpen { get; private set; }
+
+    bool originRotated;
     public event Action<bool> OnOpenChanged;
 
     readonly Vector3[] cornersBuffer = new Vector3[4];
@@ -133,7 +139,8 @@ public class InventoryUI : MonoBehaviour
                 MoveCursor(step);
             }
         }
-        if(confirmAction.action.WasPressedThisFrame())
+        bool justPickedUp = Time.frameCount == pickupFrame;
+        if (!justPickedUp && confirmAction.action.WasPressedThisFrame())
         {
             if (state == InventoryState.Browsing)
             {
@@ -148,10 +155,9 @@ public class InventoryUI : MonoBehaviour
         {
             CancelHolding();
         }
-
-        if (draggedItemUI != null && !draggedItemUI.IsPickupPreview && rotateAction.action.WasPressedThisFrame())
+        if(rotateAction.action.WasPressedThisFrame() && state == InventoryState.Holding)
         {
-            draggedItemUI.Rotate();
+            RotateHeld();
         }
     }
 
@@ -171,7 +177,6 @@ public class InventoryUI : MonoBehaviour
             {
                 CancelHolding();
             }
-            CancelPendingPickup();
         }
 
         OnOpenChanged?.Invoke(open);
@@ -201,12 +206,17 @@ public class InventoryUI : MonoBehaviour
         {
             return;
         }
-        pendingItem = item;
-        pendingWorldObject = worldObject;
-
         SetOpen(true);
-        pickupPanel.SetActive(true);
-        pickupPreview.Setup(this, item, true);
+        pendingWorldObject = worldObject;
+        heldFromWorld = true;
+        pickupFrame = Time.frameCount;
+
+        if(inventory.TryFindFreeSpot(item, out int x, out int y))
+        {
+            x = 0;
+            y = 0;
+        }
+        StartHolding(item, CreateItemUI(item), x, y);
     }
 
     // Cancels the pending pickup, leaving the world item where it is
@@ -278,14 +288,18 @@ public class InventoryUI : MonoBehaviour
         pickupPanel.SetActive(false);
         
     }
-
-    // Creates the UI for an item already placed in the grid
-    void SpawnItemUI(Item item)
+    ItemUI CreateItemUI(Item item)
     {
         ItemUI itemUI = Instantiate(itemUIPrefab, itemContainer);
         itemUI.Setup(this, item, false);
         itemsUI[item] = itemUI;
-        SnapToGrid(itemUI);
+        return itemUI;
+    }
+
+    // Creates the UI for an item already placed in the grid
+    void SpawnItemUI(Item item)
+    {
+        SnapToGrid(CreateItemUI(item));
     }
 
     // Moves the item UI to the cell stored in its item
@@ -377,6 +391,23 @@ public class InventoryUI : MonoBehaviour
         cursorFrame.anchoredPosition = CellToAnchoredPosition(cursorX, cursorY);
         cursorFrame.SetAsLastSibling();
     }
+    // Starts the Holding state with the given item, its UI and the starting grid coordinates
+    void StartHolding(Item item, ItemUI itemUI, int startX, int startY)
+    {
+        state = InventoryState.Holding;
+        heldItem = item;
+        heldItemUI = itemUI;
+
+        originX = item.gridX;
+        originY = item.gridY;
+        originRotated = heldItem.isRotated;
+
+        heldX = startX;
+        heldY = startY;
+
+        cursorFrame.gameObject.SetActive(false);
+        RefreshHeld();
+    }
 
     // Picks up the item under the cursor: frees its cells and starts moving it
     void TryGrabItemUnderCursor()
@@ -386,25 +417,22 @@ public class InventoryUI : MonoBehaviour
         {
             return;
         }
-        state = InventoryState.Holding;
-        heldItem = item;
-        heldItemUI = itemUI;
-
-        originX = item.gridX;
-        originY = item.gridY;
-        heldX = originX;
-        heldY = originY;
-
         inventory.RemoveFromGrid(item);
-        cursorFrame.gameObject.SetActive(false);
-        RefreshHeld();
+        StartHolding(item, itemUI, item.gridX, item.gridY);
     }
     // Moves the held item by one step, keeping it fully inside the grid
     void MoveHeld(Vector2Int step)
     {
-        heldX = Mathf.Clamp(heldX + step.x, 0, Mathf.Max(0, inventory.Width - heldItem.width));
-        heldY = Mathf.Clamp(heldY + step.y, 0, Mathf.Max(0, inventory.Height - heldItem.height));
+        heldX += step.x;
+        heldY += step.y;
+        ClampHeldToGrid();
         RefreshHeld();
+    }
+    // Keeps the held item fully inside the grid, adjusting its top-left corner coordinates
+    void ClampHeldToGrid()
+    {
+        heldX = Mathf.Clamp(heldX, 0, Mathf.Max(0, inventory.Width - heldItem.width));
+        heldY = Mathf.Clamp(heldY, 0, Mathf.Max(0, inventory.Height - heldItem.height));
     }
     // Draws the held item at its candidate position, green if it fits and red if it does not
     void RefreshHeld()
@@ -419,6 +447,12 @@ public class InventoryUI : MonoBehaviour
         if (!inventory.TryPlace(heldItem, heldX, heldY))
         {
             return;
+        }
+        if (heldFromWorld)
+        {
+            Destroy(pendingWorldObject);
+            pendingWorldObject = null;
+            heldFromWorld = false;
         }
         FinishHolding();
     }
@@ -439,9 +473,35 @@ public class InventoryUI : MonoBehaviour
     // Leaves the Holding state: resets the item's look and brings the cursor back on top of it
     void CancelHolding()
     {
+        if (heldFromWorld)
+        {
+            itemsUI.Remove(heldItem);
+            Destroy(heldItemUI.gameObject);
+
+            pendingWorldObject = null;
+            heldFromWorld = false;
+            heldItem = null;
+            heldItemUI = null;
+            
+            cursorFrame.gameObject.SetActive(true);
+            UpdateCursorVisual();
+            state = InventoryState.Browsing;
+            return;
+        }
+        if(heldItem.isRotated != originRotated)
+        {
+            heldItem.Rotate();
+        }
         heldX = originX;
         heldY = originY;
         inventory.TryPlace(heldItem, heldX, heldY);
         FinishHolding();
+    }
+    // Rotates the held item, keeping it inside the grid and refreshing its visual
+    void RotateHeld()
+    {
+        heldItem.Rotate();
+        ClampHeldToGrid();
+        RefreshHeld();
     }
 }
