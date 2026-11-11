@@ -13,13 +13,14 @@ public class Item
 
     public bool isRotated;
 
+    public ItemData ItemData { get; }
+
     // Constructor to initialize the item with its name, dimensions, and icon
-    public Item(string itemName, int width, int height, Sprite icon)
+    public Item(ItemData data)
     {
-        this.itemName = itemName;
-        this.width = width;
-        this.height = height;
-        this.icon = icon;
+        ItemData = data;
+        width = data.Width;
+        height = data.Height;
     }
 
     public void Rotate()

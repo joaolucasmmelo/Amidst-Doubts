@@ -2,18 +2,18 @@ using UnityEngine;
 
 public class TestItem : MonoBehaviour, IInteractable
 {
-    public string itemName;
-    public int width;
-    public int height;
+    string itemName;
+    int width;
+    int height;
 
     public Sprite icon;
+    public ItemData data;
 
     // Implements the Interact method from the IInteractable interface, allowing the player to pick up the item and add it to their inventory
     public void Interact()
     {
         InventoryUI inventoryUI = FindFirstObjectByType<InventoryUI>();
         if (inventoryUI.IsOpen) return;
-        Item item = new Item(itemName, width, height, icon);
-        inventoryUI.BeginItemPickup(item, gameObject);
+        inventoryUI.BeginItemPickup(new Item(data), gameObject);
     }
 }

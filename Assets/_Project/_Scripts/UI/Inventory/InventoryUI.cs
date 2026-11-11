@@ -40,6 +40,10 @@ public class InventoryUI : MonoBehaviour
 
     [Header("Cursor")]
     [SerializeField] RectTransform cursorFrame;
+
+    [Header("Info")]
+    [SerializeField] ItemInfoPanel infoPanel;
+    Item shownItem;
     int cursorX;
     int cursorY;
 
@@ -154,6 +158,19 @@ public class InventoryUI : MonoBehaviour
         {
             RotateHeld();
         }
+        UpdateInfoPanel();
+    }
+
+    void UpdateInfoPanel()
+    {
+        Item target = state == InventoryState.Holding ? heldItem : inventory.GetItemAt(cursorX, cursorY);
+
+        if(target == shownItem)
+        {
+            return;
+        }
+        shownItem = target;
+        infoPanel.SetItem(target != null ? target.ItemData : null);
     }
 
     // Opens or closes the inventory, pausing the game and freeing the cursor while it is open

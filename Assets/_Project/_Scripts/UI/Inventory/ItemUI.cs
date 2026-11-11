@@ -24,7 +24,7 @@ public class ItemUI : MonoBehaviour
         
 
         image = GetComponent<Image>();
-        image.sprite = item.icon;
+        image.sprite = item.ItemData.Icon;
         image.raycastTarget = false;
         RectTransform.sizeDelta = owner.GetItemSize(item);
     }
