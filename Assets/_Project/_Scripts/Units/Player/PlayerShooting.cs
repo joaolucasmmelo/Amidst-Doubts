@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -13,8 +14,33 @@ public class PlayerShooting : MonoBehaviour
     [SerializeField] bool automatic = false;
     [SerializeField] LayerMask hitLayers = ~0;
 
+    [Header("Ammo")]
+    [SerializeField] int magazineSize = 12;
+    [SerializeField] int reserveAmmo = 48;
+    [Tooltip("Seconds until the magazine is refilled; should match the reload animation length")]
+    [SerializeField] float reloadDuration = 2.3f;
+    [Tooltip("Starts reloading automatically when trying to shoot with an empty magazine")]
+    [SerializeField] bool autoReload = true;
+
+    [Header("Animation")]
+    [Tooltip("Animators that receive the Reload trigger (gun, arms)")]
+    [SerializeField] Animator[] animators;
+
+    static readonly int ReloadHash = Animator.StringToHash("Reload");
+
     bool isFiring;
+    bool isReloading;
     float nextFireTime;
+    int currentAmmo;
+
+    public int CurrentAmmo => currentAmmo;
+    public int ReserveAmmo => reserveAmmo;
+    public bool IsReloading => isReloading;
+
+    void Awake()
+    {
+        currentAmmo = magazineSize;
+    }
 
     void Update()
     {
@@ -42,14 +68,37 @@ public class PlayerShooting : MonoBehaviour
         }
     }
 
-    // Shoots if the game is not paused and the fire rate allows it
+    public void OnReload(InputAction.CallbackContext context)
+    {
+        if (context.performed)
+        {
+            TryReload();
+        }
+    }
+
+    // ========================================================
+    // SHOOTING
+    // ========================================================
+
+    // Shoots if the game is not paused, not reloading, the fire rate allows it and there is ammo
     void TryShoot()
     {
-        if (Time.timeScale == 0f || Time.time < nextFireTime)
+        if (Time.timeScale == 0f || isReloading || Time.time < nextFireTime)
         {
             return;
         }
+
+        if (currentAmmo <= 0)
+        {
+            if (autoReload)
+            {
+                TryReload();
+            }
+            return;
+        }
+
         nextFireTime = Time.time + 1f / fireRate;
+        currentAmmo--;
         Shoot();
     }
 
@@ -73,5 +122,49 @@ public class PlayerShooting : MonoBehaviour
         {
             Debug.DrawRay(origin, direction * range, Color.yellow, 1f);
         }
+    }
+
+    // ========================================================
+    // RELOADING
+    // ========================================================
+
+    // Starts a reload if not already reloading, the magazine is not full and there is reserve ammo
+    void TryReload()
+    {
+        if (isReloading || currentAmmo >= magazineSize || reserveAmmo <= 0)
+        {
+            return;
+        }
+        StartCoroutine(ReloadRoutine());
+    }
+
+    // Plays the reload animation and refills the magazine once it ends
+    IEnumerator ReloadRoutine()
+    {
+        isReloading = true;
+        isFiring = false;
+
+        foreach (Animator animator in animators)
+        {
+            if (animator != null)
+            {
+                animator.SetTrigger(ReloadHash);
+            }
+        }
+
+        yield return new WaitForSeconds(reloadDuration);
+
+        int loaded = Mathf.Min(magazineSize - currentAmmo, reserveAmmo);
+        currentAmmo += loaded;
+        reserveAmmo -= loaded;
+        isReloading = false;
+    }
+
+    // Cancels an ongoing reload if the component is disabled (e.g. weapon swap)
+    void OnDisable()
+    {
+        StopAllCoroutines();
+        isReloading = false;
+        isFiring = false;
     }
 }
