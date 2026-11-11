@@ -33,10 +33,6 @@ public class InventoryUI : MonoBehaviour
     [SerializeField] GameObject cellPrefab;
     [SerializeField] ItemUI itemUIPrefab;
 
-    [Header("Pickup")]
-    [SerializeField] GameObject pickupPanel;
-    [SerializeField] ItemUI pickupPreview;
-
     [Header("Input")]
     [SerializeField] InputActionReference navigateAction;
     [SerializeField] float repeatDelay = 0.35f;
@@ -58,10 +54,9 @@ public class InventoryUI : MonoBehaviour
     bool originRotated;
     public event Action<bool> OnOpenChanged;
 
-    readonly Vector3[] cornersBuffer = new Vector3[4];
+    
 
-    ItemUI draggedItemUI;
-    bool dragStartRotated;
+    
 
     public RectTransform ItemContainer => itemContainer;
 
@@ -168,8 +163,8 @@ public class InventoryUI : MonoBehaviour
         inventoryPanel.SetActive(open);
 
         Time.timeScale = open ? 0f : 1f;
-        Cursor.lockState = open ? CursorLockMode.None : CursorLockMode.Locked;
-        Cursor.visible = open;
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
 
         if (!open)
         {
@@ -219,79 +214,15 @@ public class InventoryUI : MonoBehaviour
         StartHolding(item, CreateItemUI(item), x, y);
     }
 
-    // Cancels the pending pickup, leaving the world item where it is
-    public void CancelPendingPickup()
-    {
-        if (pendingItem == null)
-        {
-            return;
-        }
-        pendingItem = null;
-        pendingWorldObject = null;
-        pickupPanel.SetActive(false);
-    }
+    
 
-    // Called by ItemUI when a drag starts; frees the item's cells so it can be dropped elsewhere
-    public void BeginItemDrag(ItemUI itemUI)
-    {
-        draggedItemUI = itemUI;
-        dragStartRotated = itemUI.Item.isRotated;
-        if (!itemUI.IsPickupPreview)
-        {
-            inventory.RemoveFromGrid(itemUI.Item);
-        }
-    }
+    
 
-    // Called by ItemUI when a drag ends; places the item under the cursor or sends it back
-    public void EndItemDrag(ItemUI itemUI, Vector2 screenPosition)
-    {
-        draggedItemUI = null;
-        ItemTopLeftToCell(itemUI, out int x, out int y);
-        ScreenToCell(screenPosition, out int cursorX, out int cursorY);
-        Vector3 pivotLocal = itemContainer.InverseTransformPoint(itemUI.RectTransform.position);
-        
-        
-        bool placed = inventory.TryPlace(itemUI.Item, x, y);
-
-        // If the item is a pickup preview, it will be placed in the grid and the pending pickup will be completed
-        if (itemUI.IsPickupPreview)
-        {
-            itemUI.ReturnToOrigin();
-            if (placed)
-            {
-                CompletePendingPickup();
-            }
-            return;
-        }
-        // If the item was not placed, it will be returned to its original position and orientation
-        if (!placed)
-        {
-            if(itemUI.Item.isRotated != dragStartRotated)
-            {
-                itemUI.Item.Rotate();
-            }
-            // Item position was not changed, so it goes back to where it was
-            inventory.TryPlace(itemUI.Item, itemUI.Item.gridX, itemUI.Item.gridY);
-            
-        }
-        SnapToGrid(itemUI);
-    }
-
-    // Finishes the pending pickup after the item was placed in the grid
-    void CompletePendingPickup()
-    {
-        SpawnItemUI(pendingItem);
-        Destroy(pendingWorldObject);
-
-        pendingItem = null;
-        pendingWorldObject = null;
-        pickupPanel.SetActive(false);
-        
-    }
+    
     ItemUI CreateItemUI(Item item)
     {
         ItemUI itemUI = Instantiate(itemUIPrefab, itemContainer);
-        itemUI.Setup(this, item, false);
+        itemUI.Setup(this, item);
         itemsUI[item] = itemUI;
         return itemUI;
     }
@@ -308,14 +239,7 @@ public class InventoryUI : MonoBehaviour
         itemUI.SetGridPosition(itemContainer, CellToAnchoredPosition(itemUI.Item.gridX, itemUI.Item.gridY));
     }
 
-    // Converts a screen position to grid coordinates (x, y)
-    public void ScreenToCell(Vector2 screenPosition, out int x, out int y)
-    {
-        RectTransformUtility.ScreenPointToLocalPointInRectangle(gridContainer, screenPosition, null, out Vector2 localPosition);
-
-        x = Mathf.FloorToInt(localPosition.x / CellPitch);
-        y = Mathf.FloorToInt(-localPosition.y / CellPitch);
-    }
+    
 
     // Converts grid coordinates (x, y) to the anchored position of the top-left corner of the cell
     public Vector2 CellToAnchoredPosition(int x, int y)
@@ -328,24 +252,7 @@ public class InventoryUI : MonoBehaviour
     {
         return new Vector2(item.width * CellPitch - cellSpacing, item.height * CellPitch - cellSpacing);
     }
-    // Converts the world position of the top-left corner of an item UI to grid coordinates (x, y)
-    void ItemTopLeftToCell(ItemUI itemUI, out int x, out int y)
-    {
-        itemUI.RectTransform.GetWorldCorners(cornersBuffer);
-
-        float left = float.MaxValue;
-        float top = float.MinValue;
-        for (int i = 0; i < 4; i++)
-        {
-            Vector3 local = itemContainer.InverseTransformPoint(cornersBuffer[i]);
-            left = Mathf.Min(left, local.x);
-            top = Mathf.Max(top, local.y);
-        }
-
-        Rect rect = itemContainer.rect;
-        x = Mathf.RoundToInt((left - rect.xMin) / CellPitch);
-        y = Mathf.RoundToInt((rect.yMax - top) / CellPitch);
-    }
+    
 
     // Reads the navigation input and returns a step in grid coordinates, with repeat delay and rate
     Vector2Int ReadNavStep()

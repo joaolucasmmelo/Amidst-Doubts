@@ -1,9 +1,8 @@
 using UnityEngine;
 using UnityEngine.UI;
-using UnityEngine.EventSystems;
 
 // Visual representation of an item that can be dragged; placement decisions are made by InventoryUI
-public class ItemUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
+public class ItemUI : MonoBehaviour
 {
     public Item Item { get; private set; }
     public bool IsPickupPreview { get; private set; }
@@ -18,13 +17,15 @@ public class ItemUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHa
     public RectTransform RectTransform => (RectTransform)transform;
 
     // Sets the item shown by this UI element and resizes it to cover the item's cells
-    public void Setup(InventoryUI owner, Item item, bool isPickupPreview)
+    public void Setup(InventoryUI owner, Item item)
     {
         this.owner = owner;
         Item = item;
-        IsPickupPreview = isPickupPreview;
+        
 
         image = GetComponent<Image>();
+        image.sprite = item.icon;
+        image.raycastTarget = false;
         RectTransform.sizeDelta = owner.GetItemSize(item);
     }
     // Colors the item (used to show whether the held item fits); white means no tint
@@ -61,7 +62,6 @@ public class ItemUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHa
         RectTransform.SetParent(container, false);
         RectTransform.anchorMin = new Vector2(0, 1);
         RectTransform.anchorMax = new Vector2(0, 1);
-        RectTransform.pivot = new Vector2(0, 1);
         ApplyOrientation();
         RectTransform.anchoredPosition = anchoredPosition;
     }
@@ -71,28 +71,5 @@ public class ItemUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHa
     {
         transform.SetParent(originalParent, false);
         RectTransform.anchoredPosition = originalAnchoredPosition;
-    }
-
-    // Remembers the original position and moves the element to the item container so it draws over the grid
-    public void OnBeginDrag(PointerEventData eventData)
-    {
-        originalParent = transform.parent;
-        originalAnchoredPosition = RectTransform.anchoredPosition;
-
-        transform.SetParent(owner.ItemContainer, true);
-        owner.BeginItemDrag(this);
-    }
-
-    // Follows the cursor while dragging
-    public void OnDrag(PointerEventData eventData)
-    {
-        transform.position = eventData.position;
-    }
-
-    // Lets the inventory decide where the item ends up
-    public void OnEndDrag(PointerEventData eventData)
-    {
-        owner.EndItemDrag(this, eventData.position);
-        
     }
 }
