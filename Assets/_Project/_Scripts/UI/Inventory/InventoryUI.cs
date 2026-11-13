@@ -7,7 +7,7 @@ using System.Collections.Generic;
 
 enum InventoryState
 {
-    Browsing, Holding
+    Browsing, Holding, Menu
 }
 // Visual side of the inventory: opening/closing, layout, item UIs and the pending pickup flow
 public class InventoryUI : MonoBehaviour
@@ -43,6 +43,11 @@ public class InventoryUI : MonoBehaviour
 
     [Header("Info")]
     [SerializeField] ItemInfoPanel infoPanel;
+
+    [Header("Actions")]
+    [SerializeField] ItemActionMenu actionMenu;
+
+    Item menuItem;
     Item shownItem;
     int cursorX;
     int cursorY;
@@ -112,6 +117,7 @@ public class InventoryUI : MonoBehaviour
         cursorFrame.pivot = new Vector2(0, 1);
         cursorFrame.sizeDelta = new Vector2(cellSize, cellSize);
         SetOpen(false);
+        actionMenu.Close();
     }
 
     // Toggles the inventory when the inventory action is pressed
@@ -129,35 +135,54 @@ public class InventoryUI : MonoBehaviour
         Vector2Int step = ReadNavStep();
         if(step != Vector2Int.zero)
         {
-            if(state == InventoryState.Holding)
+            switch (state)
             {
-                MoveHeld(step);
-            }
-            else
-            {
-                MoveCursor(step);
+                case InventoryState.Holding:
+                    MoveHeld(step);
+                    break;
+                case InventoryState.Menu:
+                    if (step.y != 0)
+                    {
+                        actionMenu.MoveSelection(step.y);
+                    }
+                    break;
+                default:
+                    MoveCursor(step);
+                    break;
             }
         }
         bool justPickedUp = Time.frameCount == pickupFrame;
         if (!justPickedUp && confirmAction.action.WasPressedThisFrame())
         {
-            if (state == InventoryState.Browsing)
+            switch (state)
             {
-                TryGrabItemUnderCursor();
-            }
-            else
-            {
-                TryDropHeldItem();
+                case InventoryState.Browsing:
+                    OpenActionMenu();
+                    break;
+                case InventoryState.Menu:
+                    ExecuteSelectedAction();
+                    break;
+                case InventoryState.Holding:
+                    TryDropHeldItem();
+                    break;
             }
         }
-        if(cancelAction.action.WasPressedThisFrame() && state == InventoryState.Holding)
+        if (cancelAction.action.WasPressedThisFrame())
         {
-            CancelHolding();
+            if (state == InventoryState.Holding)
+            {
+                CancelHolding();
+            }
+            else if (state == InventoryState.Menu)
+            {
+                CloseActionMenu();
+            }
         }
-        if(rotateAction.action.WasPressedThisFrame() && state == InventoryState.Holding)
+        if (rotateAction.action.WasPressedThisFrame() && state == InventoryState.Holding)
         {
             RotateHeld();
         }
+
         UpdateInfoPanel();
     }
 
@@ -188,6 +213,10 @@ public class InventoryUI : MonoBehaviour
             if (state == InventoryState.Holding)
             {
                 CancelHolding();
+            }
+            else if(state == InventoryState.Menu)
+            {
+                CloseActionMenu();
             }
         }
 
@@ -333,14 +362,46 @@ public class InventoryUI : MonoBehaviour
         RefreshHeld();
     }
 
-    // Picks up the item under the cursor: frees its cells and starts moving it
-    void TryGrabItemUnderCursor()
+    void OpenActionMenu()
     {
         Item item = inventory.GetItemAt(cursorX, cursorY);
-        if(item == null || !itemsUI.TryGetValue(item, out ItemUI itemUI))
+        if (item == null)
         {
             return;
         }
+
+        menuItem = item;
+        state = InventoryState.Menu;
+        actionMenu.Open(item.ItemData.GetActions());
+    }
+    void CloseActionMenu()
+    {
+        actionMenu.Close();
+        menuItem = null;
+        state = InventoryState.Browsing;
+    }
+    void ExecuteSelectedAction()
+    {
+        ItemAction action = actionMenu.Selected;
+        Item item = menuItem;
+        CloseActionMenu();
+        switch (action)
+        {
+            case ItemAction.Move:
+                StartMoving(item);
+                break;
+            default:
+                Debug.Log($"Action {action} executed on item {item.itemName}");
+                break;
+        }
+    }
+    void StartMoving(Item item)
+    {
+        if (!itemsUI.TryGetValue(item, out ItemUI itemUI))
+        {
+            return;
+        }
+
         inventory.RemoveFromGrid(item);
         StartHolding(item, itemUI, item.gridX, item.gridY);
     }
