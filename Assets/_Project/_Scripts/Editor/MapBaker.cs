@@ -16,6 +16,8 @@ public static class MapBaker
     const float WeldPrecision = 100f;
     // Extra distance searched below/around a seed to find the floor
     const float SeedSearchMargin = 2f;
+    // Editor updates to wait for the baked NavMesh to load before giving up
+    const int MaxNavMeshLoadWaits = 300;
 
     [MenuItem("Tools/Amidst Doubts/Bake Map")]
     static void BakeMapMenu()
@@ -32,6 +34,15 @@ public static class MapBaker
     // NavMesh bake is async: rooms are baked once it finishes
     public static void BakeMap(Map map)
     {
+        // The room bake reads the whole scene NavMesh, so a second Map would see this one's floor as roomless
+        Map[] maps = Object.FindObjectsByType<Map>(FindObjectsSortMode.None);
+        if (maps.Length > 1)
+        {
+            string names = string.Join(", ", System.Array.ConvertAll(maps, m => $"'{m.name}'"));
+            Debug.LogError($"Bake Map: the scene has {maps.Length} Map components ({names}). Use only one: put every level part under one root with the Map and a single NavMeshSurface", map);
+            return;
+        }
+
         NavMeshSurface[] surfaces = map.GetComponentsInChildren<NavMeshSurface>();
         if (surfaces.Length == 0)
         {
@@ -39,8 +50,13 @@ public static class MapBaker
             return;
         }
 
+        // Old data is kept to tell when the new one has replaced it
+        NavMeshData[] oldData = System.Array.ConvertAll(surfaces, surface => surface.navMeshData);
         NavMeshAssetManager.instance.StartBakingSurfaces(surfaces);
 
+        // The new NavMesh is loaded a few editor updates after the bake finishes,
+        // so the room bake waits until it can actually read it
+        int loadWaits = 0;
         EditorApplication.CallbackFunction waitForNavMesh = null;
         waitForNavMesh = () =>
         {
@@ -56,6 +72,17 @@ public static class MapBaker
                     return;
                 }
             }
+
+            bool loaded = NavMesh.CalculateTriangulation().indices.Length > 0;
+            for (int i = 0; i < surfaces.Length && loaded; i++)
+            {
+                loaded = surfaces[i].navMeshData != null && surfaces[i].navMeshData != oldData[i];
+            }
+            if (!loaded && loadWaits++ < MaxNavMeshLoadWaits)
+            {
+                return;
+            }
+
             EditorApplication.update -= waitForNavMesh;
             BakeRooms(map);
         };
@@ -113,6 +140,17 @@ public static class MapBaker
         map.SetBakeResult(data, rooms, new List<RoomConnection>());
         List<RoomConnection> connections = BuildConnections(map, ref errors, ref warnings);
         map.SetBakeResult(data, rooms, connections);
+
+        int borderArea = EnsureZoneBorderArea();
+        if (borderArea < 0)
+        {
+            Debug.LogError($"Bake Map: could not create the '{Map.ZoneBorderArea}' NavMesh area. Add it by hand in Navigation > Areas", map);
+            errors++;
+        }
+        else
+        {
+            ApplyLinkAreas(connections, borderArea);
+        }
 
         foreach (Room room in rooms)
         {
@@ -371,6 +409,64 @@ public static class MapBaker
         RoomMapData data = ScriptableObject.CreateInstance<RoomMapData>();
         AssetDatabase.CreateAsset(data, AssetDatabase.GenerateUniqueAssetPath($"{folder}/RoomMap-{map.name}.asset"));
         return data;
+    }
+
+    // ========================================================
+    // ZONE BORDERS
+    // ========================================================
+
+    // Returns the ZoneBorder area index, adding it to the project's NavMesh areas when missing
+    static int EnsureZoneBorderArea()
+    {
+        int area = NavMesh.GetAreaFromName(Map.ZoneBorderArea);
+        if (area >= 0)
+        {
+            return area;
+        }
+
+        Object[] assets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/NavMeshAreas.asset");
+        if (assets.Length == 0)
+        {
+            return -1;
+        }
+
+        SerializedObject settings = new SerializedObject(assets[0]);
+        SerializedProperty areas = settings.FindProperty("areas");
+        // 0-2 are Unity's built-in areas
+        for (int i = 3; i < areas.arraySize; i++)
+        {
+            SerializedProperty areaName = areas.GetArrayElementAtIndex(i).FindPropertyRelative("name");
+            if (string.IsNullOrEmpty(areaName.stringValue))
+            {
+                areaName.stringValue = Map.ZoneBorderArea;
+                settings.ApplyModifiedPropertiesWithoutUndo();
+                Debug.Log($"Bake Map: added the '{Map.ZoneBorderArea}' NavMesh area (index {i})");
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    // Border passages get the ZoneBorder area so enemies limited to one zone never path through them
+    static void ApplyLinkAreas(List<RoomConnection> connections, int borderArea)
+    {
+        foreach (RoomConnection connection in connections)
+        {
+            NavMeshLink link = connection.passage != null ? connection.passage.GetComponent<NavMeshLink>() : null;
+            if (link == null)
+            {
+                continue;
+            }
+
+            // Inside a zone the link goes back to Walkable only if it was a border before
+            int wanted = connection.IsBorder ? borderArea : (link.area == borderArea ? 0 : link.area);
+            if (link.area != wanted)
+            {
+                Undo.RecordObject(link, "Bake Map");
+                link.area = wanted;
+                EditorUtility.SetDirty(link);
+            }
+        }
     }
 
     // ========================================================

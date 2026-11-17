@@ -25,6 +25,8 @@ public class EnemyData : ScriptableObject
     public float eyeHeight = 1.6f;
     [Tooltip("Seconds without seeing the player before giving up the chase")]
     public float loseInterestTime = 5f;
+    [Tooltip("Player farther than this (straight line, meters) makes the enemy give up and go home")]
+    public float giveUpDistance = 30f;
 
     [Header("Attack")]
     public float attackRange = 1.6f;

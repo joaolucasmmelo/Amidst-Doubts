@@ -65,7 +65,8 @@ Level                     (NavMeshSurface: Collect Objects = Current Object Hier
 - A posição na Hierarchy **não** define a qual room uma porta pertence; isso vem do bake (lados `SideA`/`SideB`).
 - O chão de cada room vai até o centro da parede, para rooms vizinhas se encontrarem embaixo da parede/porta.
 - Tetos: prefab `Ceiling` com `NavMeshModifier` (*Mode = Remove Object*) embutido.
-- Player e inimigos ficam **fora** do `Level`.
+- Player e inimigos ficam **fora** do `Level` (sem pai ou num grupo `Enemies` na raiz); a room vem da posição, não da hierarquia.
+- **Um `Map` só por cena**, com um único `NavMeshSurface`. O bake de rooms lê a NavMesh inteira da cena, então um segundo `Map` marca o chão do primeiro como sem room. Partes extras do nível (ex.: `Level2`) vão como filhos do `Level`, sem `Map`/`NavMeshSurface` próprios. O Bake Map recusa e o Play acusa erro quando há mais de um.
 - **Toda divisa entre zonas precisa de um objeto Passage** (Door ou Open Passage), mesmo em corredor aberto. Sem ele, as rooms se fundem numa região só.
 - Usar sempre o botão **Bake Map** do componente `Map` (ou **Tools > Amidst Doubts > Bake Map**), não o Bake do NavMeshSurface: ele refaz a NavMesh substituindo o asset antigo, refaz as rooms e valida. Depois salvar a cena (Ctrl+S); senão a Unity pode criar novos `NavMesh-Level N.asset`.
 - Raio do agente Humanoid no projeto: **0.2** (em *Navigation > Agents*).
@@ -79,7 +80,10 @@ Level                     (NavMeshSurface: Collect Objects = Current Object Hier
 
 ## 5. Portas
 
-- Abrem e fecham sozinhas. O player abre chegando perto. Fechada = trancada **só para inimigos**.
+- Abrem sempre **para longe de quem abre** (lado calculado pela posição do player/inimigo em relação à porta).
+- Player abre de dois jeitos: botão de interação (dentro da área da porta e a até `interactDistance`; só abre) ou **andando contra ela**, com duas zonas em volta do player calculadas pela porta (sem collider, por ângulo/distância da dobradiça, olhando 2 frames à frente pela velocidade que o player *quer* andar — `PlayerController.DesiredVelocity`): **limite** = raio + `skinWidth` do CharacterController + meia espessura da folha (medida no collider) — a folha nunca entra, então nunca há colisão; **ímã** = limite + `pushClearance` — a folha pode entrar e é empurrada para fora suavemente em `pushSoftness` segundos. O ímã diminui perto da dobradiça; colado nela, a porta abre de vez. O player fica `pushSlowdown`% mais lento enquanto empurra e enquanto continua no caminho da folha, e volta ao normal em `pushSlowdownRecovery` segundos. Passando de `pushToOpen` (fração do `openAngle`), a porta abre o resto sozinha, continuando na velocidade do empurrão.
+- **Fechamento só depende do caminho da folha** (`PlayerInSwingPath`: leque entre a porta fechada e o ângulo atual, até `comprimento da folha + raio do CharacterController` da dobradiça, calculado por ângulo/distância, sem collider). Enquanto o player está nele, o `closeDelay` fica cheio; ao sair, conta e fecha. Se ele entra no caminho durante o fechamento, a porta volta a abrir. Com a porta selecionada, o gizmo laranja mostra esse leque (vermelho em Play quando o player está nele). O trigger só serve para liberar o botão de interação.
+- `playerCanOpen` desligado = só inimigos abrem. Fechada = trancada **só para inimigos**.
 - Inimigo com capacidade `OpenDoors` abre como o player (`Door.Hold`).
 - Vida da porta via `IBashable` (separado de `IDamageable`, para o tiro não abrir porta). O dano vem de `EnemyData.doorDamage` (inimigo forte = menos batidas). Vida 0 → porta forçada a abrir, fecha depois e restaura a vida ao começar a fechar. **Nunca quebra.**
 - Só um inimigo bate por vez (`TryStartBashing`).
@@ -91,7 +95,10 @@ Level                     (NavMeshSurface: Collect Objects = Current Object Hier
   - **Zone** (padrão, automático): zona da room onde nasceu. `areaMask` **sem** `ZoneBorder`, então a NavMesh nunca traça caminho atravessando a fronteira; um caminho para o player em outra zona vira parcial e termina na borda.
   - **Room** (exceção, manual): uma room só. `areaMask` sem `ZoneBorder` + destino checado contra o território + travessia de link que sai da room é negada.
   - **Zones** (manual, lista): `areaMask` **com** `ZoneBorder` + na travessia checa se a zona do outro lado está na lista. "Livre total" = lista com todas as zonas.
-- Checagem central: `Territory.Contains(point)`, usando a tabela de consulta.
+- Exceções (qualquer modo): `extraRooms` (liberadas mesmo fora da área do modo) e `blockedRooms` (proibidas mesmo dentro; vencem tudo). Ex.: duas zonas menos uma sala, ou uma zona mais uma sala da vizinha.
+- Checagem central: `EnemyTerritory.Contains(room/point)`, usando a tabela de consulta.
+- Movimento entre rooms segue o **grafo de salas** (`Map.FindRoute`), só por rooms permitidas; a NavMesh só anda dentro de uma room e cruza um link por vez. A `ZoneBorder` fica como reforço na escala de zona. Antes de cruzar um link, checa a room do outro lado.
+- O território só impede de **sair**: inimigo fora dele (spawn fora, empurrado) pode atravessar qualquer room não bloqueada para voltar.
 - **HomeRoom**: automática (room de spawn) ou manual. O inimigo volta para casa quando passa `loseInterestTime` sem estímulo ou o player fica a mais de **30 m** (configurável; o grafo também permite medir em "salas de distância").
 - **PassageHistory** (central, do player): cada `Passage` registra quando o **player** a cruza (passage, fromRoom, toRoom) e guarda os últimos N cruzamentos.
 - **RoomTracker** (player e inimigos): mantém a room atual e a última room conhecida (para trechos sem room).
@@ -124,8 +131,8 @@ Detalhes do código:
 
 - `Combat/IBashable.cs`: `TryStartBashing(Object)`, `StopBashing(Object)`, `Bash(Object basher, float damage)`.
 - `World/Passage.cs`: `[RequireComponent(NavMeshLink)]`; `sideA`/`sideB`; `TraversalType`; `virtual IsOpen` (true); `Link`; `GetNearestSide(pos)`; `GetOppositeSide(side)`; gizmo.
-- `World/Door.cs` (`Passage`, `IBashable`): `hinge`, `openAngle`, `rotateSpeed`, `closeDelay`, `maxHealth`; `Hold(Object)`/`Release(Object)` mantêm aberta; trigger detecta `GetComponentInParent<PlayerController>()` (o player não tem tag); `IsOpen` = totalmente aberta; context menu **Debug: Bash 10** (só em Play).
-- `Editor/LevelObjectsMenu.cs`: porta 1.2 × 2.2, lados a 1 m do centro (raio 0.5 do agente), corte de 0.4 de profundidade.
+- `World/Door.cs` (`Passage`, `IBashable`, `IInteractable`): `hinge`, `openAngle`, `openSpeed`, `openAcceleration`, `closeSpeed`, `closeAcceleration`, `pushClearance`, `pushSoftness`, `pushSlowdownRecovery`, `closeDelay`, `playerCanOpen`, `interactDistance`, `pushSlowdown`, `pushToOpen`, `maxHealth`; abre para longe de quem abre (`OpenDirection`); `Hold(Component)`/`Release(Component)` mantêm aberta (inimigos); `UpdatePush()` mantém a folha à frente do player e chama `PlayerController.ApplyPushSlowdown(multiplier, recovery)` (transição suave no player); `Interact()` pelo `PlayerInteractor` (que busca `IInteractable` no pai do collider); trigger só libera a interação (o player não tem tag); fechamento decidido por `PlayerInSwingPath()`; `IsOpen` = totalmente aberta; context menu **Debug: Bash 10** (só em Play).
+- `Editor/LevelObjectsMenu.cs`: porta 1.5 × 2.5 com folha de 0.2 de espessura, criada já girada 90° em Y (paredes correm ao longo do Z; vale também para Open Passage), lados a 1 m do centro (raio 0.5 do agente), corte de 0.4 de profundidade.
 - `ScriptableObjects/EnemyData.cs`: `maxHealth`, `moveSpeed`, `viewDistance`, `viewAngle`, `eyeHeight` (a partir do pé), `loseInterestTime`, `attackRange`/`attackDamage`/`attackCooldown`, `doorDamage`, `bashCooldown`, `bashGiveUpTime`, `capabilities` (`[Flags] EnemyCapabilities`: `OpenDoors`); `Can(cap)`.
 - `AI/EnemyVision.cs`: cone + raycast; aceita acerto em filhos do alvo; gizmo.
 - `AI/EnemyBrain.cs`: estados `Idle`/`Chase`/`Attack`/`Return`; `autoTraverseOffMeshLink = false`; coroutine `TraverseLink()` pega a `Door` do `link.owner`, abre (`OpenDoors`) ou bate até abrir/desistir, `Hold` durante a travessia, `CompleteOffMeshLink`, `Release`. Hoje "casa" = posição de spawn (vira `HomeRoom` na Parte 4). Usa o `CharacterController` do player como alvo (o prefab também tem um `CapsuleCollider` desativado).
@@ -137,21 +144,29 @@ Detalhes do código:
 - `World/Room.cs`: `seed` opcional (Transform); `GetSeedPoint()` = seed ou centro dos colliders não-trigger da room; `Zone` = `GetComponentInParent<Zone>()` (cacheado só em Play).
 - `World/Map.cs`: no `Level`. `Map.Instance`; `GetRoomAt(pos)`; `GetConnections(room)`; `Rooms`; `Connections` (`RoomConnection`: `passage`, `roomA` = lado A, `roomB` = lado B, `IsBorder`, `GetOtherRoom`); `cellSize` (0.5); `showRooms`.
 - `World/RoomMapData.cs`: ScriptableObject com `cellSize` e a lista de `RoomCell` (`x`, `z`, `y`, `room`; `room` -1 = chão sem room).
+- `AI/EnemyBrain.cs` debug: `showDebug` (em Play, sem precisar selecionar) mostra estado/flags (`HELD`, `OUTSIDE`, `LINK`) e room acima da cabeça, caminho da NavMesh em ciano e destino do trecho (amarelo = lado de passagem, vermelho = destino final). Exige Gizmos ligados e o componente expandido no Inspector.
 - `World/RoomTracker.cs`: checa a room a cada `checkInterval` (0.2 s; 0.05 no player dá troca mais precisa); `CurrentRoom`, `CurrentZone`, evento `RoomChanged(anterior, nova)`; `showDebug` mostra a room na tela.
 - `Editor/MapBaker.cs`: `NavMeshAssetManager.StartBakingSurfaces` (assíncrono) → `BakeRooms`: `NavMesh.CalculateTriangulation`, solda vértices, vizinhança por vértice compartilhado, flood por room, grid, conexões pelos lados das passagens, validação no Console (com resumo `X rooms, Y connections (Z zone borders), E errors, W warnings`). `MapEditor` põe o botão **Bake Map** no Inspector do `Map`.
 
 **Hollow** (único inimigo por enquanto; Crawler e Victor ficam para depois): cápsula, não patrulha, detecta por cone de visão, persegue, arromba porta e ataca.
 
-### Falta confirmar da Parte 3
+Parte 3: grafo confirmado. A troca de room no meio da porta não foi testada à parte; ficou aceita.
 
-- Troca de room exatamente no meio da porta (`Passage.TryGetSide`), entrou no último commit sem teste.
-- Linhas do grafo (branca/magenta) visíveis depois da mudança no desenho.
+### Parte 4 (em andamento)
+
+| Sub-parte | Conteúdo | Status |
+|---|---|---|
+| 4a | `AI/EnemyTerritory.cs`: `TerritoryMode` (`Zone`/`Room`/`Zones`), `homeRoom` opcional (vazio = room do spawn), lista `zones`, exceções `extraRooms`/`blockedRooms`, `HomeRoom`, `HomeZone`, `Contains(Room)`/`Contains(Vector3)`, aviso de HomeRoom fora do território, gizmo ao selecionar (o `Map` pinta o território de verde e o resto de escuro numa camada só; `HOME` amarelo ou `NO HOME` vermelho no inimigo; Inspector mostra `Home Room (auto)`). Um `Map` só por cena (bake recusa e Play acusa se houver dois); bake de rooms espera a NavMesh nova carregar. `EnemyBrain` exige o componente (adiciona em runtime se faltar); casa = spawn ou centro da `homeRoom` manual; desiste também com o player a mais de `EnemyData.giveUpDistance` (30 m) | feito e testado |
+| 4b | Bake Map cria a área `ZoneBorder` (`Map.ZoneBorderArea`) se faltar e a aplica no `NavMeshLink` das passagens de fronteira (volta a Walkable se deixar de ser). `EnemyTerritory.CrossesZones()`: território numa zona só → `EnemyBrain` tira `ZoneBorder` do `areaMask` (caminho para outra zona vira parcial e para na borda). Antes de cruzar qualquer link, `InTerritory(link.endPos)`; fora → não cruza, `heldAtBorder` (parado na borda, olhando o player) até o player voltar ao território ou perder o interesse. Ponto sem room conta como dentro | feito e testado |
+| 4b.2 | Rota pelo grafo: `Map.FindRoute(from, to, canEnter, allowDestination)` (BFS por passagens). `EnemyBrain.TravelTo` anda room a room: vai ao lado da próxima passagem nesta room (`SideReachDistance` 0.6), depois ao lado oposto (cruza o link), recalcula na room nova. Destino numa room proibida → anda até a passagem dela e para (`heldAtBorder`); sem rota → espera parado. Regra: o território só impede de **sair**; fora dele (`insideTerritory` falso) pode entrar em qualquer room não bloqueada e o `areaMask` inclui `ZoneBorder`. Nasceu fora → `GoHome` no Start; fora do território só persegue player que está no território ou na mesma room. HomeRoom em Blocked Rooms = erro. Inspector avisa spawn fora (`walks home on start`) | feito e testado |
+| 4c ← próxima | Permissões da `Passage` + dano 0 em porta proibida | |
+| 4d | `PassageHistory` + comportamento bloqueado | |
 
 ### Próximas partes
 
 | Parte | Conteúdo |
 |---|---|
-| **4. Território** ← próxima | Seção 6 + permissões da seção 4 + dano 0 em porta proibida + área `ZoneBorder` no link das passagens de fronteira (definida no bake) + realce do território ao selecionar um inimigo. O `EnemyBrain` troca "posição de spawn" por `HomeRoom` |
+| **4. Território** ← em andamento | Seção 6 + permissões da seção 4 + dano 0 em porta proibida + área `ZoneBorder` no link das passagens de fronteira (definida no bake) + realce do território ao selecionar um inimigo. O `EnemyBrain` troca "posição de spawn" por `HomeRoom` |
 | 5. Ativação | Seção 7 (usa `Map.GetConnections` para andar no grafo) |
 
 ### Pendências

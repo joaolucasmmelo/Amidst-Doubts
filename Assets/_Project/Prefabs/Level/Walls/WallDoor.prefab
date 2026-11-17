@@ -1253,9 +1253,18 @@ MonoBehaviour:
   sideB: {fileID: 3228080836813870722}
   traversalType: 0
   hinge: {fileID: 6366654901210940969}
-  openAngle: 100
-  rotateSpeed: 240
-  closeDelay: 1.5
+  openAngle: 115
+  openSpeed: 120
+  openAcceleration: 400
+  closeSpeed: 90
+  closeAcceleration: 200
+  closeDelay: 0.8
+  playerCanOpen: 1
+  interactDistance: 2
+  pushSlowdown: 40
+  pushToOpen: 0.52
+  pushClearance: 0.3
+  pushSlowdownRecovery: 0.5
   maxHealth: 30
 --- !u!65 &2032881906260473647
 BoxCollider:
@@ -1276,7 +1285,7 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 1.2, y: 2.2, z: 3}
+  m_Size: {x: 1.5, y: 2.2, z: 1.5}
   m_Center: {x: 0, y: 1.1, z: 0}
 --- !u!1 &9008511255979921758
 GameObject:

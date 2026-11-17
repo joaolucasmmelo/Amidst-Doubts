@@ -38,7 +38,9 @@ public class PlayerInteractor : MonoBehaviour
             if (Physics.Raycast(r, out RaycastHit hitInfo, interactRange))
             {
                 // Check if the hit object has a component that implements IInteractable
-                if (hitInfo.collider.gameObject.TryGetComponent(out IInteractable interactObject))
+                // Searches parents too, so child colliders (e.g. a door leaf) reach the interactable on the root
+                IInteractable interactObject = hitInfo.collider.GetComponentInParent<IInteractable>();
+                if (interactObject != null)
                 {
                     // Call the Interact method on the interactable object
                     interactObject.Interact();

@@ -48,16 +48,16 @@ Os dois rigs são exportados relativos à origem do mundo, e o offset da arma (`
 - **Não** parentear a arma no bone da mão.
 - Para reposicionar o viewmodel na tela, mover `SK_FP_Arms` ou `ViewmodelHolder`, nunca o `SK_Gun` sozinho.
 
-Hierarquia no `Player.prefab`:
+Hierarquia no `Player.prefab` (controllers `AC_Arms` / `AC_Gun`):
 
 ```
 Player
 └── CameraHolder
     └── ViewmodelHolder
-        └── SK_FP_Arms      (Animator: Arms_Animator)
+        └── SK_FP_Arms      (Animator: AC_Arms)
             ├── arms
             ├── Arms_Rig
-            └── SK_Gun      (Animator: Gun_Animator, Transform zerado)
+            └── SK_Gun      (Animator: AC_Gun, Transform zerado)
 ```
 
 ---
@@ -67,7 +67,7 @@ Player
 `Assets/_Project/_Scripts/Units/Player/PlayerShooting.cs`
 
 - Munição: `magazineSize` (12), `reserveAmmo` (48), `currentAmmo` começa cheio.
-- `OnReload` (Input System) → `TryReload()` → coroutine que dura `reloadDuration` (2.33s = duração do clip a 30 fps) e dispara o trigger `Reload` em cada Animator do array `animators`.
+- `OnReload` (Input System) → `TryReload()` → coroutine que dura `reloadDuration` (2.33s = duração do clip a 30 fps) e chama `ViewmodelAnimator.PlayReload()`. Cada tiro chama `PlayFire()`.
 - Bloqueios: não atira durante o reload; não recarrega com pente cheio ou sem reserva.
 - `autoReload`: atirar com pente vazio inicia o reload.
 - `OnDisable` cancela o reload (troca de arma).
@@ -81,12 +81,31 @@ Player
 
 ### Animators
 
-Regra: **um Animator Controller por rig**.
+Regra: **um Animator Controller por rig**, ambos com a mesma estrutura e parâmetros.
 
-- `Arms_Animator`: `Idle → Reload_Arms` (trigger `Reload`, Has Exit Time off) → `Idle` (Has Exit Time on, Exit Time 1).
-- `Gun_Animator`: `Idle → Reload_Gun` (trigger `Reload`, Has Exit Time off) → `Idle` (Has Exit Time on, Exit Time 1).
-- Os dois Animators (`SK_FP_Arms` e `SK_Gun`) no array `animators` do `PlayerShooting`.
-- FBX: Rig = Generic, Avatar = Create From This Model; clips de reload com Loop Time desligado.
+- Controllers: `Assets/_Project/Animations/AC_Arms.controller` e `AC_Gun.controller`.
+- Montados automaticamente por **Tools > Amidst Doubts > Setup Viewmodel Animators** (`_Scripts/Editor/ViewmodelAnimatorSetup.cs`), que também configura os FBX (sem câmera/luz do Blender, Loop Time só em Idle e Walk, clips renomeados para `Arms_*` / `Gun_*`). Rodar de novo sempre que reexportar os FBX.
+- Parâmetros: `Moving` (bool), `Fire` (trigger), `Reload` (trigger).
+- States: `Idle` (default) ⇄ `Walk` via `Moving`; Any State → `Fire` (reinicia a cada tiro); Any State → `Reload`; `Fire`/`Reload` → `Idle` no fim do clip.
+- Runtime: `ViewmodelAnimator.cs` recebe os dois Animators, atualiza `Moving` a partir de `PlayerController.IsMoving` e expõe `PlayFire()` / `PlayReload()`, chamados pelo `PlayerShooting`.
+
+### Clips (30 fps)
+
+| Clip | Frames | Loop |
+|---|---|---|
+| Idle | 75 | sim |
+| Walk | 26 | sim |
+| Fire | 16 | não |
+| Reload | 70 (≈ 2.33s = `reloadDuration`) | não |
+
+### Juntando as animações do curso
+
+O `4.7_Creating_the_Reload_Animation.blend` já contém todas as actions das aulas 4.3–4.7 (fake user). No idle e no walk só a arma é animada — os braços seguem via constraints —, então é preciso fazer **bake visual** dos dois rigs juntos, clip por clip, antes de exportar. Armadilhas do arquivo do curso:
+
+- Bones de deform ficam na bone collection oculta `Layer 24`: tornar visível antes do bake, senão ficam de fora.
+- A mesh `gun` tem `hide_select` ligado: desligar, senão fica fora do export por seleção.
+
+Resultado do bake: `exported/FPS_All_Animations_Baked.blend` → `SK_FP_Arms_All.fbx` e `SK_Gun_All.fbx` (export com All Actions, só as actions baked no arquivo). Na Unity eles substituem o conteúdo de `Models/SK_FP_Arms.fbx` e `Models/SK_Gun.fbx`, mantendo os `.meta` (GUIDs) para não quebrar o prefab.
 
 ---
 
@@ -97,16 +116,15 @@ Regra: **um Animator Controller por rig**.
 - Export da arma com mesh (Make Local no `Gun.blend` + Visible Objects).
 - Ammo e reload no `PlayerShooting`.
 - Action `Reload` e eventos do Player Input corrigidos.
+- Bake e export de Idle, Walk, Fire e Reload em um FBX por rig; FBX substituídos em `Models/` mantendo GUIDs.
+- `ViewmodelAnimator` + menu de setup dos controllers.
 
 ### Em andamento
 
-- Separar `Arms_Animator` / `Gun_Animator` (antes os dois usavam o mesmo controller, e só o Animator dos braços estava no array).
-- Zerar o Transform do `SK_Gun` (estava com offset manual 0.129, -0.176, 0.434).
+- Rodar o menu de setup na Unity, adicionar o `ViewmodelAnimator` ao Player com os dois Animators e testar.
 
 ### Falta
 
-- Testar reload em Play Mode (braços + arma sincronizados).
 - HUD de munição.
 - Opcional: Animation Event no fim do clip chamando `FinishReload()` em vez do timer.
 - `Interact` (E) sem método ligado no Player Input — ligar ao `PlayerInteractor` se for o caso.
-- Verificar `Assets/_Recovery/` (recuperação de crash da Unity) antes de commitar.

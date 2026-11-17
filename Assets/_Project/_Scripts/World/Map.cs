@@ -31,6 +31,8 @@ public class Map : MonoBehaviour
     const float MaxHeightAboveFloor = 2.5f;
     // Cells searched around a position, so spots near walls (where the NavMesh doesn't reach) still find their room
     const int SearchRadius = 2;
+    // NavMesh area given to the links of passages between zones (set by Bake Map)
+    public const string ZoneBorderArea = "ZoneBorder";
 
     [Tooltip("Size of the lookup grid cells. Smaller is more precise, bigger is lighter")]
     [SerializeField] float cellSize = 0.5f;
@@ -50,6 +52,11 @@ public class Map : MonoBehaviour
 
     void Awake()
     {
+        if (Instance != null && Instance != this)
+        {
+            Debug.LogError($"Two Map components in the scene ('{Instance.name}' and '{name}'). Only one is used: keep a single Map", this);
+            return;
+        }
         Instance = this;
     }
 
@@ -133,6 +140,55 @@ public class Map : MonoBehaviour
         }
     }
 
+    // Fewest-passages route between two rooms, entering only rooms canEnter allows. With allowDestination
+    // the destination room is entered even if not allowed (to walk up to its passage). Null when there is none
+    public List<RoomConnection> FindRoute(Room from, Room to, Func<Room, bool> canEnter, bool allowDestination = false)
+    {
+        if (from == null || to == null)
+        {
+            return null;
+        }
+        if (from == to)
+        {
+            return new List<RoomConnection>();
+        }
+
+        Dictionary<Room, RoomConnection> cameFrom = new() { [from] = null };
+        Queue<Room> open = new();
+        open.Enqueue(from);
+
+        while (open.Count > 0)
+        {
+            Room room = open.Dequeue();
+            foreach (RoomConnection connection in GetConnections(room))
+            {
+                Room next = connection.GetOtherRoom(room);
+                if (connection.passage == null || next == null || cameFrom.ContainsKey(next))
+                {
+                    continue;
+                }
+                if (!canEnter(next) && !(allowDestination && next == to))
+                {
+                    continue;
+                }
+
+                cameFrom[next] = connection;
+                if (next == to)
+                {
+                    List<RoomConnection> route = new();
+                    for (Room step = to; cameFrom[step] != null; step = cameFrom[step].GetOtherRoom(step))
+                    {
+                        route.Add(cameFrom[step]);
+                    }
+                    route.Reverse();
+                    return route;
+                }
+                open.Enqueue(next);
+            }
+        }
+        return null;
+    }
+
     // Called by Bake Map
     public void SetBakeResult(RoomMapData bakedData, List<Room> bakedRooms, List<RoomConnection> bakedConnections)
     {
@@ -174,7 +230,9 @@ public class Map : MonoBehaviour
             return;
         }
 
-        Color[] roomColors = GetRoomColors();
+        // With an enemy selected the floor shows its territory instead of the room colors
+        EnemyTerritory territory = Selection.activeGameObject != null ? Selection.activeGameObject.GetComponentInParent<EnemyTerritory>() : null;
+        Color[] roomColors = territory != null ? GetTerritoryColors(territory) : GetRoomColors();
         float size = data.cellSize;
         Vector3 cellScale = new Vector3(size * 0.9f, 0.02f, size * 0.9f);
 
@@ -184,8 +242,7 @@ public class Map : MonoBehaviour
             Gizmos.DrawCube(new Vector3((cell.x + 0.5f) * size, cell.y + 0.05f, (cell.z + 0.5f) * size), cellScale);
         }
 
-        GUIStyle labelStyle = new GUIStyle(EditorStyles.boldLabel) { alignment = TextAnchor.MiddleCenter };
-        labelStyle.normal.textColor = Color.white;
+        GUIStyle labelStyle = LabelStyle(Color.white);
 
         // Room graph: a line from room to room through each passage, drawn above the floor.
         // White = passage inside a zone, thick magenta = border between zones
@@ -209,8 +266,7 @@ public class Map : MonoBehaviour
 
             if (connection.IsBorder)
             {
-                GUIStyle borderStyle = new GUIStyle(labelStyle);
-                borderStyle.normal.textColor = Color.magenta;
+                GUIStyle borderStyle = LabelStyle(Color.magenta);
                 Handles.Label(passage + Vector3.up * 0.5f, "BORDER", borderStyle);
             }
         }
@@ -223,6 +279,28 @@ public class Map : MonoBehaviour
             string zoneName = room.Zone != null ? room.Zone.name : "NO ZONE";
             Handles.Label(room.GetSeedPoint(), $"{room.name}\n{zoneName}", labelStyle);
         }
+    }
+
+    // Scene view label in one color. Every state is set, otherwise hovering the label turns it white
+    public static GUIStyle LabelStyle(Color color)
+    {
+        GUIStyle style = new GUIStyle(EditorStyles.boldLabel) { alignment = TextAnchor.MiddleCenter };
+        style.normal.textColor = color;
+        style.hover.textColor = color;
+        style.active.textColor = color;
+        style.focused.textColor = color;
+        return style;
+    }
+
+    // Green = inside the enemy's territory, dark = outside
+    Color[] GetTerritoryColors(EnemyTerritory territory)
+    {
+        Color[] colors = new Color[rooms.Count];
+        for (int i = 0; i < rooms.Count; i++)
+        {
+            colors[i] = territory.Contains(rooms[i]) ? new Color(0.2f, 1f, 0.3f, 0.7f) : new Color(0.1f, 0.1f, 0.1f, 0.7f);
+        }
+        return colors;
     }
 
     // Each room uses its zone color; rooms of the same zone shift the hue a bit and alternate brightness

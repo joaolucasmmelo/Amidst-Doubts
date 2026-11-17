@@ -23,10 +23,7 @@ public class PlayerShooting : MonoBehaviour
     [SerializeField] bool autoReload = true;
 
     [Header("Animation")]
-    [Tooltip("Animators that receive the Reload trigger (gun, arms)")]
-    [SerializeField] Animator[] animators;
-
-    static readonly int ReloadHash = Animator.StringToHash("Reload");
+    [SerializeField] ViewmodelAnimator viewmodel;
 
     bool isFiring;
     bool isReloading;
@@ -40,6 +37,10 @@ public class PlayerShooting : MonoBehaviour
     void Awake()
     {
         currentAmmo = magazineSize;
+        if (viewmodel == null)
+        {
+            viewmodel = GetComponentInChildren<ViewmodelAnimator>();
+        }
     }
 
     void Update()
@@ -100,6 +101,10 @@ public class PlayerShooting : MonoBehaviour
         nextFireTime = Time.time + 1f / fireRate;
         currentAmmo--;
         Shoot();
+        if (viewmodel != null)
+        {
+            viewmodel.PlayFire();
+        }
     }
 
     // Casts the ray and applies damage to the first object hit, if it can take damage
@@ -144,12 +149,9 @@ public class PlayerShooting : MonoBehaviour
         isReloading = true;
         isFiring = false;
 
-        foreach (Animator animator in animators)
+        if (viewmodel != null)
         {
-            if (animator != null)
-            {
-                animator.SetTrigger(ReloadHash);
-            }
+            viewmodel.PlayReload();
         }
 
         yield return new WaitForSeconds(reloadDuration);

@@ -7,8 +7,11 @@ using UnityEngine.AI;
 // so every door/passage in every scene is set up the same way
 public static class LevelObjectsMenu
 {
-    const float DefaultWidth = 1.2f;
-    const float DefaultHeight = 2.2f;
+    const float DefaultWidth = 1.5f;
+    const float DefaultHeight = 2.5f;
+    const float LeafThickness = 0.2f;
+    // Walls run along world Z, so passages are turned to cross them along X
+    static readonly Quaternion DefaultRotation = Quaternion.Euler(0f, 90f, 0f);
     // How far each side point sits from the passage center. Has to clear the cut floor plus the agent radius
     const float SideDistance = 1f;
     // Depth of the floor strip removed from the NavMesh under the passage
@@ -29,7 +32,7 @@ public static class LevelObjectsMenu
         leaf.name = "Leaf";
         leaf.transform.SetParent(hinge, false);
         leaf.transform.localPosition = new Vector3(DefaultWidth / 2f, DefaultHeight / 2f, 0f);
-        leaf.transform.localScale = new Vector3(DefaultWidth, DefaultHeight, 0.08f);
+        leaf.transform.localScale = new Vector3(DefaultWidth, DefaultHeight, LeafThickness);
 
         // Trigger that detects the player getting close
         BoxCollider trigger = root.AddComponent<BoxCollider>();
@@ -67,6 +70,7 @@ public static class LevelObjectsMenu
         {
             root.transform.position = SceneView.lastActiveSceneView.pivot;
         }
+        root.transform.localRotation = DefaultRotation;
 
         Transform sideA = new GameObject("SideA").transform;
         sideA.SetParent(root.transform, false);
