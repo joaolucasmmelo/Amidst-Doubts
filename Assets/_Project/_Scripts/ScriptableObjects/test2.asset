@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: test2
   m_EditorClassIdentifier: Assembly-CSharp::ItemData
   itemType: 2
-  itemName: token pirata
+  itemName: consumivel
   description: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   icon: {fileID: 0}
   width: 3

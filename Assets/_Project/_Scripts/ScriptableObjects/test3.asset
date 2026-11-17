@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: test3
   m_EditorClassIdentifier: Assembly-CSharp::ItemData
   itemType: 0
-  itemName: opp
+  itemName: other
   description: lalalalalalalalalalalalala
   icon: {fileID: 0}
   width: 2

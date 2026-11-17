@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: test1
   m_EditorClassIdentifier: Assembly-CSharp::ItemData
   itemType: 1
-  itemName: cuzao lanches
+  itemName: arma
   description: dile que tu me quiereeeeeeeeeeeee
   icon: {fileID: 0}
   width: 3

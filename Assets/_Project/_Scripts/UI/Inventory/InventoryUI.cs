@@ -7,7 +7,7 @@ using System.Collections.Generic;
 
 enum InventoryState
 {
-    Browsing, Holding, Menu
+    Browsing, Holding, Menu, Inspecting
 }
 // Visual side of the inventory: opening/closing, layout, item UIs and the pending pickup flow
 public class InventoryUI : MonoBehaviour
@@ -28,6 +28,7 @@ public class InventoryUI : MonoBehaviour
 
     [Header("References")]
     [SerializeField] GameObject inventoryPanel;
+    [SerializeField] ItemInspectPanel inspectPanel;
     [SerializeField] RectTransform gridContainer;
     [SerializeField] RectTransform itemContainer;
     [SerializeField] GameObject cellPrefab;
@@ -118,6 +119,7 @@ public class InventoryUI : MonoBehaviour
         cursorFrame.sizeDelta = new Vector2(cellSize, cellSize);
         SetOpen(false);
         actionMenu.Close();
+        inspectPanel.Hide();
     }
 
     // Toggles the inventory when the inventory action is pressed
@@ -146,6 +148,8 @@ public class InventoryUI : MonoBehaviour
                         actionMenu.MoveSelection(step.y);
                     }
                     break;
+                case InventoryState.Inspecting:
+                    break;
                 default:
                     MoveCursor(step);
                     break;
@@ -165,6 +169,9 @@ public class InventoryUI : MonoBehaviour
                 case InventoryState.Holding:
                     TryDropHeldItem();
                     break;
+                case InventoryState.Inspecting:
+                    StopInspecting();
+                    break;
             }
         }
         if (cancelAction.action.WasPressedThisFrame())
@@ -176,6 +183,10 @@ public class InventoryUI : MonoBehaviour
             else if (state == InventoryState.Menu)
             {
                 CloseActionMenu();
+            }
+            else if (state == InventoryState.Inspecting)
+            {
+                StopInspecting();
             }
         }
         if (rotateAction.action.WasPressedThisFrame() && state == InventoryState.Holding)
@@ -217,6 +228,10 @@ public class InventoryUI : MonoBehaviour
             else if(state == InventoryState.Menu)
             {
                 CloseActionMenu();
+            }
+            else if(state == InventoryState.Inspecting)
+            {
+                StopInspecting();
             }
         }
 
@@ -380,6 +395,7 @@ public class InventoryUI : MonoBehaviour
         menuItem = null;
         state = InventoryState.Browsing;
     }
+    // Executes the currently selected action in the action menu, closing it and returning to Browsing state
     void ExecuteSelectedAction()
     {
         ItemAction action = actionMenu.Selected;
@@ -389,6 +405,9 @@ public class InventoryUI : MonoBehaviour
         {
             case ItemAction.Move:
                 StartMoving(item);
+                break;
+            case ItemAction.Inspect:
+                StartInspecting(item);
                 break;
             default:
                 Debug.Log($"Action {action} executed on item {item.itemName}");
@@ -488,5 +507,15 @@ public class InventoryUI : MonoBehaviour
         heldItem.Rotate();
         ClampHeldToGrid();
         RefreshHeld();
+    }
+    void StartInspecting(Item item)
+    {
+        state = InventoryState.Inspecting;
+        inspectPanel.Show(item.ItemData);
+    }
+    void StopInspecting()
+    {
+        inspectPanel.Hide();
+        state = InventoryState.Browsing;
     }
 }
