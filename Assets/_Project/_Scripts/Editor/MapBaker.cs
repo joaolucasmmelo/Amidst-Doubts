@@ -115,6 +115,7 @@ public static class MapBaker
 
         List<Room> rooms = new List<Room>(map.GetComponentsInChildren<Room>());
         int[] triangleRooms = FloodRooms(navMesh, rooms, ref errors);
+        errors += CheckNavMeshInsideColliders(navMesh, map);
 
         int unclaimed = 0;
         foreach (int room in triangleRooms)
@@ -409,6 +410,72 @@ public static class MapBaker
         RoomMapData data = ScriptableObject.CreateInstance<RoomMapData>();
         AssetDatabase.CreateAsset(data, AssetDatabase.GenerateUniqueAssetPath($"{folder}/RoomMap-{map.name}.asset"));
         return data;
+    }
+
+    // ========================================================
+    // WALL CHECK
+    // ========================================================
+
+    // Height range above the floor tested for solid colliders, and how far apart the test points are
+    const float WallCheckBottom = 0.3f;
+    const float WallCheckTop = 1.6f;
+    const float WallCheckSpacing = 0.25f;
+    const float WallCheckRadius = 0.05f;
+
+    // Enemies walk wherever the NavMesh is. NavMesh inside a solid collider means that object didn't
+    // carve the floor (outside the Map object, no collider when baking, or baked before it existed),
+    // so enemies would walk through it. Logs one error per such object. Returns the error count
+    static int CheckNavMeshInsideColliders(NavMeshTriangulation navMesh, Map map)
+    {
+        HashSet<Collider> culprits = new();
+        Collider[] hits = new Collider[8];
+
+        for (int t = 0; t < navMesh.indices.Length; t += 3)
+        {
+            Vector3 a = navMesh.vertices[navMesh.indices[t]];
+            Vector3 b = navMesh.vertices[navMesh.indices[t + 1]];
+            Vector3 c = navMesh.vertices[navMesh.indices[t + 2]];
+
+            // Samples the triangle on a grid of barycentric points, edges included
+            float longest = Mathf.Max((b - a).magnitude, (c - b).magnitude, (a - c).magnitude);
+            int steps = Mathf.Clamp(Mathf.CeilToInt(longest / WallCheckSpacing), 1, 40);
+            for (int i = 0; i <= steps; i++)
+            {
+                for (int j = 0; j <= steps - i; j++)
+                {
+                    float u = (float)i / steps;
+                    float v = (float)j / steps;
+                    Vector3 point = a + (b - a) * u + (c - a) * v;
+
+                    int count = Physics.OverlapCapsuleNonAlloc(point + Vector3.up * WallCheckBottom, point + Vector3.up * WallCheckTop,
+                        WallCheckRadius, hits, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+                    for (int h = 0; h < count; h++)
+                    {
+                        if (IsWallCandidate(hits[h]))
+                        {
+                            culprits.Add(hits[h]);
+                        }
+                    }
+                }
+            }
+        }
+
+        foreach (Collider culprit in culprits)
+        {
+            string where = culprit.transform.IsChildOf(map.transform) ? "inside the Map object, rebake after changing it?" : "outside the Map object";
+            Debug.LogError($"Bake Map: the NavMesh goes through '{culprit.name}' ({where}). Enemies will walk through it", culprit);
+        }
+        return culprits.Count;
+    }
+
+    // Moving things standing in the level are not walls
+    static bool IsWallCandidate(Collider collider)
+    {
+        return collider.GetComponentInParent<NavMeshAgent>() == null
+            && collider.GetComponentInParent<CharacterController>() == null
+            && collider.GetComponentInParent<PlayerController>() == null
+            && collider.GetComponentInParent<Door>() == null
+            && collider.attachedRigidbody == null;
     }
 
     // ========================================================

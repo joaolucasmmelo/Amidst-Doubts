@@ -2,6 +2,10 @@
 
 Documentos de design e status dos sistemas do Amidst Doubts: o que já foi feito, o que está em andamento e o que falta.
 
+## Onde paramos
+
+Cada documento tem uma seção **Status** com um bloco **Onde paramos** no topo, listando o que falta testar e o próximo passo. Hoje o trabalho ativo está no [ENEMY_SYSTEM.md](ENEMY_SYSTEM.md) (fechamento de porta e Parte 4d em teste, depois Parte 5).
+
 ## Documentos
 
 - [ENEMY_SYSTEM.md](ENEMY_SYSTEM.md) — inimigos, zonas, salas e map bake.

@@ -140,9 +140,22 @@ public class Map : MonoBehaviour
         }
     }
 
-    // Fewest-passages route between two rooms, entering only rooms canEnter allows. With allowDestination
-    // the destination room is entered even if not allowed (to walk up to its passage). Null when there is none
-    public List<RoomConnection> FindRoute(Room from, Room to, Func<Room, bool> canEnter, bool allowDestination = false)
+    public RoomConnection GetConnection(Passage passage)
+    {
+        foreach (RoomConnection connection in connections)
+        {
+            if (connection.passage == passage)
+            {
+                return connection;
+            }
+        }
+        return null;
+    }
+
+    // Fewest-passages route between two rooms, entering only rooms canEnter allows and using only passages
+    // canUse allows (null = any). With allowDestination the destination room is entered even if not allowed
+    // (to walk up to its passage). Null when there is none
+    public List<RoomConnection> FindRoute(Room from, Room to, Func<Room, bool> canEnter, bool allowDestination = false, Func<Passage, bool> canUse = null)
     {
         if (from == null || to == null)
         {
@@ -164,6 +177,10 @@ public class Map : MonoBehaviour
             {
                 Room next = connection.GetOtherRoom(room);
                 if (connection.passage == null || next == null || cameFrom.ContainsKey(next))
+                {
+                    continue;
+                }
+                if (canUse != null && !canUse(connection.passage))
                 {
                     continue;
                 }

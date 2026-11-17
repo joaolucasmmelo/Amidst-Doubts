@@ -17,7 +17,8 @@ MonoBehaviour:
   viewDistance: 15
   viewAngle: 100
   eyeHeight: 1.6
-  loseInterestTime: 5
+  loseInterestTime: 15
+  giveUpDistance: 30
   attackRange: 1.6
   attackDamage: 20
   attackCooldown: 1.2

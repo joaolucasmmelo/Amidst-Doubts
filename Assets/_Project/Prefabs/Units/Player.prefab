@@ -50,6 +50,7 @@ GameObject:
   - component: {fileID: 7556777276933992577}
   - component: {fileID: 6479883017158651293}
   - component: {fileID: 7707642102299238637}
+  - component: {fileID: 160777864045613310}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -378,6 +379,20 @@ MonoBehaviour:
   - {fileID: 325118935093488595}
   - {fileID: 3712969165892600276}
   player: {fileID: 3974224789180106375}
+--- !u!114 &160777864045613310
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 112734115373780076}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 236924bd00a9a82cf9d311b5bbebde83, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PassageHistory
+  capacity: 16
+  logCrossings: 1
 --- !u!1 &2206270387977074501
 GameObject:
   m_ObjectHideFlags: 0

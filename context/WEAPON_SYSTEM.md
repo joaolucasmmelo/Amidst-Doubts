@@ -127,4 +127,4 @@ Resultado do bake: `exported/FPS_All_Animations_Baked.blend` → `SK_FP_Arms_All
 
 - HUD de munição.
 - Opcional: Animation Event no fim do clip chamando `FinishReload()` em vez do timer.
-- `Interact` (E) sem método ligado no Player Input — ligar ao `PlayerInteractor` se for o caso.
+- `Interact` (E) não precisa de evento no Player Input: o `PlayerInteractor` lê a action direto pelo `InputActionReference`.

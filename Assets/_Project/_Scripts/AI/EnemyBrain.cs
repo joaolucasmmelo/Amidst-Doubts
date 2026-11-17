@@ -16,13 +16,19 @@ public class EnemyBrain : MonoBehaviour
         Idle,
         Chase,
         Attack,
-        Return
+        Return,
+        // The player left its territory: waits at the passage they went out through
+        Blocked
     }
 
     const float TurnSpeed = 360f;
     const float HomeStoppingDistance = 0.1f;
     // A passage's near side counts as reached at this distance, then the enemy heads across
     const float SideReachDistance = 0.6f;
+    // Extra gap kept between the enemy's body and the passage frame when crossing
+    const float PassageMargin = 0.05f;
+    // Distance to the passage side that counts as arrived when blocked
+    const float BorderArriveDistance = 0.3f;
 
     [SerializeField] EnemyData data;
     [Tooltip("In Play, draws the state, room and current path in the Scene view (Gizmos on)")]
@@ -42,8 +48,16 @@ public class EnemyBrain : MonoBehaviour
     float lastSeenTime;
     float nextAttackTime;
     bool traversingLink;
-    // The player is past a passage this enemy can't cross: it waits at the edge of its territory
+    // The player is past a passage this enemy can't cross: it waits there until the player changes room
     bool heldAtBorder;
+    Room heldTargetRoom;
+
+    // Blocked state: passage the player left through and the side of it inside the territory
+    Passage blockedPassage;
+    Vector3 blockedSidePoint;
+    bool blockedArrived;
+    float blockedUntil;
+    float nextBashTime;
 
     // Last room the enemy was seen in (kept while crossing spots without a room)
     Room currentRoom;
@@ -59,8 +73,26 @@ public class EnemyBrain : MonoBehaviour
     // Passage it already reached and is now heading across
     Passage crossing;
 
+    // Running coroutine walking across a link, so a door can cancel it
+    Coroutine traversal;
+
+    static readonly List<EnemyBrain> all = new();
+
+    // Every active enemy (doors use it to stop at or push enemies in the doorway)
+    public static IReadOnlyList<EnemyBrain> All => all;
     public EnemyData Data => data;
     public EnemyTerritory Territory => territory;
+    public float BodyRadius => agent != null ? agent.radius : 0.5f;
+
+    void OnEnable()
+    {
+        all.Add(this);
+    }
+
+    void OnDisable()
+    {
+        all.Remove(this);
+    }
 
     void Awake()
     {
@@ -115,6 +147,12 @@ public class EnemyBrain : MonoBehaviour
             // The CharacterController is the player's real collider (the prefab also has a disabled capsule)
             playerCollider = player.GetComponent<CharacterController>();
             playerDamageable = player.GetComponent<IDamageable>();
+
+            // Without a history enemies can't tell where the player left; added here if the prefab lacks it
+            if (player.GetComponent<PassageHistory>() == null)
+            {
+                player.gameObject.AddComponent<PassageHistory>();
+            }
         }
 
         if (!insideTerritory)
@@ -132,7 +170,7 @@ public class EnemyBrain : MonoBehaviour
 
         if (agent.isOnOffMeshLink)
         {
-            StartCoroutine(TraverseLink());
+            traversal = StartCoroutine(TraverseLink());
             return;
         }
 
@@ -158,6 +196,9 @@ public class EnemyBrain : MonoBehaviour
                 break;
             case State.Return:
                 UpdateReturn(seesPlayer);
+                break;
+            case State.Blocked:
+                UpdateBlocked(seesPlayer);
                 break;
         }
     }
@@ -191,10 +232,17 @@ public class EnemyBrain : MonoBehaviour
             return;
         }
 
+        // Player in a room it can't enter: wait at the passage they left through
+        Room playerRoom = RoomAt(lastKnownPosition);
+        if (playerRoom != null && !CanEnter(playerRoom) && TryStartBlocked())
+        {
+            return;
+        }
+
         if (heldAtBorder)
         {
-            // Waits at the edge until the player comes back into a room it may enter
-            if (!CanEnter(RoomAt(lastKnownPosition)))
+            // Waits at the edge until the player moves to another room
+            if (RoomAt(lastKnownPosition) == heldTargetRoom)
             {
                 StopMoving();
                 if (seesPlayer)
@@ -206,11 +254,10 @@ public class EnemyBrain : MonoBehaviour
             heldAtBorder = false;
         }
 
-        if (!TravelTo(lastKnownPosition, data.attackRange * 0.8f))
+        if (!TravelTo(lastKnownPosition, data.attackRange * 0.8f, true))
         {
             // No allowed way toward the player: wait here
-            heldAtBorder = true;
-            StopMoving();
+            HoldAtBorder();
         }
     }
 
@@ -258,8 +305,105 @@ public class EnemyBrain : MonoBehaviour
         state = State.Chase;
     }
 
+    // Walks to the inner side of the passage the player last left the territory through, then
+    // bashes it if it's a closed door (real damage only with permission) or just watches.
+    // Never crosses. Goes home after borderWaitTime, chases again if the player comes back in
+    void UpdateBlocked(bool seesPlayer)
+    {
+        Room playerRoom = RoomAt(lastKnownPosition);
+        if (playerRoom == null || CanEnter(playerRoom))
+        {
+            EndBlocked();
+            StartChase();
+            return;
+        }
+
+        if (seesPlayer && InAttackRange())
+        {
+            EndBlocked();
+            state = State.Attack;
+            StopMoving();
+            return;
+        }
+
+        if (!blockedArrived)
+        {
+            if (!TravelTo(blockedSidePoint, HomeStoppingDistance))
+            {
+                GoHome();
+                return;
+            }
+            if (onFinalLeg && !agent.pathPending && agent.remainingDistance <= BorderArriveDistance)
+            {
+                blockedArrived = true;
+                blockedUntil = Time.time + data.borderWaitTime;
+                StopMoving();
+            }
+            return;
+        }
+
+        if (Time.time >= blockedUntil)
+        {
+            GoHome();
+            return;
+        }
+
+        FaceTowards(seesPlayer ? player.transform.position : blockedPassage.transform.position);
+
+        if (blockedPassage is Door door && !door.IsOpen && Time.time >= nextBashTime && door.TryStartBashing(this))
+        {
+            nextBashTime = Time.time + data.bashCooldown;
+            door.Bash(this, CanUse(door) ? data.doorDamage : 0f);
+        }
+    }
+
+    bool TryStartBlocked()
+    {
+        PassageHistory history = PassageHistory.Instance;
+        if (history == null || Map.Instance == null || !history.TryGetLastExit(CanEnter, out PassageCrossing exit))
+        {
+            return false;
+        }
+
+        RoomConnection connection = Map.Instance.GetConnection(exit.passage);
+        if (connection == null)
+        {
+            return false;
+        }
+        Transform side = connection.roomA == exit.fromRoom ? exit.passage.SideA : exit.passage.SideB;
+        if (side == null)
+        {
+            return false;
+        }
+
+        state = State.Blocked;
+        heldAtBorder = false;
+        blockedPassage = exit.passage;
+        blockedSidePoint = side.position;
+        blockedArrived = false;
+        return true;
+    }
+
+    void EndBlocked()
+    {
+        if (blockedPassage is Door door)
+        {
+            door.StopBashing(this);
+        }
+        blockedPassage = null;
+        blockedArrived = false;
+    }
+
+    void HoldAtBorder()
+    {
+        heldAtBorder = true;
+        heldTargetRoom = RoomAt(lastKnownPosition);
+        StopMoving();
+    }
+
     void GoHome()
     {
+        EndBlocked();
         state = State.Return;
         heldAtBorder = false;
         if (!TravelTo(homePosition, HomeStoppingDistance))
@@ -346,6 +490,11 @@ public class EnemyBrain : MonoBehaviour
         return insideTerritory ? territory.Contains(room) : !territory.IsBlocked(room);
     }
 
+    bool CanUse(Passage passage)
+    {
+        return passage.Allows(data);
+    }
+
     // Outside its territory it only chases a player that is in its territory or in its own room
     bool CanChase()
     {
@@ -363,8 +512,9 @@ public class EnemyBrain : MonoBehaviour
 
     // Walks toward a point room by room, only through rooms it may enter. When the point is in a room
     // it can't enter, it walks up to the passage into that room (and the link check stops it there).
-    // Returns false when no allowed route exists
-    bool TravelTo(Vector3 target, float stoppingDistance)
+    // Returns false when no allowed route exists. walkUpToForbidden: with no allowed route, still walk up to a
+    // passage it may not use (chasing). Going home never does, or it would bash that passage forever
+    bool TravelTo(Vector3 target, float stoppingDistance, bool walkUpToForbidden = false)
     {
         Map map = Map.Instance;
         Room targetRoom = RoomAt(target);
@@ -374,7 +524,12 @@ public class EnemyBrain : MonoBehaviour
             return true;
         }
 
-        List<RoomConnection> route = map.FindRoute(currentRoom, targetRoom, CanEnter, true);
+        // Forbidden passages are avoided. With no other way it still walks up to one (and stops there)
+        List<RoomConnection> route = map.FindRoute(currentRoom, targetRoom, CanEnter, true, CanUse);
+        if (route == null && walkUpToForbidden)
+        {
+            route = map.FindRoute(currentRoom, targetRoom, CanEnter, true);
+        }
         if (route == null || route.Count == 0)
         {
             return false;
@@ -456,13 +611,57 @@ public class EnemyBrain : MonoBehaviour
     // PASSAGES
     // ========================================================
 
+    // A closing door is shoving this enemy out of the doorway: it stops crossing, gets moved by the
+    // leaf and picks its way again from there (opening or bashing the door like before)
+    public void PushedByDoor(Door door, Vector3 displacement)
+    {
+        if (traversingLink)
+        {
+            if (traversal != null)
+            {
+                StopCoroutine(traversal);
+                traversal = null;
+            }
+            door.Release(this);
+            door.StopBashing(this);
+            traversingLink = false;
+        }
+
+        Vector3 target = transform.position + displacement - Vector3.up * agent.baseOffset;
+        if (NavMesh.SamplePosition(target, out NavMeshHit hit, 1f, agent.areaMask))
+        {
+            agent.Warp(hit.position);
+        }
+        StopMoving();
+    }
+
     // Walks across a passage link by hand. Closed doors are opened or bashed first
     IEnumerator TraverseLink()
     {
         traversingLink = true;
         OffMeshLinkData link = agent.currentOffMeshLinkData;
         Component owner = link.owner as Component;
-        Door door = owner != null ? owner.GetComponent<Door>() : null;
+        Passage passage = owner != null ? owner.GetComponent<Passage>() : null;
+        Door door = passage as Door;
+
+        // A passage this enemy type may not use: bashes it if it's a closed door (no damage), never crosses
+        if (passage != null && !CanUse(passage))
+        {
+            agent.Warp(transform.position);
+            StopMoving();
+
+            if (door != null && !door.IsOpen)
+            {
+                yield return BashDoor(door, 0f);
+                traversingLink = false;
+                GoHome();
+                yield break;
+            }
+
+            traversingLink = false;
+            RefuseCrossing();
+            yield break;
+        }
 
         // The other side is a room it can't enter: stay on this side
         Room endRoom = RoomAt(link.endPos);
@@ -471,14 +670,7 @@ public class EnemyBrain : MonoBehaviour
             agent.Warp(transform.position);
             StopMoving();
             traversingLink = false;
-            if (state == State.Chase)
-            {
-                heldAtBorder = true;
-            }
-            else
-            {
-                state = State.Idle;
-            }
+            RefuseCrossing();
             yield break;
         }
 
@@ -499,13 +691,12 @@ public class EnemyBrain : MonoBehaviour
             door.Hold(this);
         }
 
-        Vector3 end = link.endPos + Vector3.up * agent.baseOffset;
-        while ((transform.position - end).sqrMagnitude > 0.0025f)
-        {
-            FaceTowards(end);
-            transform.position = Vector3.MoveTowards(transform.position, end, agent.speed * Time.deltaTime);
-            yield return null;
-        }
+        // Lines up at the entry first, then walks straight across, both kept inside the clear width
+        // of the passage so the body never clips the frame
+        Vector3 start = ClampToPassage(passage, link.startPos) + Vector3.up * agent.baseOffset;
+        Vector3 end = ClampToPassage(passage, link.endPos) + Vector3.up * agent.baseOffset;
+        yield return MoveStraight(start);
+        yield return MoveStraight(end);
 
         agent.CompleteOffMeshLink();
         if (door != null)
@@ -536,6 +727,18 @@ public class EnemyBrain : MonoBehaviour
             yield break;
         }
 
+        yield return BashDoor(door, data.doorDamage);
+
+        if (door.IsOpen)
+        {
+            // Forcing the door through counts as a fresh lead on the player
+            lastSeenTime = Time.time;
+        }
+    }
+
+    // Bashes the door until it opens or bashGiveUpTime runs out. Damage 0 = a door it may not go through
+    IEnumerator BashDoor(Door door, float damage)
+    {
         float giveUpTime = Time.time + data.bashGiveUpTime;
         float nextBashTime = Time.time;
 
@@ -546,17 +749,49 @@ public class EnemyBrain : MonoBehaviour
             if (Time.time >= nextBashTime && door.TryStartBashing(this))
             {
                 nextBashTime = Time.time + data.bashCooldown;
-                door.Bash(this, data.doorDamage);
+                door.Bash(this, damage);
             }
             yield return null;
         }
 
         door.StopBashing(this);
+    }
 
-        if (door.IsOpen)
+    IEnumerator MoveStraight(Vector3 target)
+    {
+        while ((transform.position - target).sqrMagnitude > 0.0025f)
         {
-            // Forcing the door through counts as a fresh lead on the player
-            lastSeenTime = Time.time;
+            FaceTowards(target);
+            transform.position = Vector3.MoveTowards(transform.position, target, agent.speed * Time.deltaTime);
+            yield return null;
+        }
+    }
+
+    // Pulls a link point sideways so the enemy's whole body fits through the passage
+    // (link width minus the agent radius on each side)
+    Vector3 ClampToPassage(Passage passage, Vector3 point)
+    {
+        if (passage == null || passage.Link == null)
+        {
+            return point;
+        }
+
+        Vector3 local = passage.transform.InverseTransformPoint(point);
+        float halfClear = Mathf.Max(0f, passage.Link.width / 2f - agent.radius - PassageMargin);
+        local.x = Mathf.Clamp(local.x, -halfClear, halfClear);
+        return passage.transform.TransformPoint(local);
+    }
+
+    // Stops on this side of a passage: waits there while chasing, otherwise stays put
+    void RefuseCrossing()
+    {
+        if (state == State.Chase)
+        {
+            HoldAtBorder();
+        }
+        else
+        {
+            state = State.Idle;
         }
     }
 }

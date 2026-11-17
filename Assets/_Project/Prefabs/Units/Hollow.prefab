@@ -272,6 +272,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyBrain
   data: {fileID: 11400000, guid: 75e03de49da377df99e7f4bff19203dc, type: 2}
+  showDebug: 1
 --- !u!114 &7888491391885427711
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -28,6 +28,10 @@ public class EnemyData : ScriptableObject
     [Tooltip("Player farther than this (straight line, meters) makes the enemy give up and go home")]
     public float giveUpDistance = 30f;
 
+    [Header("Territory")]
+    [Tooltip("Seconds waiting at the passage the player left its territory through, before going home")]
+    public float borderWaitTime = 8f;
+
     [Header("Attack")]
     public float attackRange = 1.6f;
     public float attackDamage = 10f;
