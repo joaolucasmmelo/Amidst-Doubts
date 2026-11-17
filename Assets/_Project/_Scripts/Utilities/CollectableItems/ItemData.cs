@@ -1,6 +1,7 @@
 using NUnit.Framework;
 using UnityEngine;
 using System.Collections.Generic;
+using Unity.VisualScripting;
 public enum ItemType
 {
     Other,
@@ -17,12 +18,16 @@ public class ItemData : ScriptableObject
     [SerializeField, Min(1)] int width = 1;
     [SerializeField, Min(1)] int height = 1;
 
+    [SerializeField] ItemEffect useEffect;
+
     public ItemType Type => itemType;
     public string ItemName => itemName;
     public string Description => description;
     public Sprite Icon => icon;
     public int Width => width;
     public int Height => height;
+
+    public ItemEffect UseEffect => useEffect;
 
     public List<ItemAction> GetActions()
     {

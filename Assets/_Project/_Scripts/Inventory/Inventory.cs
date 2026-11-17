@@ -62,6 +62,7 @@ public class Inventory : MonoBehaviour
     public void RemoveFromGrid(Item item)
     {
         grid.Remove(item);
+        items.Remove(item);
     }
     // Returns the item occupying the cell (x, y), or null if the cell is empty
     public Item GetItemAt(int x, int y)

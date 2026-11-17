@@ -18,3 +18,4 @@ MonoBehaviour:
   icon: {fileID: 0}
   width: 3
   height: 1
+  useEffect: {fileID: 11400000, guid: 99e64e9238bc9cc4180fa0a594dc4f77, type: 2}

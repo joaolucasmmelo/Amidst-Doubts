@@ -4,6 +4,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using static UnityEngine.Rendering.DebugUI.Table;
 using System.Collections.Generic;
+using Unity.VisualScripting;
 
 enum InventoryState
 {
@@ -33,11 +34,11 @@ public class InventoryUI : MonoBehaviour
     [SerializeField] RectTransform itemContainer;
     [SerializeField] GameObject cellPrefab;
     [SerializeField] ItemUI itemUIPrefab;
+    [SerializeField] GameObject itemUser;
 
     [Header("Input")]
     [SerializeField] InputActionReference navigateAction;
     [SerializeField] float repeatDelay = 0.35f;
-    [SerializeField] float repeatRate = 0.1f;
 
     [Header("Cursor")]
     [SerializeField] RectTransform cursorFrame;
@@ -196,7 +197,7 @@ public class InventoryUI : MonoBehaviour
 
         UpdateInfoPanel();
     }
-
+    // Updates the info panel with the item under the cursor or the held item, if any
     void UpdateInfoPanel()
     {
         Item target = state == InventoryState.Holding ? heldItem : inventory.GetItemAt(cursorX, cursorY);
@@ -274,12 +275,7 @@ public class InventoryUI : MonoBehaviour
         }
         StartHolding(item, CreateItemUI(item), x, y);
     }
-
-    
-
-    
-
-    
+    // Creates the UI for a new item and registers it in the dictionary
     ItemUI CreateItemUI(Item item)
     {
         ItemUI itemUI = Instantiate(itemUIPrefab, itemContainer);
@@ -287,7 +283,6 @@ public class InventoryUI : MonoBehaviour
         itemsUI[item] = itemUI;
         return itemUI;
     }
-
     // Creates the UI for an item already placed in the grid
     void SpawnItemUI(Item item)
     {
@@ -299,22 +294,16 @@ public class InventoryUI : MonoBehaviour
     {
         itemUI.SetGridPosition(itemContainer, CellToAnchoredPosition(itemUI.Item.gridX, itemUI.Item.gridY));
     }
-
-    
-
     // Converts grid coordinates (x, y) to the anchored position of the top-left corner of the cell
     public Vector2 CellToAnchoredPosition(int x, int y)
     {
         return new Vector2(x * CellPitch, -y * CellPitch);
     }
-
     // Size in pixels an item occupies, covering its cells and the spacing between them
     public Vector2 GetItemSize(Item item)
     {
         return new Vector2(item.width * CellPitch - cellSpacing, item.height * CellPitch - cellSpacing);
     }
-    
-
     // Reads the navigation input and returns a step in grid coordinates, with repeat delay and rate
     Vector2Int ReadNavStep()
     {
@@ -376,7 +365,7 @@ public class InventoryUI : MonoBehaviour
         cursorFrame.gameObject.SetActive(false);
         RefreshHeld();
     }
-
+    // Opens the action menu for the item under the cursor, if any
     void OpenActionMenu()
     {
         Item item = inventory.GetItemAt(cursorX, cursorY);
@@ -389,6 +378,7 @@ public class InventoryUI : MonoBehaviour
         state = InventoryState.Menu;
         actionMenu.Open(item.ItemData.GetActions());
     }
+    // Closes the action menu and returns to Browsing state
     void CloseActionMenu()
     {
         actionMenu.Close();
@@ -409,11 +399,15 @@ public class InventoryUI : MonoBehaviour
             case ItemAction.Inspect:
                 StartInspecting(item);
                 break;
+            case ItemAction.Use:
+                UseItem(item);
+                break;
             default:
                 Debug.Log($"Action {action} executed on item {item.itemName}");
                 break;
         }
     }
+    // Starts moving the given item, removing it from the grid and entering the Holding state
     void StartMoving(Item item)
     {
         if (!itemsUI.TryGetValue(item, out ItemUI itemUI))
@@ -508,14 +502,45 @@ public class InventoryUI : MonoBehaviour
         ClampHeldToGrid();
         RefreshHeld();
     }
+    // Starts inspecting the given item, showing its details in the inspect panel and entering the Inspecting state
     void StartInspecting(Item item)
     {
         state = InventoryState.Inspecting;
         inspectPanel.Show(item.ItemData);
     }
+    // Stops inspecting the item, hiding the inspect panel and returning to Browsing state
     void StopInspecting()
     {
         inspectPanel.Hide();
         state = InventoryState.Browsing;
+    }
+    // Applies the use effect of the item, if any, and removes it from the inventory if it was consumed
+    void UseItem(Item item)
+    {
+        ItemEffect effect = item.ItemData.UseEffect;
+        if(effect == null)
+        {
+            Debug.LogWarning($"Item {item.ItemData.ItemName} não tem nenhum efeito de uso.");
+            return;
+        }
+        if(itemUser == null)
+        {
+            Debug.LogWarning($"Item {item.ItemData.ItemName} não tem nenhum usuário de item atribuído.");
+            return;
+        }
+        if (effect.Apply(itemUser))
+        {
+            RemoveItem(item);
+        }
+    }
+    // Removes the item from the inventory and destroys its UI
+    void RemoveItem(Item item)
+    {
+        inventory.RemoveFromGrid(item);
+        if(itemsUI.TryGetValue(item, out ItemUI itemUI))
+        {
+            itemsUI.Remove(item);
+            Destroy(itemUI.gameObject);
+        }
     }
 }
