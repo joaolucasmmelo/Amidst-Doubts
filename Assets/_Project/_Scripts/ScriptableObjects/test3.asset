@@ -12,8 +12,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b6dfb75b21da2f745a5906329cf8a91c, type: 3}
   m_Name: test3
   m_EditorClassIdentifier: Assembly-CSharp::ItemData
-  itemName: 
-  description: 
+  itemType: 0
+  itemName: opp
+  description: lalalalalalalalalalalalala
   icon: {fileID: 0}
-  width: 1
+  width: 2
   height: 1

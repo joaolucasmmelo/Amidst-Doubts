@@ -27,7 +27,8 @@ public class ItemData : ScriptableObject
     public List<ItemAction> GetActions()
     {
         var actions = new List<ItemAction>();
-        if(Type == ItemType.Weapon)
+        actions.Add(ItemAction.Move);
+        if (Type == ItemType.Weapon)
         {
             actions.Add(ItemAction.Equip);
         }

@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b6dfb75b21da2f745a5906329cf8a91c, type: 3}
   m_Name: test1
   m_EditorClassIdentifier: Assembly-CSharp::ItemData
+  itemType: 1
   itemName: cuzao lanches
   description: dile que tu me quiereeeeeeeeeeeee
   icon: {fileID: 0}
