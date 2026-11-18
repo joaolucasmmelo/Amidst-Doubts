@@ -9040,7 +9040,7 @@ MonoBehaviour:
   m_OverrideTileSize: 0
   m_TileSize: 256
   m_OverrideVoxelSize: 0
-  m_VoxelSize: 0.06666667
+  m_VoxelSize: 0.2
   m_MinRegionArea: 2
   m_NavMeshData: {fileID: 23800000, guid: cd20bcff77fcd2b919eaac9de73ef8d1, type: 2}
   m_BuildHeightMesh: 0
@@ -11525,7 +11525,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7888491391885427711, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
       propertyPath: mode
-      value: 1
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 7888491391885427711, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
       propertyPath: homeRoom
@@ -11533,7 +11533,7 @@ PrefabInstance:
       objectReference: {fileID: 95971178}
     - target: {fileID: 7888491391885427711, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
       propertyPath: zones.Array.size
-      value: 0
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 7888491391885427711, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
       propertyPath: 'zones.Array.data[0]'
@@ -27501,7 +27501,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7888491391885427711, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
       propertyPath: blockedRooms.Array.size
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 7888491391885427711, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
       propertyPath: 'extraRooms.Array.data[0]'
@@ -29059,12 +29059,24 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7888491391885427711, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
       propertyPath: mode
-      value: 1
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 7888491391885427711, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
       propertyPath: homeRoom
       value: 
       objectReference: {fileID: 1830814707}
+    - target: {fileID: 7888491391885427711, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
+      propertyPath: zones.Array.size
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 7888491391885427711, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
+      propertyPath: 'zones.Array.data[0]'
+      value: 
+      objectReference: {fileID: 717914309}
+    - target: {fileID: 7888491391885427711, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
+      propertyPath: 'zones.Array.data[1]'
+      value: 
+      objectReference: {fileID: 1567262073}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -36163,8 +36175,20 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7888491391885427711, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
       propertyPath: mode
-      value: 1
+      value: 2
       objectReference: {fileID: 0}
+    - target: {fileID: 7888491391885427711, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
+      propertyPath: zones.Array.size
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 7888491391885427711, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
+      propertyPath: 'zones.Array.data[0]'
+      value: 
+      objectReference: {fileID: 717914309}
+    - target: {fileID: 7888491391885427711, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
+      propertyPath: 'zones.Array.data[1]'
+      value: 
+      objectReference: {fileID: 1567262073}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []

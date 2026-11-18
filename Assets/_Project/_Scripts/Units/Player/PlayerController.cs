@@ -61,6 +61,16 @@ public class PlayerController : MonoBehaviour
         pushTimer = PushGraceTime;
     }
 
+    // Called by a door whose leaf is sweeping into the player: moves them out of its way,
+    // colliding with walls like normal movement
+    public void PushBy(Vector3 displacement)
+    {
+        if (controller != null)
+        {
+            controller.Move(displacement);
+        }
+    }
+
     // ========================================================
     // INPUT SYSTEM CALLBACKS
     // ========================================================

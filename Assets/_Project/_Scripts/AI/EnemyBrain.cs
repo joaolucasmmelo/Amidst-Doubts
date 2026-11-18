@@ -611,8 +611,8 @@ public class EnemyBrain : MonoBehaviour
     // PASSAGES
     // ========================================================
 
-    // A closing door is shoving this enemy out of the doorway: it stops crossing, gets moved by the
-    // leaf and picks its way again from there (opening or bashing the door like before)
+    // A moving door leaf is shoving this enemy (same push as the player gets): it stops crossing, gets
+    // moved by the leaf and picks its way again from there (opening or bashing the door like before)
     public void PushedByDoor(Door door, Vector3 displacement)
     {
         if (traversingLink)
@@ -628,11 +628,37 @@ public class EnemyBrain : MonoBehaviour
         }
 
         Vector3 target = transform.position + displacement - Vector3.up * agent.baseOffset;
-        if (NavMesh.SamplePosition(target, out NavMeshHit hit, 1f, agent.areaMask))
+        if (TryFindPushLanding(door.transform, target, displacement, out Vector3 landing))
         {
-            agent.Warp(hit.position);
+            agent.Warp(landing);
         }
         StopMoving();
+    }
+
+    // The floor under the doorway is cut out of the NavMesh, so the nearest NavMesh point to a pushed
+    // position can be back on the side the enemy came from. Lands on the side the push moves it to,
+    // looking a bit further out from the doorway if needed
+    bool TryFindPushLanding(Transform doorTransform, Vector3 target, Vector3 displacement, out Vector3 landing)
+    {
+        const float MaxExtra = 1.5f;
+        const float Step = 0.25f;
+
+        float targetSide = doorTransform.InverseTransformPoint(target).z;
+        float side = Mathf.Sign(Mathf.Abs(targetSide) > 0.01f ? targetSide : Vector3.Dot(displacement, doorTransform.forward));
+
+        for (float extra = 0f; extra <= MaxExtra; extra += Step)
+        {
+            Vector3 probe = target + doorTransform.forward * side * extra;
+            if (NavMesh.SamplePosition(probe, out NavMeshHit hit, 0.5f, agent.areaMask)
+                && Mathf.Sign(doorTransform.InverseTransformPoint(hit.position).z) == side)
+            {
+                landing = hit.position;
+                return true;
+            }
+        }
+
+        landing = Vector3.zero;
+        return false;
     }
 
     // Walks across a passage link by hand. Closed doors are opened or bashed first
