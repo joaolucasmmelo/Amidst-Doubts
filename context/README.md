@@ -4,7 +4,7 @@ Documentos de design e status dos sistemas do Amidst Doubts: o que já foi feito
 
 ## Onde paramos
 
-Cada documento tem uma seção **Status** com um bloco **Onde paramos** no topo, listando o que falta testar e o próximo passo. Hoje o trabalho ativo é o [ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md): placeholder do Mixamo (personagem + idle + walk) já importada, próximo passo é a Parte A (humanoide andando no prefab do Hollow, sincronizado com o `NavMeshAgent`). O [ENEMY_SYSTEM.md](ENEMY_SYSTEM.md) está em standby (bug do inimigo parado na porta, teste da 4d, depois Parte 5).
+Cada documento tem uma seção **Status** com um bloco **Onde paramos** no topo, listando o que falta testar e o próximo passo. Hoje o trabalho ativo é a **Parte 6 do [ENEMY_SYSTEM.md](ENEMY_SYSTEM.md)**: Hollow mais esperto (Search ao perder o player) e com corpo lento de zumbi (`EnemyMotor`: giro lento com atraso, só anda para frente). Tudo feito e compilando, **nada testado na Unity ainda**; a lista de testes em ordem está no "Onde paramos" de lá. O [ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md) tem a Parte A testada e a Parte B (cabeça olhando o player com Animation Rigging) feita, falta testar.
 
 ## Documentos
 

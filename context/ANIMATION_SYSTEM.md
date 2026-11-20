@@ -1,6 +1,6 @@
 # Sistema de Animação Procedural dos Inimigos
 
-Documento de design e status da animação dos inimigos do Amidst Doubts: animações base + ajustes procedurais + variação individual por seed. Em andamento: assets da placeholder importados, Parte A a começar.
+Documento de design e status da animação dos inimigos do Amidst Doubts: animações base + ajustes procedurais + variação individual por seed. Em andamento: Parte A feita (locomoção Idle/Walk); Parte B (cabeça olhando o player) em teste.
 
 ## Convenções
 
@@ -79,19 +79,27 @@ Caminho:
 
 ### Onde paramos
 
-- Placeholder importada e commitada:
-  - `Models/Characters/Placeholder/Hollow.fbx`: personagem do Mixamo, Rig Humanoid, Avatar criado dele.
-  - `Animations/Enemies/Hollow_Idle.fbx` e `Hollow_Walk.fbx`: só animação (clip `mixamo.com` em cada), Humanoid com Copy From Other Avatar, Loop Time + Loop Pose. O walk foi baixado In Place.
-- Nada de código de animação ainda. Animation Rigging ainda não instalado.
-- **Próximo passo: Parte A.**
-  1. Colocar o `Hollow.fbx` como filho do prefab `Prefabs/Units/Hollow.prefab`; esconder/remover o mesh da cápsula, mantendo o collider e o `NavMeshAgent` (conferir altura/raio contra o modelo).
-  2. Criar um Animator Controller (ex.: `AC_Hollow`) com blend tree 1D por `Speed`: Idle (0) → Walk (velocidade natural do clip).
-  3. Script pequeno (ex.: `EnemyAnimator`) lendo `agent.velocity.magnitude`, setando `Speed` e ajustando a velocidade do clip (velocidade do agente ÷ velocidade natural do walk) para o pé não escorregar. Root motion desligado (decisão padrão: agente move, animação acompanha).
-  4. Testar no `_Sandbox`: Hollow parado em idle, andando sem escorregar na perseguição e na volta para casa.
+- Placeholder no projeto:
+  - `Models/Characters/Hollow Model.fbx`: personagem do Mixamo, Rig Humanoid, Avatar criado dele. Pés em Y 0, topo da cabeça a ~1.76 m.
+  - `Animations/Enemies/Hollow/Hollow Idle.fbx` e `Hollow Walk.fbx`: só animação (clip `mixamo.com`), Humanoid com Copy From Other Avatar (`Hollow Model`), Loop Time + Loop Pose. Walk In Place.
+  - `Prefabs/Units/Hollow.prefab`: `Hollow Model` como filho do `Hollow`; mesh da cápsula desligado (fica o collider); `Nose` removido. Tamanho sugerido para casar com o modelo: Capsule Collider e NavMeshAgent com altura 1.8, `baseOffset` 0.9, modelo em Y -0.9; raio 0.35 (agente Humanoid 0.45 + rebake), conferir se foi aplicado.
+- **Parte A (feita e testada):**
+  - `AI/EnemyAnimator.cs` (no root do inimigo): mede a velocidade real pela posição (funciona com o agente e na travessia de porta feita à mão; salto maior que 1 m num frame = teleporte, ignorado), suaviza (`speedSmoothing`), seta `Speed` no Animator. Blend Idle→Walk até `walkBlendSpeed` (0.3 m/s); depois o Walk toca a `speed / walkClipSpeed` (`walkClipSpeed` 1.2, ajustar até o pé não escorregar). Root motion desligado.
+  - `Editor/HollowAnimatorSetup.cs`: menu **Tools > Amidst Doubts > Setup Hollow Animator** refaz o `AC_Hollow` (parâmetro `Speed`, estado `Locomotion` = blend tree 1D: Idle 0, Walk em `walkBlendSpeed`), liga o controller no Animator do `Hollow Model` e adiciona o `EnemyAnimator` no prefab. Rodar de novo ao trocar os clips ou o `walkBlendSpeed`.
+  - Obs.: `animator.speed` vale para o Animator todo; quando entrarem ataque/batida (Parte E), mover para um multiplicador só do estado de locomoção.
+- Teste: rodar o menu; Hollow parado em idle; perseguição/volta para casa sem escorregar (ajustar `walkClipSpeed` no `EnemyAnimator` do prefab); travessia de porta animando; empurrão da porta (teleporte) sem pico de velocidade.
+- **Parte B (código feito, falta testar), primeira fatia: cabeça olhando o player.**
+  - Pacote `com.unity.animation.rigging` 1.4.1 instalado.
+  - `Editor/HollowRigSetup.cs`: menu **Tools > Amidst Doubts > Setup Hollow Rig** coloca `RigBuilder` no `Hollow Model`, cria o filho `LookRig` (`Rig`, peso 0) com `LookTarget`, `NeckAim` (Multi-Aim no Neck, peso 0.35, limite ±40°) e `HeadAim` (Multi-Aim no Head, peso 0.9, limite ±60°), ambos com Maintain Offset (funciona qualquer que seja o eixo do osso), e adiciona o `EnemyLook` no root. Ossos pelo Avatar Humanoid, com fallback pelo nome (`:Head`, `:Neck`). Rodar de novo substitui o `LookRig`.
+  - `AI/EnemyLook.cs`: quando `EnemyBrain.SeesPlayer` e o player está a até `maxAngle` (80°) da frente do corpo, o `LookTarget` segue os olhos do player (câmera principal) com `followSpeed` e o peso do rig sobe em `blendTime` (0.4 s); senão o alvo volta para frente do rosto e o peso desce.
+  - `EnemyBrain.SeesPlayer`: resultado da visão do frame (evita outro raycast).
+  - Postura (coluna curvada etc.) ficou para a Parte C: Override Transform substitui a animação em vez de somar, e girar osso no `LateUpdate` estraga a mira da cabeça; decidir lá (provável: Multi-Rotation com offset, ou camada de animação aditiva).
+- **Movimento do corpo agora é do `EnemyMotor`** (ENEMY_SYSTEM.md, Parte 6c): giro lento com atraso, só anda para frente. Combina com a Parte B (a cabeça acompanha o player antes do corpo virar). A variação por seed (6c.2) e o root motion (6c.3) estão sendo feitos lá e cobrem parte da Parte C daqui; o `LocomotionProfile` da Parte C deve alimentar o `EnemyMotor`.
+- Depois: testar a Parte B (junto com o motor), Parte C (profile e seed).
 
 ### Em aberto
 
-- Agente move + animação acompanha **ou** root motion (começando pelo agente; rever se o andar ficar artificial).
+- Agente move + animação acompanha **ou** root motion: decidido. O `EnemyMotor` move via `agent.Move`; root motion entra na 6c.3 (o walk dita a distância, o motor só a direção).
 - Mancar por layer de animação ou por offset de IK.
 - Traços como multiplicadores do `EnemyData` ou valores próprios.
 - Modelo final do Hollow (visual, proporções) e dos outros arquétipos.

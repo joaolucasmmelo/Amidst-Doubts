@@ -23,10 +23,18 @@ public class EnemyData : ScriptableObject
     public float viewDistance = 15f;
     [Range(0f, 360f)] public float viewAngle = 100f;
     public float eyeHeight = 1.6f;
-    [Tooltip("Seconds without seeing the player before giving up the chase")]
+    [Tooltip("Seconds without seeing the player before the chase turns into a search")]
     public float loseInterestTime = 5f;
     [Tooltip("Player farther than this (straight line, meters) makes the enemy give up and go home")]
     public float giveUpDistance = 30f;
+
+    [Header("Search")]
+    [Tooltip("Seconds looking around at each spot searched")]
+    public float searchLookTime = 3f;
+    [Tooltip("Rooms checked after the spot where the player was last seen, before going home")]
+    public int searchRooms = 2;
+    [Tooltip("Player leaving the room up to this many seconds after being lost is followed (heard leaving)")]
+    public float trailTime = 3f;
 
     [Header("Territory")]
     [Tooltip("Seconds waiting at the passage the player left its territory through, before going home")]

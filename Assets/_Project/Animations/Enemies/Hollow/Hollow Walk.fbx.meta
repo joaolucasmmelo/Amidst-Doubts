@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: e8aa9c2ba2dde634c87ef15659de7696
+guid: 1554e0f3c4cd21c70a5ebc3633130bf1
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
@@ -36,7 +36,7 @@ ModelImporter:
       takeName: mixamo.com
       internalID: -203655887218126122
       firstFrame: 0
-      lastFrame: 221
+      lastFrame: 55
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
@@ -530,18 +530,18 @@ ModelImporter:
         length: 0
         modified: 0
     skeleton:
-    - name: Hollow(Clone)
+    - name: Hollow Model(Clone)
       parentName: 
       position: {x: 0, y: 0, z: 0}
       rotation: {x: 0, y: 0, z: 0, w: 1}
       scale: {x: 1, y: 1, z: 1}
     - name: Ch10
-      parentName: Hollow(Clone)
+      parentName: Hollow Model(Clone)
       position: {x: -0, y: 0, z: 0}
       rotation: {x: 0, y: -0, z: -0, w: 1}
       scale: {x: 1, y: 1, z: 1}
     - name: mixamorig5:Hips
-      parentName: Hollow(Clone)
+      parentName: Hollow Model(Clone)
       position: {x: -0.0000059549347, y: 1.0549831, z: 0.005106561}
       rotation: {x: 0.00000005188363, y: -0.0000019286595, z: 0.00006156334, w: 1}
       scale: {x: 1, y: 1, z: 1}
@@ -877,7 +877,7 @@ ModelImporter:
     hasTranslationDoF: 0
     hasExtraRoot: 1
     skeletonHasParents: 1
-  lastHumanDescriptionAvatarSource: {fileID: 9000000, guid: f340e751736eea348bac0fa6f15e6ca6, type: 3}
+  lastHumanDescriptionAvatarSource: {fileID: 9000000, guid: a185bfca645fbe1a09204be32c36371b, type: 3}
   autoGenerateAvatarMappingIfUnspecified: 1
   animationType: 3
   humanoidOversampling: 1

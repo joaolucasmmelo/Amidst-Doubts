@@ -8,7 +8,7 @@ using UnityEngine.AI;
 // home when the player has been out of sight for a while or got too far.
 // Movement between rooms follows the room graph, only through rooms of its territory
 [RequireComponent(typeof(NavMeshAgent), typeof(EnemyVision), typeof(EnemyHealth))]
-[RequireComponent(typeof(EnemyTerritory))]
+[RequireComponent(typeof(EnemyTerritory), typeof(EnemyMotor))]
 public class EnemyBrain : MonoBehaviour
 {
     enum State
@@ -18,10 +18,13 @@ public class EnemyBrain : MonoBehaviour
         Attack,
         Return,
         // The player left its territory: waits at the passage they went out through
-        Blocked
+        Blocked,
+        // Lost the player: checks where they were last seen, then the rooms they likely went to
+        Search
     }
 
-    const float TurnSpeed = 360f;
+    // Player within this angle of where the body faces can be hit
+    const float AttackAngle = 40f;
     const float HomeStoppingDistance = 0.1f;
     // A passage's near side counts as reached at this distance, then the enemy heads across
     const float SideReachDistance = 0.6f;
@@ -29,12 +32,20 @@ public class EnemyBrain : MonoBehaviour
     const float PassageMargin = 0.05f;
     // Distance to the passage side that counts as arrived when blocked
     const float BorderArriveDistance = 0.3f;
+    // Search: how close to a spot counts as there, how far it turns each way while looking around,
+    // and how long it may take to reach a spot before skipping it
+    const float SearchStoppingDistance = 0.5f;
+    const float SearchSweepAngle = 70f;
+    const float SearchSpotTimeout = 15f;
+    // Slack added to the stopping distance when checking arrival
+    const float ArriveSlack = 0.3f;
 
     [SerializeField] EnemyData data;
     [Tooltip("In Play, draws the state, room and current path in the Scene view (Gizmos on)")]
     [SerializeField] bool showDebug;
 
     NavMeshAgent agent;
+    EnemyMotor motor;
     EnemyVision vision;
     EnemyTerritory territory;
     PlayerController player;
@@ -58,6 +69,19 @@ public class EnemyBrain : MonoBehaviour
     bool blockedArrived;
     float blockedUntil;
     float nextBashTime;
+
+    // Search state: spot being checked, room the next guess starts from and rooms already checked
+    Vector3 searchSpot;
+    bool searchLooking;
+    float searchLookStart;
+    float searchBaseYaw;
+    float searchSpotDeadline;
+    int searchRoomsLeft;
+    bool searchGuessed;
+    Room searchFromRoom;
+    readonly HashSet<Room> searchedRooms = new();
+    // Where the player was heading when last seen (guesses the room they went to)
+    Vector3 lastSeenVelocity;
 
     // Last room the enemy was seen in (kept while crossing spots without a room)
     Room currentRoom;
@@ -83,6 +107,8 @@ public class EnemyBrain : MonoBehaviour
     public EnemyData Data => data;
     public EnemyTerritory Territory => territory;
     public float BodyRadius => agent != null ? agent.radius : 0.5f;
+    // Result of this frame's vision check (other components read it instead of casting again)
+    public bool SeesPlayer { get; private set; }
 
     void OnEnable()
     {
@@ -113,6 +139,13 @@ public class EnemyBrain : MonoBehaviour
         if (territory == null)
         {
             territory = gameObject.AddComponent<EnemyTerritory>();
+        }
+
+        // Body movement (slow turns, forward-only walking); prefabs made before it get one here
+        motor = GetComponent<EnemyMotor>();
+        if (motor == null)
+        {
+            motor = gameObject.AddComponent<EnemyMotor>();
         }
 
         agent.speed = data.moveSpeed;
@@ -179,9 +212,21 @@ public class EnemyBrain : MonoBehaviour
         bool seesPlayer = vision.CanSee(playerCollider);
         if (seesPlayer)
         {
-            lastKnownPosition = player.transform.position;
+            Vector3 position = player.transform.position;
+            if (SeesPlayer && Time.deltaTime > 0f)
+            {
+                Vector3 velocity = (position - lastKnownPosition) / Time.deltaTime;
+                velocity.y = 0f;
+                lastSeenVelocity = Vector3.Lerp(lastSeenVelocity, velocity, 0.2f);
+            }
+            else
+            {
+                lastSeenVelocity = Vector3.zero;
+            }
+            lastKnownPosition = position;
             lastSeenTime = Time.time;
         }
+        SeesPlayer = seesPlayer;
 
         switch (state)
         {
@@ -200,6 +245,9 @@ public class EnemyBrain : MonoBehaviour
             case State.Blocked:
                 UpdateBlocked(seesPlayer);
                 break;
+            case State.Search:
+                UpdateSearch(seesPlayer);
+                break;
         }
     }
 
@@ -214,7 +262,7 @@ public class EnemyBrain : MonoBehaviour
             StartChase();
             return;
         }
-        transform.rotation = Quaternion.RotateTowards(transform.rotation, homeRotation, TurnSpeed * Time.deltaTime);
+        motor.FaceDirection(homeRotation * Vector3.forward);
     }
 
     void UpdateChase(bool seesPlayer)
@@ -226,9 +274,16 @@ public class EnemyBrain : MonoBehaviour
             return;
         }
 
-        if (LostInterest() || !CanChase())
+        if (TooFar() || !CanChase())
         {
             GoHome();
+            return;
+        }
+
+        // Out of sight for a while (also while held at a border): go look for them
+        if (!seesPlayer && Time.time - lastSeenTime > data.loseInterestTime)
+        {
+            StartSearch();
             return;
         }
 
@@ -258,6 +313,13 @@ public class EnemyBrain : MonoBehaviour
         {
             // No allowed way toward the player: wait here
             HoldAtBorder();
+            return;
+        }
+
+        // Reached the last spot the player was seen at and they're gone: search from here
+        if (!seesPlayer && Arrived())
+        {
+            StartSearch();
         }
     }
 
@@ -271,7 +333,8 @@ public class EnemyBrain : MonoBehaviour
 
         FaceTowards(player.transform.position);
 
-        if (Time.time >= nextAttackTime)
+        // Slow to turn: only hits what is in front of it, so the player can slip around it
+        if (Time.time >= nextAttackTime && IsFacing(player.transform.position, AttackAngle))
         {
             nextAttackTime = Time.time + data.attackCooldown;
             playerDamageable?.TakeDamage(data.attackDamage);
@@ -414,6 +477,204 @@ public class EnemyBrain : MonoBehaviour
         }
     }
 
+    // ========================================================
+    // SEARCH
+    // ========================================================
+
+    // Walks to where the player was last seen and looks around. Then checks searchRooms rooms:
+    // first the one the player was heard leaving to (crossed a passage within trailTime of being
+    // lost), else the neighbour they were heading toward, then random unchecked neighbours.
+    // Sees the player = chase again. Nothing left to check = home
+    void StartSearch()
+    {
+        EndBlocked();
+        heldAtBorder = false;
+        state = State.Search;
+        searchedRooms.Clear();
+        searchRoomsLeft = Mathf.Max(0, data.searchRooms);
+        searchGuessed = false;
+        searchFromRoom = RoomAt(lastKnownPosition);
+        if (searchFromRoom == null)
+        {
+            searchFromRoom = currentRoom;
+        }
+        if (searchFromRoom != null)
+        {
+            searchedRooms.Add(searchFromRoom);
+        }
+        BeginSearchSpot(lastKnownPosition);
+    }
+
+    void UpdateSearch(bool seesPlayer)
+    {
+        if (seesPlayer && CanChase())
+        {
+            StartChase();
+            return;
+        }
+        if (TooFar())
+        {
+            GoHome();
+            return;
+        }
+
+        if (!searchLooking)
+        {
+            if (Time.time > searchSpotDeadline || !TravelTo(searchSpot, SearchStoppingDistance))
+            {
+                NextSearchSpot();
+                return;
+            }
+            if (Arrived())
+            {
+                StopMoving();
+                searchLooking = true;
+                searchLookStart = Time.time;
+                searchBaseYaw = transform.eulerAngles.y;
+            }
+            return;
+        }
+
+        // Looks right, back, left and back again over searchLookTime
+        float t = (Time.time - searchLookStart) / Mathf.Max(0.1f, data.searchLookTime);
+        if (t >= 1f)
+        {
+            NextSearchSpot();
+            return;
+        }
+        Quaternion look = Quaternion.Euler(0f, searchBaseYaw + SearchSweepAngle * Mathf.Sin(t * Mathf.PI * 2f), 0f);
+        motor.FaceDirection(look * Vector3.forward);
+    }
+
+    void BeginSearchSpot(Vector3 spot)
+    {
+        searchSpot = spot;
+        searchLooking = false;
+        searchSpotDeadline = Time.time + SearchSpotTimeout;
+    }
+
+    void NextSearchSpot()
+    {
+        if (searchRoomsLeft <= 0 || searchFromRoom == null || Map.Instance == null)
+        {
+            GoHome();
+            return;
+        }
+
+        bool firstGuess = !searchGuessed;
+        searchGuessed = true;
+
+        if (firstGuess && TryGetTrail(out PassageCrossing trail))
+        {
+            if (!CanEnter(trail.toRoom))
+            {
+                // Heard them leave its territory: believes they're over there and waits at that passage
+                lastKnownPosition = RoomPoint(trail.toRoom);
+                if (!TryStartBlocked())
+                {
+                    GoHome();
+                }
+                return;
+            }
+            if (CanUse(trail.passage) && !searchedRooms.Contains(trail.toRoom))
+            {
+                VisitSearchRoom(trail.toRoom);
+                return;
+            }
+        }
+
+        RoomConnection next = PickSearchConnection(firstGuess);
+        if (next == null)
+        {
+            GoHome();
+            return;
+        }
+        VisitSearchRoom(next.GetOtherRoom(searchFromRoom));
+    }
+
+    void VisitSearchRoom(Room room)
+    {
+        searchRoomsLeft--;
+        searchedRooms.Add(room);
+        searchFromRoom = room;
+        BeginSearchSpot(RoomPoint(room));
+    }
+
+    // Player went from the room they were lost in through a passage shortly after being lost
+    bool TryGetTrail(out PassageCrossing trail)
+    {
+        trail = default;
+        PassageHistory history = PassageHistory.Instance;
+        if (history == null)
+        {
+            return false;
+        }
+
+        // Oldest first: the first crossing after being lost is the one out of that room
+        IReadOnlyList<PassageCrossing> crossings = history.Crossings;
+        for (int i = 0; i < crossings.Count; i++)
+        {
+            PassageCrossing crossing = crossings[i];
+            if (crossing.passage != null && crossing.toRoom != null && crossing.fromRoom == searchFromRoom
+                && crossing.time >= lastSeenTime - 0.5f && crossing.time <= lastSeenTime + data.trailTime)
+            {
+                trail = crossing;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Unchecked neighbour it may go to. The first guess favours the passage the player was heading toward
+    RoomConnection PickSearchConnection(bool firstGuess)
+    {
+        Vector3 heading = firstGuess && lastSeenVelocity.sqrMagnitude > 0.25f ? lastSeenVelocity.normalized : Vector3.zero;
+        RoomConnection best = null;
+        float bestScore = float.MinValue;
+
+        foreach (RoomConnection connection in Map.Instance.GetConnections(searchFromRoom))
+        {
+            if (connection.passage == null)
+            {
+                continue;
+            }
+            Room other = connection.GetOtherRoom(searchFromRoom);
+            if (other == null || searchedRooms.Contains(other) || !CanEnter(other) || !CanUse(connection.passage))
+            {
+                continue;
+            }
+
+            float score = Random.value;
+            if (heading != Vector3.zero)
+            {
+                Vector3 toPassage = connection.passage.transform.position - lastKnownPosition;
+                toPassage.y = 0f;
+                if (toPassage.sqrMagnitude > 0.01f)
+                {
+                    score += 2f * Vector3.Dot(toPassage.normalized, heading);
+                }
+            }
+
+            if (score > bestScore)
+            {
+                bestScore = score;
+                best = connection;
+            }
+        }
+        return best;
+    }
+
+    // A walkable point inside the room (its seed can be mid-air at the center of its colliders)
+    Vector3 RoomPoint(Room room)
+    {
+        Vector3 seed = room.GetSeedPoint();
+        if (NavMesh.SamplePosition(seed, out NavMeshHit hit, 3f, NavMesh.AllAreas) && RoomAt(hit.position) == room)
+        {
+            return hit.position;
+        }
+        return seed;
+    }
+
     bool InAttackRange()
     {
         Vector3 offset = player.transform.position - transform.position;
@@ -421,24 +682,28 @@ public class EnemyBrain : MonoBehaviour
         return offset.magnitude <= data.attackRange;
     }
 
-    bool LostInterest()
+    bool TooFar()
     {
-        if (Time.time - lastSeenTime > data.loseInterestTime)
-        {
-            return true;
-        }
         return (player.transform.position - transform.position).sqrMagnitude > data.giveUpDistance * data.giveUpDistance;
     }
 
+    // On the final leg and at its end
+    bool Arrived()
+    {
+        return onFinalLeg && !agent.pathPending && agent.remainingDistance <= agent.stoppingDistance + ArriveSlack;
+    }
+
+    // Turns in place at the motor's pace (call every frame while it should keep facing the point)
     void FaceTowards(Vector3 point)
+    {
+        motor.FacePoint(point);
+    }
+
+    bool IsFacing(Vector3 point, float maxAngle)
     {
         Vector3 direction = point - transform.position;
         direction.y = 0f;
-        if (direction.sqrMagnitude < 0.001f)
-        {
-            return;
-        }
-        transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(direction), TurnSpeed * Time.deltaTime);
+        return direction.sqrMagnitude < 0.001f || Vector3.Angle(transform.forward, direction) <= maxAngle;
     }
 
     // ========================================================
@@ -587,7 +852,13 @@ public class EnemyBrain : MonoBehaviour
         }
 
         string roomName = currentRoom != null ? currentRoom.name : "-";
-        string flags = (heldAtBorder ? " HELD" : "") + (insideTerritory ? "" : " OUTSIDE") + (traversingLink ? " LINK" : "");
+        string flags = (heldAtBorder ? " HELD" : "") + (insideTerritory ? "" : " OUTSIDE") + (traversingLink ? " LINK" : "")
+            + (state == State.Search ? (searchLooking ? " LOOK" : "") + $" ({searchRoomsLeft} left)" : "");
+        if (state == State.Search)
+        {
+            Gizmos.color = Color.magenta;
+            Gizmos.DrawWireSphere(searchSpot, 0.4f);
+        }
         UnityEditor.Handles.Label(transform.position + Vector3.up * 1.5f, $"{state}{flags}\n{roomName}", Map.LabelStyle(Color.cyan));
 
         if (!agent.hasPath)
@@ -632,6 +903,7 @@ public class EnemyBrain : MonoBehaviour
         {
             agent.Warp(landing);
         }
+        motor.ResetMotion();
         StopMoving();
     }
 
@@ -785,10 +1057,8 @@ public class EnemyBrain : MonoBehaviour
 
     IEnumerator MoveStraight(Vector3 target)
     {
-        while ((transform.position - target).sqrMagnitude > 0.0025f)
+        while (!motor.StepStraight(target))
         {
-            FaceTowards(target);
-            transform.position = Vector3.MoveTowards(transform.position, target, agent.speed * Time.deltaTime);
             yield return null;
         }
     }
@@ -814,6 +1084,10 @@ public class EnemyBrain : MonoBehaviour
         if (state == State.Chase)
         {
             HoldAtBorder();
+        }
+        else if (state == State.Search)
+        {
+            NextSearchSpot();
         }
         else
         {

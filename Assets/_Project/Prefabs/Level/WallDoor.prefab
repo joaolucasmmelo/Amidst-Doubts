@@ -239,6 +239,9 @@ MonoBehaviour:
   sideA: {fileID: 2707534407764041083}
   sideB: {fileID: 854892852971807488}
   traversalType: 0
+  requiredCapabilities: 0
+  access: 0
+  enemies: []
   hinge: {fileID: 5734750513570855012}
   openAngle: 100
   openSpeed: 240
@@ -246,13 +249,14 @@ MonoBehaviour:
   closeSpeed: 180
   closeAcceleration: 400
   closeDelay: 1.5
+  autoClose: 0
   playerCanOpen: 1
-  interactDistance: 2
+  interactDistance: 1
+  peekAngle: 25
   pushSlowdown: 40
-  pushToOpen: 0.4
-  pushClearance: 0.15
-  pushSoftness: 0.1
-  pushSlowdownRecovery: 0.5
+  pushClearance: 0.07
+  pushSoftness: 0.05
+  pushSlowdownRecovery: 0
   maxHealth: 30
 --- !u!65 &985099831609670719
 BoxCollider:
