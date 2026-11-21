@@ -73,14 +73,44 @@ Caminho:
 | E. Ações | Ataque, bater na porta, reação a tiro e ao empurrão da porta, morte |
 | F. Geração por zona | Seed por zona, quais arquétipos aparecem, dificuldade por zona |
 
+## 8. Andar procedural (Hollow)
+
+Decidido depois da Parte A: o Hollow para de usar o clip de walk. **O script decide onde cada pé pisa e o IK dobra a perna** até lá. O Idle fica só como pose base (sem ele o corpo cai em T-pose).
+
+- **Pé de apoio** fica travado na posição do mundo onde pisou → não escorrega em nenhuma velocidade (some o `walkClipSpeed`).
+- **Pé no ar**: quando o corpo se afasta demais, o pé levanta e vai em arco até o ponto previsto (posição do corpo + velocidade × tempo do passo), achado por raycast no chão → escada e rampa de graça (cobre a Parte D).
+- **Ciclo** de 0 a 1: esquerdo pisa numa metade, direito na outra; cadência = velocidade ÷ tamanho do passo.
+- **Corpo reage aos pés**: bacia sobe/desce e balança para o pé de apoio; coluna e ombros giram ao contrário; braços balançam opostos às pernas, com atraso; ruído.
+- **Combina com o `EnemyMotor`**: o motor move o corpo e os pés acompanham (inclusive passinhos ao girar no lugar).
+- **Ferramenta**: Animation Rigging, como a cabeça da Parte B. O script move alvos no `Update` e as constraints aplicam (Two Bone IK nas pernas, rotações com offset no resto). Nada de girar osso no `LateUpdate`, que quebraria a mira da cabeça.
+- **Variação por números** (liga com a Parte C): tamanho e altura do passo, cadência, abertura das pernas, mancar (passo curto e mais tempo no chão de um lado), arrastar o pé, tropeço na curva.
+- **Risco**: andar procedural básico parece robô/inseto. O que dá cara de gente é a bacia, a coluna e os braços → muito ajuste de número, por isso em partes.
+
+| Parte | Conteúdo | Teste |
+|---|---|---|
+| P1. Pernas com IK | Two Bone IK nas duas pernas (alvo do pé + dica do joelho), menu de setup como o do rig; parado, os pés grudam no chão por raycast | Hollow parado em rampa e escada, pés no chão |
+| P2. Passos | Ciclo, pé de apoio travado, arco do pé no ar, cadência pela velocidade; walk sai do Animator | Perseguir, voltar para casa, girar no lugar, sem escorregar |
+| P3. Corpo | Bacia (sobe/desce, balanço), coluna contra-rotação, braços | Parecer andar, não robô |
+| P4. Zumbi | Arrastar pé, mancar, ritmo irregular, tropeço; parâmetros num `GaitProfile` | Hollow com cara de Hollow |
+| P5. Seed | Parâmetros sorteados por indivíduo (Parte C) | Vários Hollows lado a lado, todos diferentes |
+
 ---
 
 ## Status
 
 ### Onde paramos
 
+- **Trabalho ativo: andar procedural (seção 8). P1 com código feito, falta compilar e testar** (feita no desktop antes de abrir a Unity, que ainda não tinha baixado o Animation Rigging).
+  - `AI/EnemyLegs.cs` (root, `DefaultExecutionOrder(100)`, depois do motor): cada pé vai para a posição de repouso do bind pose (`leftRest`/`rightRest`, no espaço do modelo; y = altura do tornozelo) no frame do corpo, cai no chão por raycast (`stepUp`/`stepDown`, ignora o próprio inimigo e outros inimigos) e inclina com a rampa. Se um pé precisa ir mais baixo que o chão do corpo, o modelo inteiro desce (`maxHipDrop`). `stanceWidth`/`stanceForward` ajustam a base. Enquanto anda (`EnemyAnimator.Speed > walkFadeSpeed`) o peso do rig vai a 0 em `fadeTime` e o clip de walk move as pernas, até a P2. `showDebug` desenha os raios.
+  - `Editor/HollowLegSetup.cs`: menu **Tools > Amidst Doubts > Setup Hollow Legs** cria `LegRig` no `Hollow Model` (primeiro layer do `RigBuilder`, antes do `LookRig`) com `LeftLegIK`/`RightLegIK` (Two Bone IK, rotação com Maintain Offset), `LeftFootTarget`/`RightFootTarget` e `LeftKneeHint`/`RightKneeHint` (0.5 m à frente do joelho), mede os tornozelos e adiciona o `EnemyLegs`. Rodar de novo substitui o `LegRig`.
+  - `EnemyAnimator.Speed` exposto.
+  - Teste P1: rodar o menu; Hollow parado no plano (pés no lugar, sem tremer); parado em rampa (pés inclinados) e com um pé num degrau (outro joelho dobra ou o corpo desce); ao andar, o walk volta sem salto; ao parar, os pés grudam suave. Se a base ficar estreita/larga demais comparada ao idle, ajustar `stanceWidth`/`stanceForward`. Se o pé girar torto, é o offset de rotação capturado no bind (o `RigBuilder` monta no `OnEnable`, com o pé na pose do prefab).
+- O andar procedural substitui o Walk da Parte A; a Parte B (cabeça) continua valendo.
 - Placeholder no projeto:
   - `Models/Characters/Hollow Model.fbx`: personagem do Mixamo, Rig Humanoid, Avatar criado dele. Pés em Y 0, topo da cabeça a ~1.76 m.
+    - **Não está no repo** (105 MB por causa das texturas embutidas; o GitHub recusa arquivo acima de 100 MB). Está no `.gitignore` (FBX + `.meta`) e é copiado à mão entre as máquinas.
+    - O `.meta` precisa ter **`guid: a185bfca645fbe1a09204be32c36371b`**, que é o GUID que o prefab `Hollow` e as animações (Copy From Other Avatar) referenciam. Máquina nova: colocar a FBX em `Models/Characters/` e criar/ajustar o `.meta` com esse GUID antes de abrir a Unity.
+    - Pendência: versão leve no Blender (desempacotar as texturas, reduzir para 1024, exportar sem Embed Textures, sem Add Leaf Bones, mantendo o nome) para poder versionar.
   - `Animations/Enemies/Hollow/Hollow Idle.fbx` e `Hollow Walk.fbx`: só animação (clip `mixamo.com`), Humanoid com Copy From Other Avatar (`Hollow Model`), Loop Time + Loop Pose. Walk In Place.
   - `Prefabs/Units/Hollow.prefab`: `Hollow Model` como filho do `Hollow`; mesh da cápsula desligado (fica o collider); `Nose` removido. Tamanho sugerido para casar com o modelo: Capsule Collider e NavMeshAgent com altura 1.8, `baseOffset` 0.9, modelo em Y -0.9; raio 0.35 (agente Humanoid 0.45 + rebake), conferir se foi aplicado.
 - **Parte A (feita e testada):**

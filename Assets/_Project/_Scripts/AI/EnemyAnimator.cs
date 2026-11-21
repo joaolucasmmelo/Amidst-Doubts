@@ -24,6 +24,8 @@ public class EnemyAnimator : MonoBehaviour
     float speed;
 
     public float WalkBlendSpeed => walkBlendSpeed;
+    // Smoothed real speed in m/s (teleports ignored)
+    public float Speed => speed;
 
     void Awake()
     {
