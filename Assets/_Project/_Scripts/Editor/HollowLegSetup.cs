@@ -56,8 +56,9 @@ public static class HollowLegSetup
             rigObject.transform.SetParent(model, false);
             Rig rig = rigObject.AddComponent<Rig>();
             rig.weight = 1f;
-            // Legs first, so the look rig works on the grounded body
-            builder.layers.Insert(0, new RigLayer(rig));
+            // After the body rig (the IK fixes the legs on the moved hips), before the look rig
+            int bodyIndex = builder.layers.FindIndex(layer => layer.rig != null && layer.rig.name == "BodyRig");
+            builder.layers.Insert(bodyIndex + 1, new RigLayer(rig));
 
             Transform leftTarget = AddLeg(rigObject.transform, "Left", leftUpper, leftLower, leftFoot, model);
             Transform rightTarget = AddLeg(rigObject.transform, "Right", rightUpper, rightLower, rightFoot, model);

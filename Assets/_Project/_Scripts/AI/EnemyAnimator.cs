@@ -19,6 +19,8 @@ public class EnemyAnimator : MonoBehaviour
     [SerializeField] float walkBlendSpeed = 0.3f;
     [Tooltip("How fast the measured speed follows the real one. Higher = snappier, lower = smoother")]
     [SerializeField] float speedSmoothing = 10f;
+    [Tooltip("Play the walk clip while moving. Off = the model stays on Idle (base pose) and EnemyLegs walks the legs")]
+    [SerializeField] bool useWalkClip = false;
 
     Vector3 lastPosition;
     float speed;
@@ -54,6 +56,13 @@ public class EnemyAnimator : MonoBehaviour
 
         float measured = delta.magnitude > MaxStepPerFrame ? 0f : delta.magnitude / Time.deltaTime;
         speed = Mathf.Lerp(speed, measured, 1f - Mathf.Exp(-speedSmoothing * Time.deltaTime));
+
+        if (!useWalkClip)
+        {
+            animator.SetFloat(SpeedHash, 0f);
+            animator.speed = 1f;
+            return;
+        }
 
         animator.SetFloat(SpeedHash, speed);
         // Playback follows the real speed once fully walking; eases in from normal speed while blending

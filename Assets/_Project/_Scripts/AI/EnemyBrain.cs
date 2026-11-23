@@ -148,7 +148,9 @@ public class EnemyBrain : MonoBehaviour
             motor = gameObject.AddComponent<EnemyMotor>();
         }
 
-        agent.speed = data.moveSpeed;
+        // Each individual walks at its own pace (procedural legs adapt to any speed)
+        EnemyLegs legs = GetComponent<EnemyLegs>();
+        agent.speed = data.moveSpeed * (legs != null ? legs.Gait.speedScale : 1f);
         // Links are traversed by hand so doors can be checked first
         agent.autoTraverseOffMeshLink = false;
     }

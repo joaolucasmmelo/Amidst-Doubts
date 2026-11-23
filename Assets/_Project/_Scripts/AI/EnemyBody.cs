@@ -1,0 +1,173 @@
+using UnityEngine;
+using UnityEngine.Animations.Rigging;
+
+// Moves the upper body with the procedural steps from EnemyLegs, on top of the base pose:
+// the hips bob (lowest with both feet down, highest as a foot passes under the body), shift toward
+// the planted foot, drop on the side of the lifted leg and turn with the leg going forward; the spine
+// twists against the hips and leans with speed and acceleration; the arms swing against the legs and
+// lag behind like pendulums. On top of that, from the GaitProfile: posture (bent back, hanging arms),
+// a dip when standing on a limping leg, the lurch of a stumble and a tremor.
+// Each bone gets an Override Transform in Pivot space, which adds the offset written here to the
+// animated pose. Numbers come from EnemyLegs.Gait. Built by Tools > Amidst Doubts > Setup Hollow Body
+[DefaultExecutionOrder(110)]
+[RequireComponent(typeof(EnemyLegs))]
+public class EnemyBody : MonoBehaviour
+{
+    [Header("Rig (filled by the setup menu)")]
+    [SerializeField] OverrideTransform hips;
+    [SerializeField] OverrideTransform spine;
+    [SerializeField] OverrideTransform chest;
+    [SerializeField] OverrideTransform leftUpperArm;
+    [SerializeField] OverrideTransform rightUpperArm;
+    [SerializeField] OverrideTransform leftLowerArm;
+    [SerializeField] OverrideTransform rightLowerArm;
+
+    EnemyLegs legs;
+    Vector3 lastVelocity;
+    float sway, swayVelocity;
+    float lean, leanVelocity;
+    float dip, dipVelocity;
+    float leftArm, leftArmVelocity;
+    float rightArm, rightArmVelocity;
+    // Which leg is forward: +1 left fully forward, -1 right fully forward. Held while both feet are down
+    float legPhase;
+
+    void Awake()
+    {
+        legs = GetComponent<EnemyLegs>();
+    }
+
+    void Update()
+    {
+        float dt = Time.deltaTime;
+        GaitProfile gait = legs.Gait;
+        if (dt <= 0f || gait == null)
+        {
+            return;
+        }
+
+        Vector3 velocity = legs.Velocity;
+        float speed = velocity.magnitude;
+        float motion = gait.fullMotionSpeed > 0f ? Mathf.Clamp01(speed / gait.fullMotionSpeed) : 1f;
+
+        bool leftSwing = legs.IsSwinging(true, out float leftT);
+        bool rightSwing = legs.IsSwinging(false, out float rightT);
+        // The swinging leg goes from behind to ahead
+        if (leftSwing)
+        {
+            legPhase = -Mathf.Cos(leftT * Mathf.PI);
+        }
+        else if (rightSwing)
+        {
+            legPhase = Mathf.Cos(rightT * Mathf.PI);
+        }
+
+        // Single support peaks mid-swing; both feet down is the low point
+        float swingSide = leftSwing ? -1f : rightSwing ? 1f : 0f;
+        float lift = leftSwing ? Mathf.Sin(leftT * Mathf.PI) : rightSwing ? Mathf.Sin(rightT * Mathf.PI) : 0f;
+
+        Vector3 up = Vector3.up;
+        Vector3 right = transform.right;
+        Vector3 forward = transform.forward;
+
+        // ==== HIPS ====
+        // Standing on the bad leg (the other one in the air): the body sinks onto it
+        bool onBadLeg = swingSide != 0f && GaitProfile.IsSide(gait.limpSide, -swingSide);
+        float dipGoal = onBadLeg ? gait.limpDip * gait.limpAmount * lift * motion : 0f;
+        dip = Mathf.SmoothDamp(dip, dipGoal, ref dipVelocity, 0.08f);
+
+        float bob = -gait.bobHeight * (1f - lift) * motion - dip;
+        // Weight goes over the planted foot (the side opposite the swinging one)
+        sway = Mathf.SmoothDamp(sway, -swingSide * gait.swayWidth * motion, ref swayVelocity, gait.swaySmoothTime);
+        float twist = legPhase * gait.hipTwist * motion;
+        float hipDrop = gait.hipDrop * (1f + (onBadLeg ? gait.limpAmount : 0f));
+        float roll = -swingSide * hipDrop * lift * motion;
+
+        Quaternion hipRotation = Quaternion.AngleAxis(twist, up) * Quaternion.AngleAxis(roll, forward);
+        Apply(hips, hipRotation, right * sway + up * bob);
+
+        // ==== SPINE ====
+        Vector3 flatVelocity = new Vector3(velocity.x, 0f, velocity.z);
+        float forwardAcceleration = Vector3.Dot(flatVelocity - lastVelocity, forward) / dt;
+        lastVelocity = flatVelocity;
+        float accelerationLean = Mathf.Clamp(forwardAcceleration * gait.leanPerAcceleration, -gait.maxAccelerationLean, gait.maxAccelerationLean);
+        float leanGoal = Vector3.Dot(flatVelocity, forward) * gait.leanPerSpeed + accelerationLean;
+        lean = Mathf.SmoothDamp(lean, leanGoal, ref leanVelocity, gait.leanSmoothTime);
+
+        float stumble = legs.Stumble;
+        // Fast in, slow out: the body pitches forward right away and recovers
+        float stumbleLean = gait.stumbleLean * Mathf.Sin(stumble * Mathf.PI * 0.5f);
+        float pitch = gait.hunch + lean + stumbleLean;
+
+        Vector2 shake = Tremor(gait, 0f);
+        // Split between the two spine bones so it bends instead of kinking
+        Quaternion spineRotation = Quaternion.AngleAxis(-twist * gait.counterTwist * 0.5f + shake.x, up)
+            * Quaternion.AngleAxis(pitch * 0.5f + shake.y, right)
+            * Quaternion.AngleAxis(-roll * 0.5f, forward);
+        Apply(spine, spineRotation, Vector3.zero);
+        Apply(chest, spineRotation, Vector3.zero);
+
+        // ==== ARMS ====
+        // Each arm swings against the leg on its side (left leg forward = left arm back); a stumble
+        // throws both arms forward to catch the fall
+        float armsForward = gait.armHang + stumble * gait.stumbleLean;
+        float leftGoal = -legPhase * gait.armSwing * gait.leftArmSwing * motion + armsForward;
+        float rightGoal = legPhase * gait.armSwing * gait.rightArmSwing * motion + armsForward;
+        leftArm = Mathf.SmoothDamp(leftArm, leftGoal, ref leftArmVelocity, gait.armSmoothTime);
+        rightArm = Mathf.SmoothDamp(rightArm, rightGoal, ref rightArmVelocity, gait.armSmoothTime);
+
+        Vector2 leftShake = Tremor(gait, 10f);
+        Vector2 rightShake = Tremor(gait, 20f);
+        ApplyArm(leftUpperArm, leftLowerArm, leftArm + leftShake.x, -gait.armSpread + leftShake.y, gait, right, forward);
+        ApplyArm(rightUpperArm, rightLowerArm, rightArm + rightShake.x, gait.armSpread + rightShake.y, gait, right, forward);
+    }
+
+    // Two angles of shaking (degrees), each part with its own noise channel
+    Vector2 Tremor(GaitProfile gait, float channel)
+    {
+        if (gait.tremor <= 0f)
+        {
+            return Vector2.zero;
+        }
+        float time = Time.time * gait.tremorSpeed;
+        float offset = legs.NoiseOffset + channel;
+        float x = Mathf.PerlinNoise(time, offset) * 2f - 1f;
+        float y = Mathf.PerlinNoise(offset, time) * 2f - 1f;
+        return new Vector2(x, y) * gait.tremor;
+    }
+
+    // swing > 0 = arm forward; spread > 0 = arm toward the body's right. Rotating a hanging arm around
+    // the body's right axis by a negative angle brings the hand forward; around the forward axis by a
+    // positive angle moves it to the right
+    void ApplyArm(OverrideTransform upper, OverrideTransform lower, float swing, float spread, GaitProfile gait, Vector3 right, Vector3 forward)
+    {
+        Apply(upper, Quaternion.AngleAxis(spread, forward) * Quaternion.AngleAxis(-swing, right), Vector3.zero);
+        Apply(lower, Quaternion.AngleAxis(-Mathf.Max(0f, swing) * gait.elbowBend, right), Vector3.zero);
+    }
+
+    // Pivot space adds the offset in the bone's own frame: turn a world rotation and a world
+    // displacement into that frame (the bone's pose from last frame is close enough)
+    static void Apply(OverrideTransform constraint, Quaternion worldRotation, Vector3 worldOffset)
+    {
+        if (constraint == null)
+        {
+            return;
+        }
+        Transform bone = constraint.data.constrainedObject;
+        if (bone == null)
+        {
+            return;
+        }
+
+        Quaternion local = Quaternion.Inverse(bone.rotation) * worldRotation * bone.rotation;
+        Vector3 position = Vector3.zero;
+        if (worldOffset != Vector3.zero && bone.parent != null)
+        {
+            position = Quaternion.Inverse(bone.localRotation) * bone.parent.InverseTransformVector(worldOffset);
+        }
+
+        ref OverrideTransformData data = ref constraint.data;
+        data.rotation = local.eulerAngles;
+        data.position = position;
+    }
+}

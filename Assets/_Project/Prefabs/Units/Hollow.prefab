@@ -56,6 +56,112 @@ MonoBehaviour:
     m_HintWeight: 1
     m_MaintainTargetPositionOffset: 0
     m_MaintainTargetRotationOffset: 1
+--- !u!1 &370186260772039525
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6826083326042512479}
+  - component: {fileID: 8329340935825496423}
+  m_Layer: 0
+  m_Name: LeftArmOffset
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6826083326042512479
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 370186260772039525}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 741856725772633441}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &8329340935825496423
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 370186260772039525}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cf219326d2292de48a0c671da18d402b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Animation.Rigging::UnityEngine.Animations.Rigging.OverrideTransform
+  m_Weight: 1
+  m_Data:
+    m_ConstrainedObject: {fileID: 2044458971593934770}
+    m_OverrideSource: {fileID: 0}
+    m_OverridePosition: {x: 0, y: 0, z: 0}
+    m_OverrideRotation: {x: 0, y: 0, z: 0}
+    m_PositionWeight: 0
+    m_RotationWeight: 1
+    m_Space: 2
+--- !u!1 &371569172888193317
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 354796778819355821}
+  - component: {fileID: 2681644123953925437}
+  m_Layer: 0
+  m_Name: RightForeArmOffset
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &354796778819355821
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 371569172888193317}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 741856725772633441}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2681644123953925437
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 371569172888193317}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cf219326d2292de48a0c671da18d402b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Animation.Rigging::UnityEngine.Animations.Rigging.OverrideTransform
+  m_Weight: 1
+  m_Data:
+    m_ConstrainedObject: {fileID: 5310294313848681755}
+    m_OverrideSource: {fileID: 0}
+    m_OverridePosition: {x: 0, y: 0, z: 0}
+    m_OverrideRotation: {x: 0, y: 0, z: 0}
+    m_PositionWeight: 0
+    m_RotationWeight: 1
+    m_Space: 2
 --- !u!1 &1310386918359946306
 GameObject:
   m_ObjectHideFlags: 0
@@ -204,6 +310,59 @@ Transform:
   m_Children: []
   m_Father: {fileID: 920390989171217610}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &3215197266670025376
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 7361225651574693317}
+  - component: {fileID: 5780952534884681838}
+  m_Layer: 0
+  m_Name: ChestOffset
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &7361225651574693317
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3215197266670025376}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 741856725772633441}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &5780952534884681838
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3215197266670025376}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cf219326d2292de48a0c671da18d402b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Animation.Rigging::UnityEngine.Animations.Rigging.OverrideTransform
+  m_Weight: 1
+  m_Data:
+    m_ConstrainedObject: {fileID: 4840919846308634950}
+    m_OverrideSource: {fileID: 0}
+    m_OverridePosition: {x: 0, y: 0, z: 0}
+    m_OverrideRotation: {x: 0, y: 0, z: 0}
+    m_PositionWeight: 0
+    m_RotationWeight: 1
+    m_Space: 2
 --- !u!1 &3651279769668490490
 GameObject:
   m_ObjectHideFlags: 0
@@ -339,6 +498,165 @@ MonoBehaviour:
       x: 1
       y: 1
       z: 1
+--- !u!1 &4096823392141507093
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 5562243622031651794}
+  - component: {fileID: 4858551505497918192}
+  m_Layer: 0
+  m_Name: LeftForeArmOffset
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &5562243622031651794
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4096823392141507093}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 741856725772633441}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &4858551505497918192
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4096823392141507093}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cf219326d2292de48a0c671da18d402b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Animation.Rigging::UnityEngine.Animations.Rigging.OverrideTransform
+  m_Weight: 1
+  m_Data:
+    m_ConstrainedObject: {fileID: 2105235074766670662}
+    m_OverrideSource: {fileID: 0}
+    m_OverridePosition: {x: 0, y: 0, z: 0}
+    m_OverrideRotation: {x: 0, y: 0, z: 0}
+    m_PositionWeight: 0
+    m_RotationWeight: 1
+    m_Space: 2
+--- !u!1 &4884553142634074943
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2506895583301642141}
+  - component: {fileID: 3722501156898236277}
+  m_Layer: 0
+  m_Name: SpineOffset
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2506895583301642141
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4884553142634074943}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 741856725772633441}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &3722501156898236277
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4884553142634074943}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cf219326d2292de48a0c671da18d402b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Animation.Rigging::UnityEngine.Animations.Rigging.OverrideTransform
+  m_Weight: 1
+  m_Data:
+    m_ConstrainedObject: {fileID: 5884574198385320148}
+    m_OverrideSource: {fileID: 0}
+    m_OverridePosition: {x: 0, y: 0, z: 0}
+    m_OverrideRotation: {x: 0, y: 0, z: 0}
+    m_PositionWeight: 0
+    m_RotationWeight: 1
+    m_Space: 2
+--- !u!1 &5041062203269981199
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2731446783770489801}
+  - component: {fileID: 3135666148543559836}
+  m_Layer: 0
+  m_Name: HipsOffset
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2731446783770489801
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5041062203269981199}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 741856725772633441}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &3135666148543559836
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5041062203269981199}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cf219326d2292de48a0c671da18d402b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Animation.Rigging::UnityEngine.Animations.Rigging.OverrideTransform
+  m_Weight: 1
+  m_Data:
+    m_ConstrainedObject: {fileID: 2875137096536092865}
+    m_OverrideSource: {fileID: 0}
+    m_OverridePosition: {x: 0, y: 0, z: 0}
+    m_OverrideRotation: {x: 0, y: 0, z: 0}
+    m_PositionWeight: 1
+    m_RotationWeight: 1
+    m_Space: 2
 --- !u!1 &5208060813057284408
 GameObject:
   m_ObjectHideFlags: 0
@@ -395,6 +713,59 @@ MonoBehaviour:
     m_HintWeight: 1
     m_MaintainTargetPositionOffset: 0
     m_MaintainTargetRotationOffset: 1
+--- !u!1 &5347516069841524085
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3519859899626262067}
+  - component: {fileID: 8907070861485540538}
+  m_Layer: 0
+  m_Name: RightArmOffset
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3519859899626262067
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5347516069841524085}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 741856725772633441}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &8907070861485540538
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5347516069841524085}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cf219326d2292de48a0c671da18d402b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Animation.Rigging::UnityEngine.Animations.Rigging.OverrideTransform
+  m_Weight: 1
+  m_Data:
+    m_ConstrainedObject: {fileID: 7717258119397678623}
+    m_OverrideSource: {fileID: 0}
+    m_OverridePosition: {x: 0, y: 0, z: 0}
+    m_OverrideRotation: {x: 0, y: 0, z: 0}
+    m_PositionWeight: 0
+    m_RotationWeight: 1
+    m_Space: 2
 --- !u!1 &5395042957871504217
 GameObject:
   m_ObjectHideFlags: 0
@@ -416,6 +787,7 @@ GameObject:
   - component: {fileID: 1721715810342436762}
   - component: {fileID: 5117271705424558776}
   - component: {fileID: 2761710235102998527}
+  - component: {fileID: 5400026781870988089}
   m_Layer: 0
   m_Name: Hollow
   m_TagString: Untagged
@@ -615,6 +987,7 @@ MonoBehaviour:
   walkClipSpeed: 1
   walkBlendSpeed: 0.3
   speedSmoothing: 10
+  useWalkClip: 0
 --- !u!114 &1721715810342436762
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -670,19 +1043,91 @@ MonoBehaviour:
   rightTarget: {fileID: 2909308908816869514}
   leftRest: {x: -0.09374001, y: 0.11637771, z: -0.028076198}
   rightRest: {x: 0.09373927, y: 0.116375744, z: -0.02807932}
-  stanceWidth: 0
-  stanceForward: 0
+  profile: {fileID: 11400000, guid: 3fe10934697fe0a4eaa78c7036b6631a, type: 2}
+  seed: 0
+  footLength: 0.12
+  maxReach: 1
   groundMask:
     serializedVersion: 2
     m_Bits: 4294967295
   stepUp: 0.5
   stepDown: 0.5
   maxHipDrop: 0.4
-  footSmoothing: 15
   hipSmoothing: 8
-  walkFadeSpeed: 0.15
-  fadeTime: 0.25
+  velocitySmoothing: 10
   showDebug: 1
+--- !u!114 &5400026781870988089
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5395042957871504217}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d703cb61f3e880f45a2505fec4fb2bd1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyBody
+  hips: {fileID: 3135666148543559836}
+  spine: {fileID: 3722501156898236277}
+  chest: {fileID: 5780952534884681838}
+  leftUpperArm: {fileID: 8329340935825496423}
+  rightUpperArm: {fileID: 8907070861485540538}
+  leftLowerArm: {fileID: 4858551505497918192}
+  rightLowerArm: {fileID: 2681644123953925437}
+--- !u!1 &5964990724478453915
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 741856725772633441}
+  - component: {fileID: 1763204222754383458}
+  m_Layer: 0
+  m_Name: BodyRig
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &741856725772633441
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5964990724478453915}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 2731446783770489801}
+  - {fileID: 2506895583301642141}
+  - {fileID: 7361225651574693317}
+  - {fileID: 6826083326042512479}
+  - {fileID: 3519859899626262067}
+  - {fileID: 5562243622031651794}
+  - {fileID: 354796778819355821}
+  m_Father: {fileID: 1992568686649399095}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1763204222754383458
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5964990724478453915}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 70b342d8ce5c2fd48b8fa3147d48d1d1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Animation.Rigging::UnityEngine.Animations.Rigging.Rig
+  m_Weight: 1
+  m_Effectors: []
 --- !u!1 &6553434126651452101
 GameObject:
   m_ObjectHideFlags: 0
@@ -897,6 +1342,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: -8679921383154817045, guid: a185bfca645fbe1a09204be32c36371b, type: 3}
       insertIndex: -1
       addedObject: {fileID: 920390989171217610}
+    - targetCorrespondingSourceObject: {fileID: -8679921383154817045, guid: a185bfca645fbe1a09204be32c36371b, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 741856725772633441}
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: a185bfca645fbe1a09204be32c36371b, type: 3}
       insertIndex: -1
@@ -925,6 +1373,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Unity.Animation.Rigging::UnityEngine.Animations.Rigging.RigBuilder
   m_RigLayers:
+  - m_Rig: {fileID: 1763204222754383458}
+    m_Active: 1
   - m_Rig: {fileID: 5804163075389809468}
     m_Active: 1
   - m_Rig: {fileID: 643928712853027555}
@@ -945,6 +1395,16 @@ Transform:
   m_CorrespondingSourceObject: {fileID: -8649728801348375391, guid: a185bfca645fbe1a09204be32c36371b, type: 3}
   m_PrefabInstance: {fileID: 2030489927102279900}
   m_PrefabAsset: {fileID: 0}
+--- !u!4 &2044458971593934770 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 32333677459879790, guid: a185bfca645fbe1a09204be32c36371b, type: 3}
+  m_PrefabInstance: {fileID: 2030489927102279900}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &2105235074766670662 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 79644160530430874, guid: a185bfca645fbe1a09204be32c36371b, type: 3}
+  m_PrefabInstance: {fileID: 2030489927102279900}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &2277673981766014382 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8955878726531242638, guid: a185bfca645fbe1a09204be32c36371b, type: 3}
@@ -953,6 +1413,11 @@ Transform:
 --- !u!4 &2482962887391526572 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -4730751842328015248, guid: a185bfca645fbe1a09204be32c36371b, type: 3}
+  m_PrefabInstance: {fileID: 2030489927102279900}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &2875137096536092865 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 4308596981445705757, guid: a185bfca645fbe1a09204be32c36371b, type: 3}
   m_PrefabInstance: {fileID: 2030489927102279900}
   m_PrefabAsset: {fileID: 0}
 --- !u!4 &2947503843390916497 stripped
@@ -965,6 +1430,16 @@ Transform:
   m_CorrespondingSourceObject: {fileID: -5607559017039878885, guid: a185bfca645fbe1a09204be32c36371b, type: 3}
   m_PrefabInstance: {fileID: 2030489927102279900}
   m_PrefabAsset: {fileID: 0}
+--- !u!4 &4840919846308634950 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -2376817416363716198, guid: a185bfca645fbe1a09204be32c36371b, type: 3}
+  m_PrefabInstance: {fileID: 2030489927102279900}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &5310294313848681755 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 6168888464160490951, guid: a185bfca645fbe1a09204be32c36371b, type: 3}
+  m_PrefabInstance: {fileID: 2030489927102279900}
+  m_PrefabAsset: {fileID: 0}
 --- !u!95 &5568466182021844301 stripped
 Animator:
   m_CorrespondingSourceObject: {fileID: 5866666021909216657, guid: a185bfca645fbe1a09204be32c36371b, type: 3}
@@ -973,5 +1448,15 @@ Animator:
 --- !u!4 &5779069721018921191 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -3738305868513624005, guid: a185bfca645fbe1a09204be32c36371b, type: 3}
+  m_PrefabInstance: {fileID: 2030489927102279900}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &5884574198385320148 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 5586586534198317064, guid: a185bfca645fbe1a09204be32c36371b, type: 3}
+  m_PrefabInstance: {fileID: 2030489927102279900}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &7717258119397678623 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 8589642721159950019, guid: a185bfca645fbe1a09204be32c36371b, type: 3}
   m_PrefabInstance: {fileID: 2030489927102279900}
   m_PrefabAsset: {fileID: 0}

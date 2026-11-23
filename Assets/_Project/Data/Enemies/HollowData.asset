@@ -13,12 +13,16 @@ MonoBehaviour:
   m_Name: HollowData
   m_EditorClassIdentifier: Assembly-CSharp::EnemyData
   maxHealth: 50
-  moveSpeed: 1
+  moveSpeed: 0.4
   viewDistance: 15
   viewAngle: 100
   eyeHeight: 1.6
   loseInterestTime: 15
   giveUpDistance: 30
+  searchLookTime: 3
+  searchRooms: 2
+  trailTime: 3
+  borderWaitTime: 8
   attackRange: 1.6
   attackDamage: 20
   attackCooldown: 1.2
