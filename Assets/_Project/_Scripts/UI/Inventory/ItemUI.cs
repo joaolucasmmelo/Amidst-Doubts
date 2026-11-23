@@ -1,9 +1,11 @@
+using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.UI;
 
 // Visual representation of an item that can be dragged; placement decisions are made by InventoryUI
 public class ItemUI : MonoBehaviour
 {
+    [SerializeField] GameObject equippedBadge;
     public Item Item { get; private set; }
     public bool IsPickupPreview { get; private set; }
 
@@ -71,5 +73,13 @@ public class ItemUI : MonoBehaviour
     {
         transform.SetParent(originalParent, false);
         RectTransform.anchoredPosition = originalAnchoredPosition;
+    }
+    public void SetEquipped(bool equipped)
+    {
+        if(equippedBadge != null)
+        {
+            equippedBadge.SetActive(equipped);
+        }
+        
     }
 }

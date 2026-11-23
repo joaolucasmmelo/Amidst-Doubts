@@ -12,8 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b6dfb75b21da2f745a5906329cf8a91c, type: 3}
   m_Name: test2
   m_EditorClassIdentifier: Assembly-CSharp::ItemData
-  itemType: 2
-  itemName: consumivel
+  itemType: 1
+  itemName: arma 2
   description: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   icon: {fileID: 0}
   width: 3

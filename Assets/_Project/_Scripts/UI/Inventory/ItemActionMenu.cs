@@ -54,6 +54,7 @@ public class ItemActionMenu : MonoBehaviour
             case ItemAction.Use: return "Use";
             case ItemAction.Equip: return "Equip";
             case ItemAction.Inspect: return "Inspect";
+            case ItemAction.Unequip: return "Unequip";
             default: return action.ToString();
         }
     }

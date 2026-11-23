@@ -94,6 +94,7 @@ public class InventoryUI : MonoBehaviour
         navigateAction.action.Enable();
         confirmAction.action.Enable();
         cancelAction.action.Enable();
+        inventory.EquippedChanged += OnEquippedChanged;
     }
 
     // Disables the inventory action when the script is disabled
@@ -104,6 +105,7 @@ public class InventoryUI : MonoBehaviour
         navigateAction.action.Disable();
         confirmAction.action.Disable();
         cancelAction.action.Disable();
+        inventory.EquippedChanged -= OnEquippedChanged;
     }
 
     // Creates the visual cells and starts with the inventory closed
@@ -369,9 +371,14 @@ public class InventoryUI : MonoBehaviour
     void OpenActionMenu()
     {
         Item item = inventory.GetItemAt(cursorX, cursorY);
-        if (item == null)
+        List<ItemAction> actions = item.ItemData.GetActions();
+        if (item == inventory.EquippedItem)
         {
-            return;
+            int index = actions.IndexOf(ItemAction.Equip);
+            if (index >= 0)
+            {
+                actions[index] = ItemAction.Unequip;
+            }
         }
 
         menuItem = item;
@@ -401,6 +408,13 @@ public class InventoryUI : MonoBehaviour
                 break;
             case ItemAction.Use:
                 UseItem(item);
+                break;
+            case ItemAction.Equip:
+                inventory.SetEquipped(item);
+                break;
+
+            case ItemAction.Unequip:
+                inventory.SetEquipped(null);
                 break;
             default:
                 Debug.Log($"Action {action} executed on item {item.itemName}");
@@ -541,6 +555,13 @@ public class InventoryUI : MonoBehaviour
         {
             itemsUI.Remove(item);
             Destroy(itemUI.gameObject);
+        }
+    }
+    void OnEquippedChanged(Item equipped)
+    {
+        foreach (KeyValuePair<Item, ItemUI> pair in itemsUI)
+        {
+            pair.Value.SetEquipped(pair.Key == equipped);
         }
     }
 }

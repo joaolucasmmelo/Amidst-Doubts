@@ -1,5 +1,6 @@
-using UnityEngine;
+using System;
 using System.Collections.Generic;
+using UnityEngine;
 
 // Owns the inventory data: which items the player has and where they are in the grid
 public class Inventory : MonoBehaviour
@@ -9,6 +10,9 @@ public class Inventory : MonoBehaviour
 
     InventoryGrid grid;
     readonly List<Item> items = new List<Item>();
+    public Item EquippedItem { get; private set; }
+
+    public event Action<Item> EquippedChanged;
 
     public int Width => grid.Width;
     public int Height => grid.Height;
@@ -59,14 +63,32 @@ public class Inventory : MonoBehaviour
         return grid.TryFindFreeSpot(item.width, item.height, out x, out y);
     }
     // Frees the cells of the item while keeping it in the inventory (used while it is being moved)
+    public void Remove(Item item)
+    {
+        if (item == EquippedItem)
+        {
+            SetEquipped(null);
+        }
+        grid.Remove(item);
+        items.Remove(item);
+    }
+    // Removes the item from the inventory completely (grid and item list)
     public void RemoveFromGrid(Item item)
     {
         grid.Remove(item);
-        items.Remove(item);
     }
     // Returns the item occupying the cell (x, y), or null if the cell is empty
     public Item GetItemAt(int x, int y)
     {
         return grid.GetItem(x, y);
+    }
+    public void SetEquipped(Item item)
+    {
+        if (EquippedItem == item)
+        {
+            return;
+        }
+        EquippedItem = item;
+        EquippedChanged?.Invoke(EquippedItem);
     }
 }
