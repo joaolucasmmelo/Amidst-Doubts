@@ -82,6 +82,7 @@ public class Inventory : MonoBehaviour
     {
         return grid.GetItem(x, y);
     }
+    // Sets the equipped item and invokes the EquippedChanged event if it has changed
     public void SetEquipped(Item item)
     {
         if (EquippedItem == item)
@@ -91,4 +92,69 @@ public class Inventory : MonoBehaviour
         EquippedItem = item;
         EquippedChanged?.Invoke(EquippedItem);
     }
+    // Tries to merge the incoming item into existing stacks of the same item type, returning true if successful and false otherwise
+    public bool TryMergeIntoStacks(Item incoming)
+    {
+        if (!incoming.ItemData.Stackable)
+        {
+            return false;
+        }
+
+        int space = 0;
+        foreach (Item stack in items)
+        {
+            if (stack.ItemData == incoming.ItemData)
+            {
+                space += stack.FreeSpace;
+            }
+        }
+
+        if (space < incoming.quantity)
+        {
+            return false;
+        }
+
+        int remaining = incoming.quantity;
+        foreach (Item stack in items)
+        {
+            if (remaining == 0)
+            {
+                break;
+            }
+            if (stack.ItemData != incoming.ItemData)
+            {
+                continue;
+            }
+
+            int moved = Mathf.Min(stack.FreeSpace, remaining);
+            stack.quantity += moved;
+            remaining -= moved;
+        }
+
+        incoming.quantity = 0;
+        return true;
+    }
+    // Finds a merge target for the given item at the specified grid coordinates (x, y). Returns the target item if found, or null if no suitable target exists.
+    public Item FindMergeTarget(Item item, int x, int y)
+    {
+        Item target = GetItemAt(x, y);
+        if (target == null || target == item)
+        {
+            return null;
+        }
+        if (!item.ItemData.Stackable || target.ItemData != item.ItemData)
+        {
+            return null;
+        }
+        return target.FreeSpace > 0 ? target : null;
+    }
+    // Merges the specified item into the target item, transferring as much quantity as possible. Returns the number of items moved from the source item to the target item.
+    public int MergeInto(Item target, Item item)
+    {
+        int moved = Mathf.Min(target.FreeSpace, item.quantity);
+        target.quantity += moved;
+        item.quantity -= moved;
+        return moved;
+    }
+    
 }

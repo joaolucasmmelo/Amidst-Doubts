@@ -22,6 +22,7 @@ public class InventoryUI : MonoBehaviour
     [Header("Held item feedback")]
     [SerializeField] Color validColor = new Color(0.6f, 1f, 0.6f, 1f);
     [SerializeField] Color invalidColor = new Color(1f, 0.45f, 0.45f, 1f);
+    [SerializeField] Color mergeColor = new Color(0.5f, 0.8f, 1f, 1f);
 
     [Header("Layout")]
     [SerializeField] float cellSize = 50f;
@@ -265,6 +266,12 @@ public class InventoryUI : MonoBehaviour
         {
             return;
         }
+        if (inventory.TryMergeIntoStacks(item))
+        {
+            RefreshAllQuantities();
+            Destroy(worldObject);
+            return;
+        }
         SetOpen(true);
         pendingWorldObject = worldObject;
         heldFromWorld = true;
@@ -451,11 +458,26 @@ public class InventoryUI : MonoBehaviour
     {
         heldItemUI.SetGridPosition(itemContainer, CellToAnchoredPosition(heldX, heldY));
         heldItemUI.transform.SetAsLastSibling();
-        heldItemUI.SetTint(inventory.CanPlace(heldItem, heldX, heldY) ? validColor : invalidColor);
+        Color tint;
+        if (inventory.FindMergeTarget(heldItem, heldX, heldY) != null)
+        {
+            tint = mergeColor;
+        }
+        else
+        {
+            tint = inventory.CanPlace(heldItem, heldX, heldY) ? validColor : invalidColor;
+        }
+        heldItemUI.SetTint(tint);
     }
     // Drops the held item at its current position, if it fits
     void TryDropHeldItem()
     {
+        Item target = inventory.FindMergeTarget(heldItem, heldX, heldY);
+        if (target != null)
+        {
+            MergeHeldInto(target);
+            return;
+        }
         if (!inventory.TryPlace(heldItem, heldX, heldY))
         {
             return;
@@ -487,6 +509,10 @@ public class InventoryUI : MonoBehaviour
     {
         if (heldFromWorld)
         {
+            if (heldItem.isRotated)
+            {
+                heldItem.Rotate();
+            }
             itemsUI.Remove(heldItem);
             Destroy(heldItemUI.gameObject);
 
@@ -544,7 +570,7 @@ public class InventoryUI : MonoBehaviour
         }
         if (effect.Apply(itemUser))
         {
-            RemoveItem(item);
+            ConsumeOne(item);
         }
     }
     // Removes the item from the inventory and destroys its UI
@@ -557,11 +583,69 @@ public class InventoryUI : MonoBehaviour
             Destroy(itemUI.gameObject);
         }
     }
+    // Updates the equipped badge of all item UIs when the equipped item changes
     void OnEquippedChanged(Item equipped)
     {
         foreach (KeyValuePair<Item, ItemUI> pair in itemsUI)
         {
             pair.Value.SetEquipped(pair.Key == equipped);
         }
+    }
+    // Uses up one unit of the item; the item is removed when none are left
+    void ConsumeOne(Item item)
+    {
+        item.quantity--;
+
+        if (item.quantity <= 0)
+        {
+            RemoveItem(item);
+        }
+        else if (itemsUI.TryGetValue(item, out ItemUI itemUI))
+        {
+            itemUI.RefreshQuantity();
+        }
+    }
+    // Refreshes the quantity display of all item UIs, useful when the quantity of an item changes outside of this class
+    void RefreshAllQuantities()
+    {
+        foreach (ItemUI itemUI in itemsUI.Values)
+        {
+            itemUI.RefreshQuantity();
+        }
+    }
+    // Merges the held item into the target stack, updating the UI and discarding the held item if it was fully merged
+    void MergeHeldInto(Item target)
+    {
+        inventory.MergeInto(target, heldItem);
+        itemsUI[target].RefreshQuantity();
+
+        if (heldItem.quantity > 0)
+        {
+            heldItemUI.RefreshQuantity();
+            RefreshHeld();
+            return;
+        }
+        DiscardHeldItem();
+        cursorX = target.gridX;
+        cursorY = target.gridY;
+        UpdateCursorVisual();
+    }
+    // Discards the held item, removing it from the inventory and destroying its UI
+    void DiscardHeldItem()
+    {
+        inventory.Remove(heldItem);
+        itemsUI.Remove(heldItem);
+        Destroy(heldItemUI.gameObject);
+
+        if(heldFromWorld)
+        {
+            Destroy(pendingWorldObject);
+            pendingWorldObject = null;
+            heldFromWorld = false;
+        }
+        heldItem = null;
+        heldItemUI = null;
+        cursorFrame.gameObject.SetActive(true);
+        state = InventoryState.Browsing;
     }
 }

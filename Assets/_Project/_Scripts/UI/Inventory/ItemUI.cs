@@ -1,11 +1,13 @@
 using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 // Visual representation of an item that can be dragged; placement decisions are made by InventoryUI
 public class ItemUI : MonoBehaviour
 {
     [SerializeField] GameObject equippedBadge;
+    [SerializeField] TextMeshProUGUI quantityText;
     public Item Item { get; private set; }
     public bool IsPickupPreview { get; private set; }
 
@@ -29,6 +31,7 @@ public class ItemUI : MonoBehaviour
         image.sprite = item.ItemData.Icon;
         image.raycastTarget = false;
         RectTransform.sizeDelta = owner.GetItemSize(item);
+        RefreshQuantity();
     }
     // Colors the item (used to show whether the held item fits); white means no tint
     public void SetTint(Color color)
@@ -81,5 +84,18 @@ public class ItemUI : MonoBehaviour
             equippedBadge.SetActive(equipped);
         }
         
+    }
+    public void RefreshQuantity()
+    {
+        if(quantityText == null)
+        {
+            return;
+        }
+        bool show = Item.ItemData.Stackable;
+        quantityText.gameObject.SetActive(show);
+        if(show)
+        {
+            quantityText.text = $"x{Item.quantity}";
+        }
     }
 }

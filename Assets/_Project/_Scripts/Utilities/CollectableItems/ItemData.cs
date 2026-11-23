@@ -19,6 +19,12 @@ public class ItemData : ScriptableObject
     [SerializeField, Min(1)] int height = 1;
 
     [SerializeField] ItemEffect useEffect;
+    [SerializeField] bool stackable;
+    [SerializeField, Min(2)] int maxStack = 10;
+
+    public bool Stackable => stackable;
+
+    public int MaxStack => stackable ? maxStack : 1;
 
     public ItemType Type => itemType;
     public string ItemName => itemName;
