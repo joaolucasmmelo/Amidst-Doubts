@@ -21,6 +21,7 @@ public class ItemData : ScriptableObject
     [SerializeField] ItemEffect useEffect;
     [SerializeField] bool stackable;
     [SerializeField, Min(2)] int maxStack = 10;
+    [SerializeField] GameObject inspectModel;
 
     public bool Stackable => stackable;
 
@@ -34,6 +35,7 @@ public class ItemData : ScriptableObject
     public int Height => height;
 
     public ItemEffect UseEffect => useEffect;
+    public GameObject InspectModel => inspectModel;
 
     public List<ItemAction> GetActions()
     {

@@ -39,6 +39,7 @@ public class InventoryUI : MonoBehaviour
 
     [Header("Input")]
     [SerializeField] InputActionReference navigateAction;
+    [SerializeField] InputActionReference examineRotateAction;
     [SerializeField] float repeatDelay = 0.35f;
 
     [Header("Cursor")]
@@ -95,6 +96,7 @@ public class InventoryUI : MonoBehaviour
         navigateAction.action.Enable();
         confirmAction.action.Enable();
         cancelAction.action.Enable();
+        examineRotateAction.action.Enable();
         inventory.EquippedChanged += OnEquippedChanged;
     }
 
@@ -106,6 +108,7 @@ public class InventoryUI : MonoBehaviour
         navigateAction.action.Disable();
         confirmAction.action.Disable();
         cancelAction.action.Disable();
+        examineRotateAction.action.Disable();
         inventory.EquippedChanged -= OnEquippedChanged;
     }
 
@@ -157,6 +160,14 @@ public class InventoryUI : MonoBehaviour
                 default:
                     MoveCursor(step);
                     break;
+            }
+        }
+        if (state == InventoryState.Inspecting)
+        {
+            Vector2 look = examineRotateAction.action.ReadValue<Vector2>();
+            if (look != Vector2.zero)
+            {
+                inspectPanel.Rotate(look);
             }
         }
         bool justPickedUp = Time.frameCount == pickupFrame;
@@ -246,6 +257,7 @@ public class InventoryUI : MonoBehaviour
         rotateAction.action.Enable();
         confirmAction.action.Enable();
         cancelAction.action.Enable();
+        examineRotateAction.action.Enable();
     }
 
     // Adds an item directly to the first free spot and creates its UI
