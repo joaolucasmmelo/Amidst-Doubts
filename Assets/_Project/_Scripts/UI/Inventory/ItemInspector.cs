@@ -33,7 +33,7 @@ public class ItemInspector : MonoBehaviour
         }
         foreach (Transform child in currentModel.GetComponentsInChildren<Transform>(true))
         {
-            child.gameObject.layer = gameObject.layer; // only the preview camera sees it
+            child.gameObject.layer = gameObject.layer;
         }
 
         FitToView(currentModel);
@@ -65,7 +65,7 @@ public class ItemInspector : MonoBehaviour
         }
 
         Bounds bounds = GetBounds(renderers);
-        float largest = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
+        float largest = bounds.size.magnitude;
         if (largest > 0f)
         {
             model.transform.localScale *= targetSize / largest;
