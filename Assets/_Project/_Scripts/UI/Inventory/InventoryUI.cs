@@ -2,6 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
+using TMPro;
 using UnityEngine.Rendering;
 using static UnityEngine.Rendering.DebugUI.Table;
 using System.Collections.Generic;
@@ -52,6 +53,14 @@ public class InventoryUI : MonoBehaviour
 
     [Header("Actions")]
     [SerializeField] ItemActionMenu actionMenu;
+
+    [Header("Control hints")]
+    [SerializeField] TextMeshProUGUI controlHintsText;
+    [SerializeField] string navigateLabel = "WASD";
+    [SerializeField] string lookLabel = "Mouse";
+    [SerializeField] Color hintKeyColor = new Color(1f, 0.84f, 0.3f, 1f);
+
+    InventoryState? hintsState;
 
     Item menuItem;
     Item shownItem;
@@ -226,6 +235,69 @@ public class InventoryUI : MonoBehaviour
         }
 
         UpdateInfoPanel();
+        if (state != hintsState)
+        {
+            RefreshControlHints();
+        }
+    }
+    // Shows at the bottom of the inventory which buttons can be used in the current state
+    void RefreshControlHints()
+    {
+        hintsState = state;
+        string confirm = GetKeyLabel(confirmAction.action);
+        string cancel = GetKeyLabel(cancelAction.action);
+
+        switch (state)
+        {
+            case InventoryState.Holding:
+                controlHintsText.text = JoinHints(
+                    Hint(navigateLabel, "Move"),
+                    Hint(GetKeyLabel(rotateAction.action), "Rotate"),
+                    Hint(confirm, "Place"),
+                    Hint(cancel, "Cancel"));
+                break;
+            case InventoryState.Menu:
+                controlHintsText.text = JoinHints(
+                    Hint(navigateLabel, "Select"),
+                    Hint(confirm, "Confirm"),
+                    Hint(cancel, "Back"));
+                break;
+            case InventoryState.Inspecting:
+                controlHintsText.text = JoinHints(
+                    Hint(lookLabel, "Rotate"),
+                    Hint($"{confirm} / {cancel}", "Back"));
+                break;
+            default:
+                controlHintsText.text = JoinHints(
+                    Hint(navigateLabel, "Navigate"),
+                    Hint(confirm, "Actions"),
+                    Hint(GetKeyLabel(inventoryAction.action), "Close"));
+                break;
+        }
+    }
+    // Formats a single hint as the highlighted key followed by its description
+    string Hint(string key, string description)
+    {
+        return $"<color=#{UnityEngine.ColorUtility.ToHtmlStringRGB(hintKeyColor)}>[{key}]</color> {description}";
+    }
+    static string JoinHints(params string[] hints)
+    {
+        return string.Join("<space=60>", hints);
+    }
+    // Display name of the first keyboard/mouse binding of the action, so the hints follow the input asset
+    static string GetKeyLabel(InputAction action)
+    {
+        var bindings = action.bindings;
+        for (int i = 0; i < bindings.Count; i++)
+        {
+            string path = bindings[i].path;
+            if (!bindings[i].isComposite && !bindings[i].isPartOfComposite
+                && (path.StartsWith("<Keyboard>") || path.StartsWith("<Mouse>")))
+            {
+                return action.GetBindingDisplayString(i);
+            }
+        }
+        return action.GetBindingDisplayString();
     }
     // Updates the info panel with the item under the cursor or the held item, if any
     void UpdateInfoPanel()
@@ -440,6 +512,10 @@ public class InventoryUI : MonoBehaviour
     void OpenActionMenu()
     {
         Item item = inventory.GetItemAt(cursorX, cursorY);
+        if (item == null)
+        {
+            return;
+        }
         List<ItemAction> actions = item.ItemData.GetActions();
         if (item == inventory.EquippedItem)
         {
@@ -452,7 +528,7 @@ public class InventoryUI : MonoBehaviour
 
         menuItem = item;
         state = InventoryState.Menu;
-        actionMenu.Open(item.ItemData.GetActions());
+        actionMenu.Open(actions);
     }
     // Closes the action menu and returns to Browsing state
     void CloseActionMenu()
