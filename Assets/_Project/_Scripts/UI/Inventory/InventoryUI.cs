@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 using UnityEngine.Rendering;
 using static UnityEngine.Rendering.DebugUI.Table;
 using System.Collections.Generic;
@@ -25,11 +26,12 @@ public class InventoryUI : MonoBehaviour
     [SerializeField] Color mergeColor = new Color(0.5f, 0.8f, 1f, 1f);
 
     [Header("Layout")]
-    [SerializeField] float cellSize = 50f;
-    [SerializeField] float cellSpacing = 2f;
+    [SerializeField] float cellSpacing = 4f;
+    [SerializeField] float maxCellSize = 160f;
 
     [Header("References")]
     [SerializeField] GameObject inventoryPanel;
+    [SerializeField] RectTransform gridArea;
     [SerializeField] ItemInspectPanel inspectPanel;
     [SerializeField] RectTransform gridContainer;
     [SerializeField] RectTransform itemContainer;
@@ -84,6 +86,11 @@ public class InventoryUI : MonoBehaviour
 
     readonly Dictionary<Item, ItemUI> itemsUI = new Dictionary<Item, ItemUI>();
 
+    // Cell size is computed at runtime so the grid fills the grid area at any aspect ratio
+    float cellSize;
+    Vector2 lastAreaSize;
+    GridLayoutGroup gridLayout;
+
 
     // Distance between the start of one cell and the start of the next
     float CellPitch => cellSize + cellSpacing;
@@ -123,7 +130,12 @@ public class InventoryUI : MonoBehaviour
         cursorFrame.anchorMin = new Vector2(0, 1);
         cursorFrame.anchorMax = new Vector2(0, 1);
         cursorFrame.pivot = new Vector2(0, 1);
-        cursorFrame.sizeDelta = new Vector2(cellSize, cellSize);
+
+        gridLayout = gridContainer.GetComponent<GridLayoutGroup>();
+        gridLayout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+        gridLayout.constraintCount = inventory.Width;
+        RefreshLayout();
+
         SetOpen(false);
         actionMenu.Close();
         inspectPanel.Hide();
@@ -139,6 +151,10 @@ public class InventoryUI : MonoBehaviour
         if (!IsOpen)
         {
             return;
+        }
+        if (gridArea.rect.size != lastAreaSize)
+        {
+            RefreshLayout();
         }
 
         Vector2Int step = ReadNavStep();
@@ -229,6 +245,10 @@ public class InventoryUI : MonoBehaviour
     {
         IsOpen = open;
         inventoryPanel.SetActive(open);
+        if (open)
+        {
+            RefreshLayout();
+        }
 
         Time.timeScale = open ? 0f : 1f;
         Cursor.lockState = CursorLockMode.Locked;
@@ -314,6 +334,36 @@ public class InventoryUI : MonoBehaviour
     void SnapToGrid(ItemUI itemUI)
     {
         itemUI.SetGridPosition(itemContainer, CellToAnchoredPosition(itemUI.Item.gridX, itemUI.Item.gridY));
+    }
+    // Fits the cells inside the grid area, then resizes the containers, cursor and every item UI to match
+    void RefreshLayout()
+    {
+        Vector2 area = gridArea.rect.size;
+        lastAreaSize = area;
+
+        float fitWidth = (area.x - cellSpacing * (inventory.Width - 1)) / inventory.Width;
+        float fitHeight = (area.y - cellSpacing * (inventory.Height - 1)) / inventory.Height;
+        cellSize = Mathf.Max(1f, Mathf.Min(fitWidth, fitHeight, maxCellSize));
+
+        Vector2 gridSize = new Vector2(inventory.Width * CellPitch - cellSpacing, inventory.Height * CellPitch - cellSpacing);
+        gridContainer.sizeDelta = gridSize;
+        itemContainer.sizeDelta = gridSize;
+        gridLayout.cellSize = new Vector2(cellSize, cellSize);
+        gridLayout.spacing = new Vector2(cellSpacing, cellSpacing);
+        cursorFrame.sizeDelta = new Vector2(cellSize, cellSize);
+
+        foreach (ItemUI itemUI in itemsUI.Values)
+        {
+            if (itemUI != heldItemUI)
+            {
+                SnapToGrid(itemUI);
+            }
+        }
+        if (heldItemUI != null)
+        {
+            RefreshHeld();
+        }
+        UpdateCursorVisual();
     }
     // Converts grid coordinates (x, y) to the anchored position of the top-left corner of the cell
     public Vector2 CellToAnchoredPosition(int x, int y)
