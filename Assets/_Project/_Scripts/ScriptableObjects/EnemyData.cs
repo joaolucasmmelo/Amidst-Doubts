@@ -16,6 +16,29 @@ public class EnemyData : ScriptableObject
     [Header("Health")]
     public float maxHealth = 50f;
 
+    [Header("Damage Zones")]
+    [Tooltip("Damage multiplier for hits on each body part (Hitboxes on the bones)")]
+    public float headMultiplier = 3f;
+    public float torsoMultiplier = 1f;
+    public float armMultiplier = 0.5f;
+    public float legMultiplier = 0.5f;
+
+    [Header("Limbs")]
+    [Tooltip("Damage (after the multiplier) an arm takes before it stops working and hangs dead")]
+    public float armHealth = 20f;
+    [Tooltip("Damage (after the multiplier) a leg takes before it gives out (the enemy falls and crawls)")]
+    public float legHealth = 20f;
+    [Tooltip("Attack damage multiplier for each useless arm")]
+    [Range(0f, 1f)] public float crippledArmDamage = 0.6f;
+
+    [Header("Crawling (after a leg gives out)")]
+    [Tooltip("Crawling speed in m/s (scaled by the individual's gait speed)")]
+    public float crawlSpeed = 0.35f;
+    public float crawlEyeHeight = 0.4f;
+    public float crawlAttackRange = 1f;
+    [Tooltip("Height of the movement capsule while lying on the floor")]
+    public float crawlColliderHeight = 0.6f;
+
     [Header("Movement")]
     public float moveSpeed = 3f;
 

@@ -15,13 +15,22 @@ public class EnemyVision : MonoBehaviour
         agent = GetComponent<NavMeshAgent>();
     }
 
+    // Negative = EnemyData.eyeHeight (a crawling enemy sees from near the floor)
+    float eyeHeightOverride = -1f;
+
     public Vector3 EyePosition => GetEyePosition(data, agent);
+
+    public void SetEyeHeight(float height)
+    {
+        eyeHeightOverride = height;
+    }
 
     // Eye height is measured from the feet, not from the pivot
     Vector3 GetEyePosition(EnemyData enemyData, NavMeshAgent navAgent)
     {
         float pivotHeight = navAgent != null ? navAgent.baseOffset : 0f;
-        return transform.position + Vector3.up * (enemyData.eyeHeight - pivotHeight);
+        float eyeHeight = eyeHeightOverride >= 0f ? eyeHeightOverride : enemyData.eyeHeight;
+        return transform.position + Vector3.up * (eyeHeight - pivotHeight);
     }
 
     public bool CanSee(Collider target)

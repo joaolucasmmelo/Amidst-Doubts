@@ -222,6 +222,20 @@ public class EnemyLegs : MonoBehaviour
         }
     }
 
+    // Hands the legs back to the animation for good (fallen and crawling): rig off, model back in place
+    public void Release()
+    {
+        if (legRig != null)
+        {
+            legRig.weight = 0f;
+        }
+        if (model != null)
+        {
+            model.localPosition = modelBaseLocal;
+        }
+        enabled = false;
+    }
+
     void Update()
     {
         if (!IsReady() || Time.deltaTime <= 0f)

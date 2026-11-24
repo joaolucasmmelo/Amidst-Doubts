@@ -22,7 +22,18 @@ public class EnemyBody : MonoBehaviour
     [SerializeField] OverrideTransform leftLowerArm;
     [SerializeField] OverrideTransform rightLowerArm;
 
+    // Dead arm: seconds to go limp, how far it trails behind the body's motion (per m/s) and its lag
+    const float DeadArmBlendTime = 0.25f;
+    const float DeadArmTrail = 0.3f;
+    const float DeadArmSmoothTime = 0.3f;
+
     EnemyLegs legs;
+    EnemyHealth health;
+    Transform leftHand, rightHand;
+    // 0 = working arm, 1 = hanging dead
+    float leftDead, rightDead;
+    Vector3 hang = Vector3.down;
+    Vector3 hangVelocity;
     Vector3 lastVelocity;
     float sway, swayVelocity;
     float lean, leanVelocity;
@@ -35,6 +46,24 @@ public class EnemyBody : MonoBehaviour
     void Awake()
     {
         legs = GetComponent<EnemyLegs>();
+        health = GetComponent<EnemyHealth>();
+        Animator animator = GetComponentInChildren<Animator>();
+        if (animator != null && animator.isHuman)
+        {
+            leftHand = animator.GetBoneTransform(HumanBodyBones.LeftHand);
+            rightHand = animator.GetBoneTransform(HumanBodyBones.RightHand);
+        }
+    }
+
+    // Hands the body back to the animation for good (fallen and crawling): body rig off
+    public void Release()
+    {
+        Rig rig = hips != null ? hips.GetComponentInParent<Rig>() : null;
+        if (rig != null)
+        {
+            rig.weight = 0f;
+        }
+        enabled = false;
     }
 
     void Update()
@@ -116,10 +145,18 @@ public class EnemyBody : MonoBehaviour
         leftArm = Mathf.SmoothDamp(leftArm, leftGoal, ref leftArmVelocity, gait.armSmoothTime);
         rightArm = Mathf.SmoothDamp(rightArm, rightGoal, ref rightArmVelocity, gait.armSmoothTime);
 
+        // A crippled arm goes limp and hangs straight down, trailing a bit behind the body's motion
+        bool leftCrippled = health != null && health.IsCrippled(BodyPart.LeftArm);
+        bool rightCrippled = health != null && health.IsCrippled(BodyPart.RightArm);
+        leftDead = Mathf.MoveTowards(leftDead, leftCrippled ? 1f : 0f, dt / DeadArmBlendTime);
+        rightDead = Mathf.MoveTowards(rightDead, rightCrippled ? 1f : 0f, dt / DeadArmBlendTime);
+        Vector3 hangGoal = (Vector3.down - flatVelocity * DeadArmTrail).normalized;
+        hang = Vector3.SmoothDamp(hang, hangGoal, ref hangVelocity, DeadArmSmoothTime);
+
         Vector2 leftShake = Tremor(gait, 10f);
         Vector2 rightShake = Tremor(gait, 20f);
-        ApplyArm(leftUpperArm, leftLowerArm, leftArm + leftShake.x, -gait.armSpread + leftShake.y, gait, right, forward);
-        ApplyArm(rightUpperArm, rightLowerArm, rightArm + rightShake.x, gait.armSpread + rightShake.y, gait, right, forward);
+        ApplyArm(leftUpperArm, leftLowerArm, leftHand, leftArm + leftShake.x, -gait.armSpread + leftShake.y, leftDead, gait, right, forward);
+        ApplyArm(rightUpperArm, rightLowerArm, rightHand, rightArm + rightShake.x, gait.armSpread + rightShake.y, rightDead, gait, right, forward);
     }
 
     // Two angles of shaking (degrees), each part with its own noise channel
@@ -139,14 +176,49 @@ public class EnemyBody : MonoBehaviour
     // swing > 0 = arm forward; spread > 0 = arm toward the body's right. Rotating a hanging arm around
     // the body's right axis by a negative angle brings the hand forward; around the forward axis by a
     // positive angle moves it to the right
-    void ApplyArm(OverrideTransform upper, OverrideTransform lower, float swing, float spread, GaitProfile gait, Vector3 right, Vector3 forward)
+    // dead: 0 = swings normally, 1 = both bones aimed along the hang direction
+    void ApplyArm(OverrideTransform upper, OverrideTransform lower, Transform hand, float swing, float spread, float dead, GaitProfile gait, Vector3 right, Vector3 forward)
     {
-        Apply(upper, Quaternion.AngleAxis(spread, forward) * Quaternion.AngleAxis(-swing, right), Vector3.zero);
-        Apply(lower, Quaternion.AngleAxis(-Mathf.Max(0f, swing) * gait.elbowBend, right), Vector3.zero);
+        Quaternion upperRotation = Quaternion.AngleAxis(spread, forward) * Quaternion.AngleAxis(-swing, right);
+        Quaternion lowerRotation = Quaternion.AngleAxis(-Mathf.Max(0f, swing) * gait.elbowBend, right);
+        if (dead > 0f)
+        {
+            Transform elbow = lower != null ? lower.data.constrainedObject : null;
+            upperRotation = Quaternion.Slerp(upperRotation, HangRotation(upper, elbow), dead);
+            lowerRotation = Quaternion.Slerp(lowerRotation, HangRotation(lower, hand), dead);
+        }
+        Apply(upper, upperRotation, Vector3.zero);
+        Apply(lower, lowerRotation, Vector3.zero);
     }
 
-    // Pivot space adds the offset in the bone's own frame: turn a world rotation and a world
-    // displacement into that frame (the bone's pose from last frame is close enough)
+    // World rotation that points the bone (toward its child bone) along the hang direction
+    Quaternion HangRotation(OverrideTransform constraint, Transform child)
+    {
+        if (constraint == null || child == null || constraint.data.constrainedObject == null)
+        {
+            return Quaternion.identity;
+        }
+        Vector3 direction = AnimatedRotation(constraint) * child.localPosition;
+        return direction.sqrMagnitude > 0f ? Quaternion.FromToRotation(direction, hang) : Quaternion.identity;
+    }
+
+    // The bone's local rotation before this offset: the transform holds last frame's final pose,
+    // which is the animated pose with the offset on top
+    static Quaternion AnimatedLocalRotation(OverrideTransform constraint)
+    {
+        Transform bone = constraint.data.constrainedObject;
+        return bone.localRotation * Quaternion.Inverse(Quaternion.Euler(constraint.data.rotation));
+    }
+
+    static Quaternion AnimatedRotation(OverrideTransform constraint)
+    {
+        Transform bone = constraint.data.constrainedObject;
+        Quaternion local = AnimatedLocalRotation(constraint);
+        return bone.parent != null ? bone.parent.rotation * local : local;
+    }
+
+    // Pivot space adds the offset in the bone's own animated frame: turn a world rotation and a world
+    // displacement into that frame (from last frame's pose, close enough)
     static void Apply(OverrideTransform constraint, Quaternion worldRotation, Vector3 worldOffset)
     {
         if (constraint == null)
@@ -159,11 +231,12 @@ public class EnemyBody : MonoBehaviour
             return;
         }
 
-        Quaternion local = Quaternion.Inverse(bone.rotation) * worldRotation * bone.rotation;
+        Quaternion animated = AnimatedRotation(constraint);
+        Quaternion local = Quaternion.Inverse(animated) * worldRotation * animated;
         Vector3 position = Vector3.zero;
         if (worldOffset != Vector3.zero && bone.parent != null)
         {
-            position = Quaternion.Inverse(bone.localRotation) * bone.parent.InverseTransformVector(worldOffset);
+            position = Quaternion.Inverse(AnimatedLocalRotation(constraint)) * bone.parent.InverseTransformVector(worldOffset);
         }
 
         ref OverrideTransformData data = ref constraint.data;

@@ -25,6 +25,9 @@ public class PlayerShooting : MonoBehaviour
     [Header("Animation")]
     [SerializeField] ViewmodelAnimator viewmodel;
 
+    const int MaxHits = 16;
+    readonly RaycastHit[] hits = new RaycastHit[MaxHits];
+
     bool isFiring;
     bool isReloading;
     float nextFireTime;
@@ -113,7 +116,7 @@ public class PlayerShooting : MonoBehaviour
         Vector3 origin = shootOrigin.position;
         Vector3 direction = shootOrigin.forward;
 
-        if (Physics.Raycast(origin, direction, out RaycastHit hit, range, hitLayers, QueryTriggerInteraction.Ignore))
+        if (CastShot(origin, direction, out RaycastHit hit))
         {
             Debug.DrawLine(origin, hit.point, Color.red, 1f);
 
@@ -127,6 +130,41 @@ public class PlayerShooting : MonoBehaviour
         {
             Debug.DrawRay(origin, direction * range, Color.yellow, 1f);
         }
+    }
+
+    // Nearest thing the shot can hit: solid colliders and enemy hitboxes (triggers). Other triggers
+    // (room volumes, door areas) and the movement capsule of an enemy with hitboxes are passed through
+    bool CastShot(Vector3 origin, Vector3 direction, out RaycastHit hit)
+    {
+        // Hitboxes ride on animated bones: move their colliders to the pose on screen first
+        Physics.SyncTransforms();
+        int count = Physics.RaycastNonAlloc(origin, direction, hits, range, hitLayers, QueryTriggerInteraction.Collide);
+
+        hit = default;
+        float nearest = float.MaxValue;
+        for (int i = 0; i < count; i++)
+        {
+            if (hits[i].distance < nearest && CanBeShot(hits[i].collider))
+            {
+                nearest = hits[i].distance;
+                hit = hits[i];
+            }
+        }
+        return nearest < float.MaxValue;
+    }
+
+    static bool CanBeShot(Collider target)
+    {
+        if (target.GetComponent<Hitbox>() != null)
+        {
+            return true;
+        }
+        if (target.isTrigger)
+        {
+            return false;
+        }
+        EnemyHealth enemy = target.GetComponentInParent<EnemyHealth>();
+        return enemy == null || !enemy.HasHitboxes;
     }
 
     // ========================================================

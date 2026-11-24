@@ -47,7 +47,12 @@ public class EnemyBrain : MonoBehaviour
     NavMeshAgent agent;
     EnemyMotor motor;
     EnemyVision vision;
+    EnemyHealth health;
+    EnemyAnimator enemyAnimator;
     EnemyTerritory territory;
+
+    // A leg gave out: on the floor for good, crawling (same states, slower, lower, shorter reach)
+    bool crawling;
     PlayerController player;
     Collider playerCollider;
     IDamageable playerDamageable;
@@ -132,7 +137,10 @@ public class EnemyBrain : MonoBehaviour
         agent = GetComponent<NavMeshAgent>();
         vision = GetComponent<EnemyVision>();
         vision.Setup(data);
-        GetComponent<EnemyHealth>().Setup(data);
+        health = GetComponent<EnemyHealth>();
+        health.Setup(data);
+        health.Crippled += OnCrippled;
+        enemyAnimator = GetComponent<EnemyAnimator>();
 
         // Enemies placed before territories existed don't have the component yet
         territory = GetComponent<EnemyTerritory>();
@@ -198,6 +206,12 @@ public class EnemyBrain : MonoBehaviour
 
     void Update()
     {
+        // Lies still while the fall plays
+        if (IsFalling)
+        {
+            return;
+        }
+
         if (traversingLink)
         {
             return;
@@ -311,7 +325,7 @@ public class EnemyBrain : MonoBehaviour
             heldAtBorder = false;
         }
 
-        if (!TravelTo(lastKnownPosition, data.attackRange * 0.8f, true))
+        if (!TravelTo(lastKnownPosition, AttackRange * 0.8f, true))
         {
             // No allowed way toward the player: wait here
             HoldAtBorder();
@@ -339,7 +353,8 @@ public class EnemyBrain : MonoBehaviour
         if (Time.time >= nextAttackTime && IsFacing(player.transform.position, AttackAngle))
         {
             nextAttackTime = Time.time + data.attackCooldown;
-            playerDamageable?.TakeDamage(data.attackDamage);
+            // Useless arms hit weaker
+            playerDamageable?.TakeDamage(data.attackDamage * health.AttackScale);
         }
     }
 
@@ -681,7 +696,65 @@ public class EnemyBrain : MonoBehaviour
     {
         Vector3 offset = player.transform.position - transform.position;
         offset.y = 0f;
-        return offset.magnitude <= data.attackRange;
+        return offset.magnitude <= AttackRange;
+    }
+
+    float AttackRange => crawling ? data.crawlAttackRange : data.attackRange;
+    bool IsFalling => crawling && enemyAnimator != null && enemyAnimator.IsFalling;
+
+    // ========================================================
+    // CRAWLING
+    // ========================================================
+
+    // A leg gave out: falls (procedural legs and body hand over to the fall and crawl clips) and from
+    // then on crawls: slower, sees from the floor, shorter reach, low movement capsule
+    void OnCrippled(BodyPart part)
+    {
+        if (crawling || (part != BodyPart.LeftLeg && part != BodyPart.RightLeg))
+        {
+            return;
+        }
+        crawling = true;
+
+        // A link being crossed finishes after the fall (MoveStraight waits)
+        if (!traversingLink)
+        {
+            StopMoving();
+        }
+        motor.ResetMotion();
+        if (state == State.Attack)
+        {
+            state = State.Chase;
+        }
+
+        EnemyLegs legs = GetComponent<EnemyLegs>();
+        if (legs != null)
+        {
+            legs.Release();
+        }
+        EnemyBody body = GetComponent<EnemyBody>();
+        if (body != null)
+        {
+            body.Release();
+        }
+
+        agent.speed = data.crawlSpeed * (legs != null ? legs.Gait.speedScale : 1f);
+        vision.SetEyeHeight(data.crawlEyeHeight);
+
+        CapsuleCollider capsule = GetComponent<CapsuleCollider>();
+        if (capsule != null)
+        {
+            float height = data.crawlColliderHeight;
+            capsule.direction = 1;
+            capsule.radius = Mathf.Min(capsule.radius, height * 0.5f);
+            capsule.height = height;
+            capsule.center = new Vector3(0f, height * 0.5f - agent.baseOffset, 0f);
+        }
+
+        if (enemyAnimator != null)
+        {
+            enemyAnimator.Fall();
+        }
     }
 
     bool TooFar()
@@ -1059,7 +1132,7 @@ public class EnemyBrain : MonoBehaviour
 
     IEnumerator MoveStraight(Vector3 target)
     {
-        while (!motor.StepStraight(target))
+        while (IsFalling || !motor.StepStraight(target))
         {
             yield return null;
         }

@@ -22,10 +22,55 @@ public class EnemyAnimator : MonoBehaviour
     [Tooltip("Play the walk clip while moving. Off = the model stays on Idle (base pose) and EnemyLegs walks the legs")]
     [SerializeField] bool useWalkClip = false;
 
+    [Header("Fall and crawl")]
+    [Tooltip("Meters per second the crawl clip covers at normal playback. Tune until the hands stop sliding")]
+    [SerializeField] float crawlClipSpeed = 0.4f;
+    [Tooltip("Crawl playback rate while not moving (slow squirming instead of freezing)")]
+    [SerializeField] float crawlIdleRate = 0.15f;
+    [SerializeField] float fallFadeTime = 0.15f;
+
+    public const string FallState = "Fall";
+    public const string CrawlState = "Crawl";
+    static readonly int FallHash = Animator.StringToHash(FallState);
+
     Vector3 lastPosition;
     float speed;
+    bool fallen;
+    float fallTime;
 
     public float WalkBlendSpeed => walkBlendSpeed;
+    // Playing the fall (the controller moves on to the crawl when it ends). The first frames count
+    // too, before the Animator has started the fade
+    public bool IsFalling
+    {
+        get
+        {
+            if (!fallen || animator == null)
+            {
+                return false;
+            }
+            if (Time.time - fallTime < 0.2f)
+            {
+                return true;
+            }
+            AnimatorStateInfo current = animator.GetCurrentAnimatorStateInfo(0);
+            AnimatorStateInfo next = animator.GetNextAnimatorStateInfo(0);
+            return current.shortNameHash == FallHash || (animator.IsInTransition(0) && next.shortNameHash == FallHash);
+        }
+    }
+
+    // Drops to the floor; afterwards the enemy only crawls
+    public void Fall()
+    {
+        if (fallen || animator == null)
+        {
+            return;
+        }
+        fallen = true;
+        fallTime = Time.time;
+        animator.speed = 1f;
+        animator.CrossFadeInFixedTime(FallHash, fallFadeTime, 0);
+    }
     // Smoothed real speed in m/s (teleports ignored)
     public float Speed => speed;
 
@@ -56,6 +101,13 @@ public class EnemyAnimator : MonoBehaviour
 
         float measured = delta.magnitude > MaxStepPerFrame ? 0f : delta.magnitude / Time.deltaTime;
         speed = Mathf.Lerp(speed, measured, 1f - Mathf.Exp(-speedSmoothing * Time.deltaTime));
+
+        if (fallen)
+        {
+            // The fall plays at its own pace; the crawl follows the real speed like the walk
+            animator.speed = IsFalling ? 1f : Mathf.Max(crawlIdleRate, speed / crawlClipSpeed);
+            return;
+        }
 
         if (!useWalkClip)
         {
