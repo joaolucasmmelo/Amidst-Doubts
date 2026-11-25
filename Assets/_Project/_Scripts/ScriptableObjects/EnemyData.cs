@@ -31,6 +31,14 @@ public class EnemyData : ScriptableObject
     [Tooltip("Attack damage multiplier for each useless arm")]
     [Range(0f, 1f)] public float crippledArmDamage = 0.6f;
 
+    [Header("Hit slow")]
+    [Tooltip("Fraction of its speed lost on each hit (stacks)")]
+    [Range(0f, 1f)] public float hitSlow = 0.4f;
+    [Tooltip("Most of its speed hits can take away together")]
+    [Range(0f, 1f)] public float hitSlowMax = 0.8f;
+    [Tooltip("Fraction of speed won back per second")]
+    public float hitSlowRecovery = 0.8f;
+
     [Header("Crawling (after a leg gives out)")]
     [Tooltip("Crawling speed in m/s (scaled by the individual's gait speed)")]
     public float crawlSpeed = 0.35f;
@@ -64,10 +72,34 @@ public class EnemyData : ScriptableObject
     public float borderWaitTime = 8f;
 
     [Header("Attack")]
+    [Tooltip("Player this close (meters, flat) and in sight: the attack starts")]
     public float attackRange = 1.6f;
     public float attackDamage = 10f;
-    [Tooltip("Seconds between attacks")]
+    [Tooltip("Seconds after recovering before it can attack again")]
     public float attackCooldown = 1.2f;
+
+    [Header("Attack: lunge (wind-up, lunge with the direction locked, recover)")]
+    [Tooltip("Only starts the attack once its body faces the player within this angle (turns toward them first)")]
+    [Range(0f, 90f)] public float attackStartAngle = 20f;
+    [Tooltip("Seconds of warning: stops and keeps turning toward the player, then the direction locks")]
+    public float attackWindupTime = 0.8f;
+    [Tooltip("Seconds the lunge lasts (longer = slower, heavier lunge)")]
+    public float attackLungeTime = 0.9f;
+    [Tooltip("Meters covered by the lunge (speeds up from standing, brakes at the end)")]
+    public float attackLungeDistance = 0.8f;
+    [Tooltip("Meters covered by the lunge while crawling")]
+    public float crawlLungeDistance = 0.3f;
+    [Tooltip("Part of the lunge (0-1) when it can hit")]
+    [Range(0f, 1f)] public float attackHitStart = 0.5f;
+    [Range(0f, 1f)] public float attackHitEnd = 1f;
+    [Tooltip("Hits only a player this close (meters, flat) at that moment...")]
+    public float attackReach = 1f;
+    [Tooltip("...and within this angle of the locked lunge direction (stepping aside dodges it)")]
+    [Range(0f, 90f)] public float attackHitAngle = 30f;
+    [Tooltip("Seconds stuck in place after a hit")]
+    public float attackRecoverTime = 0.8f;
+    [Tooltip("Seconds stuck in place after a miss (the opening to punish it)")]
+    public float attackMissRecoverTime = 1.4f;
 
     [Header("Doors")]
     [Tooltip("Damage dealt to a door per bash, separate from attack damage")]
@@ -76,6 +108,13 @@ public class EnemyData : ScriptableObject
     public float bashCooldown = 1f;
     [Tooltip("Seconds bashing a door before giving up")]
     public float bashGiveUpTime = 10f;
+
+    [Header("Sounds")]
+    [Tooltip("One is picked at random when an attack winds up (empty = silent)")]
+    public AudioClip[] attackGrowls;
+    [Range(0f, 1f)] public float growlVolume = 1f;
+    [Tooltip("Growls are heard up to this far (meters)")]
+    public float growlDistance = 15f;
 
     [Header("Capabilities")]
     public EnemyCapabilities capabilities;

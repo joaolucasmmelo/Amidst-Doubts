@@ -120,10 +120,17 @@ public class PlayerShooting : MonoBehaviour
         {
             Debug.DrawLine(origin, hit.point, Color.red, 1f);
 
-            IDamageable damageable = hit.collider.GetComponentInParent<IDamageable>();
-            if (damageable != null)
+            if (hit.collider.TryGetComponent(out Hitbox hitbox))
             {
-                damageable.TakeDamage(damage);
+                hitbox.TakeShot(damage, hit.point, direction);
+            }
+            else
+            {
+                IDamageable damageable = hit.collider.GetComponentInParent<IDamageable>();
+                if (damageable != null)
+                {
+                    damageable.TakeDamage(damage);
+                }
             }
         }
         else

@@ -1543,6 +1543,8 @@ MonoBehaviour:
   crawlClipSpeed: 0.4
   crawlIdleRate: 0.15
   fallFadeTime: 0.15
+  attackClipSpeed: 1
+  attackFadeTime: 0.15
 --- !u!114 &1721715810342436762
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -4,8 +4,9 @@ using UnityEditor.Animations;
 using UnityEngine;
 
 // Adds "Tools > Amidst Doubts > Setup Hollow Animator": rebuilds AC_Hollow (Idle/Walk blend tree by Speed,
-// Fall that moves on to a looping Crawl) and wires it into the Hollow prefab with an EnemyAnimator.
-// The fall and crawl files are imported as Humanoid with the Hollow Model's Avatar and played in place.
+// Fall that moves on to a looping Crawl, and an upper-body layer with the Attack clip behind an Avatar
+// Mask from the waist up, so the legs stay procedural while it attacks) and wires it into the Hollow
+// prefab with an EnemyAnimator. The clip files are imported as Humanoid and played in place.
 // Run again after changing the clips (to try another fall, change FallPath)
 public static class HollowAnimatorSetup
 {
@@ -13,8 +14,10 @@ public static class HollowAnimatorSetup
     const string ControllerPath = Folder + "/AC_Hollow.controller";
     const string IdlePath = Folder + "/Hollow Idle.fbx";
     const string WalkPath = Folder + "/Hollow Walk.fbx";
-    const string FallPath = Folder + "/zombie scream.fbx";
+    const string FallPath = Folder + "/zombie walk.fbx";
     const string CrawlPath = Folder + "/Hollow Crawl.fbx";
+    const string AttackPath = Folder + "/zombie attack.fbx";
+    const string UpperBodyMaskPath = Folder + "/Hollow Upper Body.mask";
     const string ModelPath = "Assets/_Project/Models/Characters/Hollow Model.fbx";
     const string PrefabPath = "Assets/_Project/Prefabs/Units/Hollow.prefab";
     // Part of the fall played before fading into the crawl, and the fade length (seconds)
@@ -32,14 +35,16 @@ public static class HollowAnimatorSetup
         }
         ImportAsHumanoid(FallPath, avatar, false);
         ImportAsHumanoid(CrawlPath, avatar, true);
+        ImportAsHumanoid(AttackPath, avatar, false);
 
         AnimationClip idle = FirstClip(IdlePath);
         AnimationClip walk = FirstClip(WalkPath);
         AnimationClip fall = FirstClip(FallPath);
         AnimationClip crawl = FirstClip(CrawlPath);
-        if (idle == null || walk == null || fall == null || crawl == null)
+        AnimationClip attack = FirstClip(AttackPath);
+        if (idle == null || walk == null || fall == null || crawl == null || attack == null)
         {
-            EditorUtility.DisplayDialog("Setup Hollow Animator", $"Clips not found. Expected:\n{IdlePath}\n{WalkPath}\n{FallPath}\n{CrawlPath}", "OK");
+            EditorUtility.DisplayDialog("Setup Hollow Animator", $"Clips not found. Expected:\n{IdlePath}\n{WalkPath}\n{FallPath}\n{CrawlPath}\n{AttackPath}", "OK");
             return;
         }
 
@@ -54,9 +59,10 @@ public static class HollowAnimatorSetup
             return;
         }
         BuildController(controller, idle, walk, fall, crawl, walkBlendSpeed);
+        BuildAttackLayer(controller, attack, UpperBodyMask());
 
         AssetDatabase.SaveAssets();
-        Debug.Log($"Setup Hollow Animator: AC_Hollow rebuilt (Idle 0 m/s, Walk {walkBlendSpeed} m/s, Fall > Crawl) and wired into the Hollow prefab");
+        Debug.Log($"Setup Hollow Animator: AC_Hollow rebuilt (Idle 0 m/s, Walk {walkBlendSpeed} m/s, Fall > Crawl, upper-body Attack {attack.length:0.00} s) and wired into the Hollow prefab");
     }
 
     // Mixamo files come in as Generic: Humanoid with the model's Avatar, everything baked into the pose
@@ -168,6 +174,12 @@ public static class HollowAnimatorSetup
             controller.RemoveParameter(parameter);
         }
         controller.AddParameter(EnemyAnimator.SpeedParam, AnimatorControllerParameterType.Float);
+        controller.AddParameter(new AnimatorControllerParameter
+        {
+            name = EnemyAnimator.AttackSpeedParam,
+            type = AnimatorControllerParameterType.Float,
+            defaultFloat = 1f
+        });
 
         AnimatorStateMachine machine = controller.layers[0].stateMachine;
         foreach (ChildAnimatorState child in machine.states)
@@ -199,6 +211,67 @@ public static class HollowAnimatorSetup
         toCrawl.hasFixedDuration = true;
         toCrawl.duration = FallToCrawlFade;
 
+        EditorUtility.SetDirty(controller);
+    }
+
+    // Spine, chest, head, arms and hands; hips, legs and root stay with the base layer (procedural legs)
+    static AvatarMask UpperBodyMask()
+    {
+        AvatarMask mask = AssetDatabase.LoadAssetAtPath<AvatarMask>(UpperBodyMaskPath);
+        if (mask == null)
+        {
+            mask = new AvatarMask();
+            AssetDatabase.CreateAsset(mask, UpperBodyMaskPath);
+        }
+        AvatarMaskBodyPart[] upper =
+        {
+            AvatarMaskBodyPart.Body,
+            AvatarMaskBodyPart.Head,
+            AvatarMaskBodyPart.LeftArm,
+            AvatarMaskBodyPart.RightArm,
+            AvatarMaskBodyPart.LeftFingers,
+            AvatarMaskBodyPart.RightFingers,
+            AvatarMaskBodyPart.LeftHandIK,
+            AvatarMaskBodyPart.RightHandIK
+        };
+        for (AvatarMaskBodyPart part = 0; part < AvatarMaskBodyPart.LastBodyPart; part++)
+        {
+            mask.SetHumanoidBodyPartActive(part, upper.Contains(part));
+        }
+        EditorUtility.SetDirty(mask);
+        return mask;
+    }
+
+    // Second layer, weight driven by EnemyAnimator (0 = off): Empty by default, Attack played from the
+    // start each attack, its speed from the AttackSpeed parameter
+    static void BuildAttackLayer(AnimatorController controller, AnimationClip attack, AvatarMask mask)
+    {
+        while (controller.layers.Length > 1)
+        {
+            controller.RemoveLayer(1);
+        }
+
+        AnimatorStateMachine machine = new AnimatorStateMachine
+        {
+            name = EnemyAnimator.AttackLayer,
+            hideFlags = HideFlags.HideInHierarchy
+        };
+        AssetDatabase.AddObjectToAsset(machine, controller);
+        controller.AddLayer(new AnimatorControllerLayer
+        {
+            name = EnemyAnimator.AttackLayer,
+            stateMachine = machine,
+            avatarMask = mask,
+            blendingMode = AnimatorLayerBlendingMode.Override,
+            defaultWeight = 0f
+        });
+
+        AnimatorState empty = machine.AddState("Empty");
+        machine.defaultState = empty;
+        AnimatorState attackState = machine.AddState(EnemyAnimator.AttackState);
+        attackState.motion = attack;
+        attackState.speedParameterActive = true;
+        attackState.speedParameter = EnemyAnimator.AttackSpeedParam;
         EditorUtility.SetDirty(controller);
     }
 }

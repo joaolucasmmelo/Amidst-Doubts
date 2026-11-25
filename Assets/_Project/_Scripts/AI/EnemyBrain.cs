@@ -23,8 +23,15 @@ public class EnemyBrain : MonoBehaviour
         Search
     }
 
-    // Player within this angle of where the body faces can be hit
-    const float AttackAngle = 40f;
+    enum AttackPhase
+    {
+        Windup,
+        Lunge,
+        Recover
+    }
+
+    // The lunge stops this far (center to center) from a player standing on its line
+    const float LungeStopGap = 0.6f;
     const float HomeStoppingDistance = 0.1f;
     // A passage's near side counts as reached at this distance, then the enemy heads across
     const float SideReachDistance = 0.6f;
@@ -63,6 +70,16 @@ public class EnemyBrain : MonoBehaviour
     Vector3 lastKnownPosition;
     float lastSeenTime;
     float nextAttackTime;
+    AttackPhase attackPhase;
+    float attackPhaseStart;
+    Vector3 lungeDirection;
+    float lungeCovered;
+    bool attackHit;
+    // This attack's wind-up and lunge length (the individual's tempo and a per-attack variation)
+    float attackTimeScale = 1f;
+    float windupTime;
+    float lungeTime;
+    AudioSource voice;
     bool traversingLink;
     // The player is past a passage this enemy can't cross: it waits there until the player changes room
     bool heldAtBorder;
@@ -114,6 +131,10 @@ public class EnemyBrain : MonoBehaviour
     public float BodyRadius => agent != null ? agent.radius : 0.5f;
     // Result of this frame's vision check (other components read it instead of casting again)
     public bool SeesPlayer { get; private set; }
+    // In the middle of an attack (wind-up, lunge or recovery); EnemyAnimator plays the attack clip
+    public bool IsAttacking => state == State.Attack;
+    // How much longer than EnemyData this attack's wind-up and lunge take (the clip plays slower by it)
+    public float AttackTimeScale => attackTimeScale;
 
     void OnEnable()
     {
@@ -140,6 +161,7 @@ public class EnemyBrain : MonoBehaviour
         health = GetComponent<EnemyHealth>();
         health.Setup(data);
         health.Crippled += OnCrippled;
+        health.Damaged += OnDamaged;
         enemyAnimator = GetComponent<EnemyAnimator>();
 
         // Enemies placed before territories existed don't have the component yet
@@ -285,8 +307,14 @@ public class EnemyBrain : MonoBehaviour
     {
         if (seesPlayer && InAttackRange())
         {
-            state = State.Attack;
+            if (Time.time >= nextAttackTime && FacesPlayer())
+            {
+                StartAttack();
+                return;
+            }
+            // Close enough: turns to face the player (and waits for the cooldown) before attacking
             StopMoving();
+            FaceTowards(player.transform.position);
             return;
         }
 
@@ -339,23 +367,156 @@ public class EnemyBrain : MonoBehaviour
         }
     }
 
-    void UpdateAttack(bool seesPlayer)
+    // ========================================================
+    // ATTACK
+    // ========================================================
+
+    // Lunge in three phases. Wind-up: stops and keeps turning toward the player at its slow pace (the
+    // warning). Lunge: the direction locks where the body faces and it throws itself forward; it hits
+    // only if, during the hit window, the player is within reach and inside a narrow angle of that
+    // direction, so stepping aside during the wind-up dodges it. Recover: stuck in place, longer after
+    // a miss. Then back to the chase (attacks again after attackCooldown)
+    void StartAttack()
     {
-        if (!seesPlayer || !InAttackRange())
+        state = State.Attack;
+        StopMoving();
+        attackHit = false;
+
+        // Each individual has its own tempo, and no two attacks take quite the same time
+        EnemyLegs legs = GetComponent<EnemyLegs>();
+        GaitProfile gait = legs != null ? legs.Gait : null;
+        float tempo = gait != null && gait.attackTempo > 0.01f ? gait.attackTempo : 1f;
+        float irregular = gait != null ? 1f + gait.attackIrregularity * legs.RandomSpread() : 1f;
+        attackTimeScale = irregular / tempo;
+        windupTime = data.attackWindupTime * attackTimeScale;
+        lungeTime = data.attackLungeTime * attackTimeScale;
+
+        Growl(legs, gait);
+        BeginAttackPhase(AttackPhase.Windup);
+    }
+
+    // A random growl from EnemyData at the start of the wind-up, in this individual's voice
+    void Growl(EnemyLegs legs, GaitProfile gait)
+    {
+        AudioClip[] growls = data.attackGrowls;
+        if (growls == null || growls.Length == 0)
         {
-            StartChase();
             return;
         }
-
-        FaceTowards(player.transform.position);
-
-        // Slow to turn: only hits what is in front of it, so the player can slip around it
-        if (Time.time >= nextAttackTime && IsFacing(player.transform.position, AttackAngle))
+        if (voice == null)
         {
-            nextAttackTime = Time.time + data.attackCooldown;
+            voice = GetComponent<AudioSource>();
+            if (voice == null)
+            {
+                voice = gameObject.AddComponent<AudioSource>();
+            }
+            voice.playOnAwake = false;
+            voice.spatialBlend = 1f;
+            voice.rolloffMode = AudioRolloffMode.Linear;
+            voice.minDistance = 1f;
+        }
+        voice.maxDistance = data.growlDistance;
+
+        float pick = legs != null ? (legs.RandomSpread() + 1f) * 0.5f : Random.value;
+        AudioClip growl = growls[Mathf.Clamp(Mathf.FloorToInt(pick * growls.Length), 0, growls.Length - 1)];
+        if (growl == null)
+        {
+            return;
+        }
+        float pitchJitter = legs != null ? 1f + 0.05f * legs.RandomSpread() : 1f;
+        voice.pitch = (gait != null ? gait.voicePitch : 1f) * pitchJitter;
+        voice.PlayOneShot(growl, data.growlVolume);
+    }
+
+    void BeginAttackPhase(AttackPhase phase)
+    {
+        attackPhase = phase;
+        attackPhaseStart = Time.time;
+    }
+
+    void UpdateAttack(bool seesPlayer)
+    {
+        float elapsed = Time.time - attackPhaseStart;
+        switch (attackPhase)
+        {
+            case AttackPhase.Windup:
+                FaceTowards(player.transform.position);
+                if (elapsed >= windupTime)
+                {
+                    lungeDirection = Flat(transform.forward).normalized;
+                    lungeCovered = 0f;
+                    BeginAttackPhase(AttackPhase.Lunge);
+                }
+                break;
+
+            case AttackPhase.Lunge:
+                UpdateLunge(elapsed);
+                break;
+
+            case AttackPhase.Recover:
+                float recover = attackHit ? data.attackRecoverTime : data.attackMissRecoverTime;
+                if (elapsed >= recover)
+                {
+                    nextAttackTime = Time.time + data.attackCooldown;
+                    StartChase();
+                }
+                break;
+        }
+    }
+
+    void UpdateLunge(float elapsed)
+    {
+        float t = lungeTime > 0f ? Mathf.Clamp01(elapsed / lungeTime) : 1f;
+        float distance = crawling ? data.crawlLungeDistance : data.attackLungeDistance;
+        // Heavy body: speeds up from standing, brakes at the end (peaks at 1.5x the average speed)
+        float covered = distance * Mathf.SmoothStep(0f, 1f, t);
+        float step = covered - lungeCovered;
+        lungeCovered = covered;
+
+        // Never runs into the player: stops short when they're right on its line
+        Vector3 toPlayer = Flat(player.transform.position - transform.position);
+        float along = Vector3.Dot(toPlayer, lungeDirection);
+        float aside = (toPlayer - lungeDirection * along).magnitude;
+        if (along > 0f && aside < LungeStopGap)
+        {
+            step = Mathf.Min(step, Mathf.Max(0f, along - LungeStopGap));
+        }
+        if (step > 0f)
+        {
+            agent.Move(lungeDirection * step);
+        }
+
+        if (!attackHit && t >= data.attackHitStart && t <= data.attackHitEnd && PlayerInHitZone())
+        {
+            attackHit = true;
             // Useless arms hit weaker
             playerDamageable?.TakeDamage(data.attackDamage * health.AttackScale);
         }
+
+        if (t >= 1f)
+        {
+            BeginAttackPhase(AttackPhase.Recover);
+        }
+    }
+
+    bool PlayerInHitZone()
+    {
+        Vector3 toPlayer = Flat(player.transform.position - transform.position);
+        float reach = crawling ? data.crawlAttackRange : data.attackReach;
+        return toPlayer.magnitude <= reach
+            && (toPlayer.sqrMagnitude < 0.0001f || Vector3.Angle(lungeDirection, toPlayer) <= data.attackHitAngle);
+    }
+
+    // Body already turned toward the player (a slow turner must aim before it lunges)
+    bool FacesPlayer()
+    {
+        Vector3 toPlayer = Flat(player.transform.position - transform.position);
+        return toPlayer.sqrMagnitude < 0.0001f || Vector3.Angle(Flat(transform.forward), toPlayer) <= data.attackStartAngle;
+    }
+
+    static Vector3 Flat(Vector3 vector)
+    {
+        return new Vector3(vector.x, 0f, vector.z);
     }
 
     void UpdateReturn(bool seesPlayer)
@@ -398,11 +559,10 @@ public class EnemyBrain : MonoBehaviour
             return;
         }
 
-        if (seesPlayer && InAttackRange())
+        if (seesPlayer && InAttackRange() && Time.time >= nextAttackTime && FacesPlayer())
         {
             EndBlocked();
-            state = State.Attack;
-            StopMoving();
+            StartAttack();
             return;
         }
 
@@ -706,6 +866,12 @@ public class EnemyBrain : MonoBehaviour
     // CRAWLING
     // ========================================================
 
+    // Every hit slows it down for a moment (stacks), walking or crawling
+    void OnDamaged(BodyPart part, float damage, Vector3 point, Vector3 direction)
+    {
+        motor.Slow(data.hitSlow, data.hitSlowMax, data.hitSlowRecovery);
+    }
+
     // A leg gave out: falls (procedural legs and body hand over to the fall and crawl clips) and from
     // then on crawls: slower, sees from the floor, shorter reach, low movement capsule
     void OnCrippled(BodyPart part)
@@ -722,9 +888,10 @@ public class EnemyBrain : MonoBehaviour
             StopMoving();
         }
         motor.ResetMotion();
+        // A fall cancels the attack
         if (state == State.Attack)
         {
-            state = State.Chase;
+            StartChase();
         }
 
         EnemyLegs legs = GetComponent<EnemyLegs>();
@@ -772,13 +939,6 @@ public class EnemyBrain : MonoBehaviour
     void FaceTowards(Vector3 point)
     {
         motor.FacePoint(point);
-    }
-
-    bool IsFacing(Vector3 point, float maxAngle)
-    {
-        Vector3 direction = point - transform.position;
-        direction.y = 0f;
-        return direction.sqrMagnitude < 0.001f || Vector3.Angle(transform.forward, direction) <= maxAngle;
     }
 
     // ========================================================
@@ -919,6 +1079,34 @@ public class EnemyBrain : MonoBehaviour
 #if UNITY_EDITOR
     // Show Debug, in Play: state and room above the head, cyan = NavMesh path of the current leg,
     // sphere = leg destination (yellow = passage side, red = final target)
+    // Hit zone on the floor: yellow while winding up (still turning), red during the lunge (locked; brighter
+    // in the hit window), gray while recovering
+    void DrawAttackZone()
+    {
+        Vector3 direction = attackPhase == AttackPhase.Windup ? Flat(transform.forward).normalized : lungeDirection;
+        if (direction.sqrMagnitude < 0.0001f)
+        {
+            return;
+        }
+        float reach = crawling ? data.crawlAttackRange : data.attackReach;
+        Color color = Color.gray;
+        if (attackPhase == AttackPhase.Windup)
+        {
+            color = Color.yellow;
+        }
+        else if (attackPhase == AttackPhase.Lunge)
+        {
+            float t = lungeTime > 0f ? (Time.time - attackPhaseStart) / lungeTime : 1f;
+            color = t >= data.attackHitStart && t <= data.attackHitEnd ? Color.red : new Color(1f, 0.5f, 0f);
+        }
+        Vector3 center = transform.position - Vector3.up * (agent.baseOffset - 0.05f);
+        Vector3 from = Quaternion.AngleAxis(-data.attackHitAngle, Vector3.up) * direction;
+        UnityEditor.Handles.color = new Color(color.r, color.g, color.b, 0.35f);
+        UnityEditor.Handles.DrawSolidArc(center, Vector3.up, from, data.attackHitAngle * 2f, reach);
+        UnityEditor.Handles.color = color;
+        UnityEditor.Handles.DrawWireArc(center, Vector3.up, from, data.attackHitAngle * 2f, reach);
+    }
+
     void OnDrawGizmos()
     {
         if (!showDebug || !Application.isPlaying || agent == null)
@@ -928,11 +1116,17 @@ public class EnemyBrain : MonoBehaviour
 
         string roomName = currentRoom != null ? currentRoom.name : "-";
         string flags = (heldAtBorder ? " HELD" : "") + (insideTerritory ? "" : " OUTSIDE") + (traversingLink ? " LINK" : "")
-            + (state == State.Search ? (searchLooking ? " LOOK" : "") + $" ({searchRoomsLeft} left)" : "");
+            + (state == State.Search ? (searchLooking ? " LOOK" : "") + $" ({searchRoomsLeft} left)" : "")
+            + (state == State.Attack ? $" {attackPhase}" + (attackHit ? " HIT" : "") : "")
+            + (crawling ? " CRAWL" : "");
         if (state == State.Search)
         {
             Gizmos.color = Color.magenta;
             Gizmos.DrawWireSphere(searchSpot, 0.4f);
+        }
+        if (state == State.Attack)
+        {
+            DrawAttackZone();
         }
         UnityEditor.Handles.Label(transform.position + Vector3.up * 1.5f, $"{state}{flags}\n{roomName}", Map.LabelStyle(Color.cyan));
 
@@ -980,6 +1174,11 @@ public class EnemyBrain : MonoBehaviour
         }
         motor.ResetMotion();
         StopMoving();
+        // Shoved by a door: the attack is lost
+        if (state == State.Attack)
+        {
+            StartChase();
+        }
     }
 
     // The floor under the doorway is cut out of the NavMesh, so the nearest NavMesh point to a pushed

@@ -110,6 +110,8 @@ public class EnemyLegs : MonoBehaviour
     System.Random random;
     Foot left, right;
     Vector3 modelBaseLocal;
+    Transform leftHint, rightHint;
+    Vector3 leftHintBase, rightHintBase;
     Vector3 lastPosition;
     Vector3 velocity;
     float lastYaw;
@@ -165,6 +167,52 @@ public class EnemyLegs : MonoBehaviour
         right = new Foot { target = rightTarget, rest = rightRest, side = 1f };
         lastPosition = transform.position;
         lastYaw = transform.eulerAngles.y;
+        FindKneeHints();
+    }
+
+    // The knee hints of the leg IKs (which way each knee points), found by their foot target
+    void FindKneeHints()
+    {
+        if (legRig == null)
+        {
+            return;
+        }
+        foreach (TwoBoneIKConstraint ik in legRig.GetComponentsInChildren<TwoBoneIKConstraint>(true))
+        {
+            Transform hint = ik.data.hint;
+            if (hint == null)
+            {
+                continue;
+            }
+            if (ik.data.target == leftTarget)
+            {
+                leftHint = hint;
+                leftHintBase = hint.localPosition;
+            }
+            else if (ik.data.target == rightTarget)
+            {
+                rightHint = hint;
+                rightHintBase = hint.localPosition;
+            }
+        }
+    }
+
+    // Pushes each knee this many meters to the body's right (negative = left) from where it normally
+    // points; the IK swings the knee sideways while hip and foot stay put
+    public void SetKneeShake(float leftMeters, float rightMeters)
+    {
+        ShiftHint(leftHint, leftHintBase, leftMeters);
+        ShiftHint(rightHint, rightHintBase, rightMeters);
+    }
+
+    void ShiftHint(Transform hint, Vector3 baseLocal, float meters)
+    {
+        if (hint == null)
+        {
+            return;
+        }
+        Vector3 offset = transform.right * meters;
+        hint.localPosition = baseLocal + (hint.parent != null ? hint.parent.InverseTransformVector(offset) : offset);
     }
 
     void Start()
@@ -276,6 +324,17 @@ public class EnemyLegs : MonoBehaviour
     float Spread()
     {
         return (float)random.NextDouble() * 2f - 1f;
+    }
+
+    // -1..1 from this individual's own random (other components draw from it too, so a seed replays
+    // the same enemy)
+    public float RandomSpread()
+    {
+        if (gait == null)
+        {
+            CreateIndividual();
+        }
+        return Spread();
     }
 
     // ==== BODY ====

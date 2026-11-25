@@ -69,6 +69,18 @@ public class EnemyLook : MonoBehaviour
         lookRig.weight = weight;
     }
 
+    // Throws the gaze off by this many meters per meter of look distance (a head shot snaps the head
+    // away); it comes back on its own as the target follows the player again
+    public void Jolt(Vector3 offset)
+    {
+        if (lookTarget == null || head == null)
+        {
+            return;
+        }
+        float distance = Vector3.Distance(head.position, lookTarget.position);
+        lookTarget.position += offset * distance;
+    }
+
     bool WithinAngle(Vector3 point)
     {
         Vector3 toPoint = point - head.position;

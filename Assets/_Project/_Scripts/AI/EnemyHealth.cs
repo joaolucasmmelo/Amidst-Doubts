@@ -13,8 +13,9 @@ public class EnemyHealth : MonoBehaviour, IDamageable
     readonly float[] limbHealth = new float[4];
     readonly bool[] crippled = new bool[4];
 
-    // Part hit and damage actually taken (after the multiplier)
-    public event Action<BodyPart, float> Damaged;
+    // Part hit, damage actually taken (after the multiplier), hit point and shot direction
+    // (direction zero = unknown, e.g. damage from something that isn't a shot)
+    public event Action<BodyPart, float, Vector3, Vector3> Damaged;
     // An arm or leg just stopped working
     public event Action<BodyPart> Crippled;
 
@@ -54,6 +55,11 @@ public class EnemyHealth : MonoBehaviour, IDamageable
 
     public void TakeHit(float amount, BodyPart part)
     {
+        TakeHit(amount, part, transform.position, Vector3.zero);
+    }
+
+    public void TakeHit(float amount, BodyPart part, Vector3 point, Vector3 direction)
+    {
         if (currentHealth <= 0f)
         {
             return;
@@ -62,7 +68,7 @@ public class EnemyHealth : MonoBehaviour, IDamageable
         float damage = amount * Multiplier(part);
         currentHealth -= damage;
         Debug.Log($"{name} hit in the {part}: {damage} damage ({currentHealth}/{maxHealth})");
-        Damaged?.Invoke(part, damage);
+        Damaged?.Invoke(part, damage, point, direction);
 
         if (currentHealth <= 0f)
         {

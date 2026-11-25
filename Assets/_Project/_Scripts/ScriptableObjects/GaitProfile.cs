@@ -120,6 +120,33 @@ public class GaitProfile : ScriptableObject
     [Tooltip("How fast it shakes")]
     public float tremorSpeed = 6f;
 
+    [Header("Hit reaction (a sharp jolt that wobbles out, plus a quick shiver)")]
+    [Tooltip("Damage that gives the full reaction below (more = stronger, up to 2x)")]
+    public float hitReferenceDamage = 10f;
+    [Tooltip("Degrees the torso snaps away from a body shot")]
+    public float torsoKick = 10f;
+    [Tooltip("Degrees the upper body snaps back from a head shot")]
+    public float headKick = 18f;
+    [Tooltip("Degrees a shot arm turns around the shoulder-hand line (the elbow shakes side to side)")]
+    public float elbowShake = 35f;
+    [Tooltip("Meters a shot leg's knee is thrown sideways (it shakes side to side)")]
+    public float kneeShake = 0.15f;
+    [Tooltip("Wobbles per second after the jolt")]
+    public float hitFrequency = 7f;
+    [Tooltip("0 = wobbles forever, 1 = no wobble. Low = more of a shake")]
+    [Range(0.05f, 1f)] public float hitDamping = 0.25f;
+    [Tooltip("Degrees of fast shiver in the hit part, fading over hitShiverTime")]
+    public float hitShiver = 4f;
+    public float hitShiverTime = 0.35f;
+
+    [Header("Attack rhythm and voice")]
+    [Tooltip("How fast it attacks: divides the wind-up and lunge times and speeds up the attack clip (1.2 = 20% faster)")]
+    public float attackTempo = 1f;
+    [Tooltip("Each attack's timing varies up to this fraction, so the rhythm can't be learned (0.15 = ±15%)")]
+    [Range(0f, 0.5f)] public float attackIrregularity = 0.15f;
+    [Tooltip("Pitch of its growls (1 = as recorded)")]
+    public float voicePitch = 1f;
+
     [Header("Movement")]
     [Tooltip("Multiplies the EnemyData move speed (the legs adapt, so the feet never slide)")]
     public float speedScale = 1f;
@@ -211,6 +238,18 @@ public class GaitProfile : ScriptableObject
             g.limpSide = Mirror(g.limpSide);
             (g.leftArmSwing, g.rightArmSwing) = (g.rightArmSwing, g.leftArmSwing);
         }
+
+        // Drawn last so individuals made before these existed stay the same
+        g.torsoKick = Vary(torsoKick);
+        g.headKick = Vary(headKick);
+        g.elbowShake = Vary(elbowShake);
+        g.kneeShake = Vary(kneeShake);
+        g.hitFrequency = Vary(hitFrequency);
+        g.hitDamping = Mathf.Clamp(Vary(hitDamping), 0.05f, 1f);
+        g.hitShiver = Vary(hitShiver);
+        g.attackTempo = Vary(attackTempo);
+        g.attackIrregularity = Mathf.Clamp(Vary(attackIrregularity), 0f, 0.5f);
+        g.voicePitch = Vary(voicePitch);
         return g;
     }
 

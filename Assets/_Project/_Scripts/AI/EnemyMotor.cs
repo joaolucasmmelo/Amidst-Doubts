@@ -44,7 +44,19 @@ public class EnemyMotor : MonoBehaviour
     // A straight step already moved the body this frame
     bool steppedThisFrame;
 
+    // Speed taken away by hits (0 = none, 1 = stopped) and how fast it comes back per second
+    float slow;
+    float slowRecovery = 1f;
+
     public float Speed => speed;
+
+    // A hit: loses a fraction of its speed right away (stacking up to max) and wins it back over time
+    public void Slow(float amount, float max, float recoveryPerSecond)
+    {
+        slow = Mathf.Max(slow, Mathf.Min(slow + amount, Mathf.Clamp01(max)));
+        slowRecovery = recoveryPerSecond;
+        speed *= 1f - amount;
+    }
 
     void Awake()
     {
@@ -62,6 +74,8 @@ public class EnemyMotor : MonoBehaviour
             ConsumeRequests();
             return;
         }
+
+        slow = Mathf.MoveTowards(slow, 0f, slowRecovery * dt);
 
         // The agent never walks by itself
         agent.isStopped = true;
@@ -97,7 +111,7 @@ public class EnemyMotor : MonoBehaviour
             float remaining = agent.remainingDistance - agent.stoppingDistance;
             if (remaining > 0.01f)
             {
-                goalSpeed = agent.speed * AlignFactor(goal) * Mathf.Clamp01(remaining / SlowDownDistance + 0.3f);
+                goalSpeed = agent.speed * (1f - slow) * AlignFactor(goal) * Mathf.Clamp01(remaining / SlowDownDistance + 0.3f);
             }
         }
 
@@ -142,7 +156,7 @@ public class EnemyMotor : MonoBehaviour
         float factor = flat.magnitude < StepAlignDistance ? 1f : AlignFactor(flat);
 
         Turn(flat, dt);
-        speed = Mathf.MoveTowards(speed, agent.speed * factor, acceleration * dt);
+        speed = Mathf.MoveTowards(speed, agent.speed * (1f - slow) * factor, acceleration * dt);
         // Never stalls completely right at the point
         float step = Mathf.Max(speed, flat.magnitude < StepAlignDistance ? agent.speed * 0.5f : 0f) * dt;
         transform.position = Vector3.MoveTowards(transform.position, target, step);

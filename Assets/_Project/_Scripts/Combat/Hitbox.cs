@@ -39,4 +39,13 @@ public class Hitbox : MonoBehaviour, IDamageable
             owner.TakeHit(amount, part);
         }
     }
+
+    // A shot: also where it hit and which way it was going, for the hit reaction
+    public void TakeShot(float amount, Vector3 point, Vector3 direction)
+    {
+        if (owner != null)
+        {
+            owner.TakeHit(amount, part, point, direction);
+        }
+    }
 }
