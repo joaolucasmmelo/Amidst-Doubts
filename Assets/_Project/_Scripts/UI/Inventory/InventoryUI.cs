@@ -153,6 +153,11 @@ public class InventoryUI : MonoBehaviour
     // Toggles the inventory when the inventory action is pressed
     void Update()
     {
+        // The pause menu shares the navigation/confirm/cancel actions, so the inventory ignores input while paused
+        if (PauseMenu.IsPaused)
+        {
+            return;
+        }
         if (inventoryAction.action.WasPressedThisFrame())
         {
             SetOpen(!IsOpen);
@@ -285,7 +290,7 @@ public class InventoryUI : MonoBehaviour
         return string.Join("<space=60>", hints);
     }
     // Display name of the first keyboard/mouse binding of the action, so the hints follow the input asset
-    static string GetKeyLabel(InputAction action)
+    public static string GetKeyLabel(InputAction action)
     {
         var bindings = action.bindings;
         for (int i = 0; i < bindings.Count; i++)
