@@ -34,12 +34,17 @@ public class EnemyAnimator : MonoBehaviour
     [SerializeField] float attackClipSpeed = 1f;
     [Tooltip("Seconds to blend the attack in and out over the procedural upper body")]
     [SerializeField] float attackFadeTime = 0.15f;
+    [Tooltip("Playback speed of the bite clip while holding the player. Tune so the bite lands when the damage does (EnemyData.grabBiteDelay)")]
+    [SerializeField] float biteClipSpeed = 1f;
+    [SerializeField] float biteFadeTime = 0.2f;
 
     public const string FallState = "Fall";
     public const string CrawlState = "Crawl";
     public const string AttackLayer = "UpperBody";
     public const string AttackState = "Attack";
     public const string AttackSpeedParam = "AttackSpeed";
+    public const string BiteState = "Bite";
+    static readonly int BiteHash = Animator.StringToHash(BiteState);
     static readonly int FallHash = Animator.StringToHash(FallState);
     static readonly int AttackHash = Animator.StringToHash(AttackState);
     static readonly int AttackSpeedHash = Animator.StringToHash(AttackSpeedParam);
@@ -48,6 +53,7 @@ public class EnemyAnimator : MonoBehaviour
     int attackLayer = -1;
     float attackWeight;
     bool wasAttacking;
+    bool wasGrabbing;
 
     Vector3 lastPosition;
     float speed;
@@ -57,6 +63,20 @@ public class EnemyAnimator : MonoBehaviour
     public float WalkBlendSpeed => walkBlendSpeed;
     // How much the attack clip owns the upper body right now (0-1); EnemyBody fades its swing by it
     public float AttackWeight => attackWeight;
+    // The bite clip played to its end (false while fading into it, or with no attack layer)
+    public bool BiteFinished
+    {
+        get
+        {
+            if (animator == null || attackLayer < 0 || animator.IsInTransition(attackLayer))
+            {
+                return false;
+            }
+            AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(attackLayer);
+            return state.shortNameHash == BiteHash && state.normalizedTime >= 1f;
+        }
+    }
+    public bool HasBiteAnimation => animator != null && attackLayer >= 0;
     // Playing the fall (the controller moves on to the crawl when it ends). The first frames count
     // too, before the Animator has started the fade
     public bool IsFalling
@@ -96,6 +116,15 @@ public class EnemyAnimator : MonoBehaviour
             animator.Play(AttackHash, attackLayer, 0f);
         }
         wasAttacking = attacking;
+
+        // The lunge connected: moves on to the bite on the same layer
+        bool grabbing = attacking && brain.IsGrabbing;
+        if (grabbing && !wasGrabbing)
+        {
+            animator.SetFloat(AttackSpeedHash, biteClipSpeed);
+            animator.CrossFadeInFixedTime(BiteHash, biteFadeTime, attackLayer);
+        }
+        wasGrabbing = grabbing;
 
         float rate = attackFadeTime > 0f ? Time.deltaTime / attackFadeTime : 1f;
         attackWeight = Mathf.MoveTowards(attackWeight, attacking ? 1f : 0f, rate);

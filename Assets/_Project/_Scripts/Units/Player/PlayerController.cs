@@ -21,7 +21,10 @@ public class PlayerController : MonoBehaviour
 
     private float CurrentSpeed => speed * speedMultiplier;
 
-    public bool IsMoving => moveInput.sqrMagnitude > 0.01f;
+    // Held by an enemy (PlayerGrab): walking input is ignored, gravity still applies
+    public bool MovementLocked { get; set; }
+
+    public bool IsMoving => !MovementLocked && moveInput.sqrMagnitude > 0.01f;
     // Velocity the player is trying to walk at, even when something blocks them
     public Vector3 DesiredVelocity { get; private set; }
 
@@ -44,7 +47,8 @@ public class PlayerController : MonoBehaviour
             speedMultiplier = Mathf.MoveTowards(speedMultiplier, 1f, recoveryRate * Time.deltaTime);
         }
 
-        Vector3 move = (orientation.forward * moveInput.y) + (orientation.right * moveInput.x);
+        Vector2 input = MovementLocked ? Vector2.zero : moveInput;
+        Vector3 move = (orientation.forward * input.y) + (orientation.right * input.x);
         DesiredVelocity = move * CurrentSpeed;
         controller.Move(DesiredVelocity * Time.deltaTime);
 

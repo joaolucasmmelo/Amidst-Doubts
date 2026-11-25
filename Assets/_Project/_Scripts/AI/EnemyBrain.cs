@@ -27,6 +27,8 @@ public class EnemyBrain : MonoBehaviour
     {
         Windup,
         Lunge,
+        // The lunge connected: holding the player until it bites or they break free
+        Grab,
         Recover
     }
 
@@ -80,6 +82,11 @@ public class EnemyBrain : MonoBehaviour
     float windupTime;
     float lungeTime;
     AudioSource voice;
+    PlayerGrab playerGrab;
+    // This grab's bite already did its damage
+    bool grabBit;
+    // The camera of a grabbed player looks at this
+    Transform headBone;
     bool traversingLink;
     // The player is past a passage this enemy can't cross: it waits there until the player changes room
     bool heldAtBorder;
@@ -135,6 +142,8 @@ public class EnemyBrain : MonoBehaviour
     public bool IsAttacking => state == State.Attack;
     // How much longer than EnemyData this attack's wind-up and lunge take (the clip plays slower by it)
     public float AttackTimeScale => attackTimeScale;
+    // Holding the player (EnemyAnimator plays the bite)
+    public bool IsGrabbing => state == State.Attack && attackPhase == AttackPhase.Grab;
 
     void OnEnable()
     {
@@ -144,6 +153,8 @@ public class EnemyBrain : MonoBehaviour
     void OnDisable()
     {
         all.Remove(this);
+        // Never leaves the player stuck if it dies or is turned off mid-grab
+        ReleaseGrab(Vector3.zero);
     }
 
     void Awake()
@@ -165,6 +176,9 @@ public class EnemyBrain : MonoBehaviour
         enemyAnimator = GetComponent<EnemyAnimator>();
 
         // Enemies placed before territories existed don't have the component yet
+        Animator modelAnimator = GetComponentInChildren<Animator>();
+        headBone = modelAnimator != null && modelAnimator.isHuman ? modelAnimator.GetBoneTransform(HumanBodyBones.Head) : null;
+
         territory = GetComponent<EnemyTerritory>();
         if (territory == null)
         {
@@ -212,6 +226,13 @@ public class EnemyBrain : MonoBehaviour
             // The CharacterController is the player's real collider (the prefab also has a disabled capsule)
             playerCollider = player.GetComponent<CharacterController>();
             playerDamageable = player.GetComponent<IDamageable>();
+
+            // Grabs need the player side; added here if the prefab lacks it
+            playerGrab = player.GetComponent<PlayerGrab>();
+            if (playerGrab == null)
+            {
+                playerGrab = player.gameObject.AddComponent<PlayerGrab>();
+            }
 
             // Without a history enemies can't tell where the player left; added here if the prefab lacks it
             if (player.GetComponent<PassageHistory>() == null)
@@ -453,6 +474,10 @@ public class EnemyBrain : MonoBehaviour
                 UpdateLunge(elapsed);
                 break;
 
+            case AttackPhase.Grab:
+                UpdateGrab(elapsed);
+                break;
+
             case AttackPhase.Recover:
                 float recover = attackHit ? data.attackRecoverTime : data.attackMissRecoverTime;
                 if (elapsed >= recover)
@@ -489,6 +514,14 @@ public class EnemyBrain : MonoBehaviour
         if (!attackHit && t >= data.attackHitStart && t <= data.attackHitEnd && PlayerInHitZone())
         {
             attackHit = true;
+            // Standing, it grabs instead of hitting (unless someone already holds the player)
+            if (data.grabOnHit && !crawling && playerGrab != null
+                && playerGrab.TryGrab(this, transform, headBone, data.grabHoldDistance))
+            {
+                grabBit = false;
+                BeginAttackPhase(AttackPhase.Grab);
+                return;
+            }
             // Useless arms hit weaker
             playerDamageable?.TakeDamage(data.attackDamage * health.AttackScale);
         }
@@ -496,6 +529,60 @@ public class EnemyBrain : MonoBehaviour
         if (t >= 1f)
         {
             BeginAttackPhase(AttackPhase.Recover);
+        }
+    }
+
+    // Holds the player in front of it (PlayerGrab pulls them in and turns their view to its face). The
+    // player breaking free = let go and stuck in the long miss recovery; time up = bite, then let go.
+    // Either way the player is shoved back
+    void UpdateGrab(float elapsed)
+    {
+        StopMoving();
+        FaceTowards(player.transform.position);
+
+        if (playerGrab == null || !playerGrab.IsGrabbed)
+        {
+            attackHit = false;
+            BeginAttackPhase(AttackPhase.Recover);
+            return;
+        }
+
+        Vector3 away = Flat(player.transform.position - transform.position);
+        Vector3 shove = (away.sqrMagnitude > 0.0001f ? away.normalized : transform.forward) * data.grabReleasePush;
+
+        // One press of Interact breaks free: let go and stuck in the long miss recovery (if it came
+        // before the teeth landed, the player got away unhurt)
+        if (playerGrab.BrokeFree)
+        {
+            ReleaseGrab(shove);
+            attackHit = grabBit;
+            BeginAttackPhase(AttackPhase.Recover);
+            return;
+        }
+
+        if (!grabBit && elapsed >= data.grabBiteDelay)
+        {
+            grabBit = true;
+            // The bite doesn't care about useless arms (same mouth)
+            playerDamageable?.TakeDamage(data.grabBiteDamage);
+        }
+
+        // Holds on until the bite animation ends (or grabMaxTime without one)
+        bool animationDone = enemyAnimator != null && enemyAnimator.HasBiteAnimation ? enemyAnimator.BiteFinished : elapsed >= data.grabBiteDelay;
+        if ((grabBit && animationDone) || elapsed >= data.grabMaxTime)
+        {
+            ReleaseGrab(shove);
+            attackHit = true;
+            BeginAttackPhase(AttackPhase.Recover);
+        }
+    }
+
+    void ReleaseGrab(Vector3 shove)
+    {
+        if (playerGrab != null && playerGrab.IsGrabbed)
+        {
+            // Does nothing if another enemy is the one holding them
+            playerGrab.Release(this, shove);
         }
     }
 
@@ -543,6 +630,7 @@ public class EnemyBrain : MonoBehaviour
 
     void StartChase()
     {
+        ReleaseGrab(Vector3.zero);
         state = State.Chase;
     }
 

@@ -109,6 +109,19 @@ public class EnemyData : ScriptableObject
     [Tooltip("Seconds bashing a door before giving up")]
     public float bashGiveUpTime = 10f;
 
+    [Header("Attack: grab (a lunge that connects grabs instead of hitting)")]
+    [Tooltip("Off = the lunge just deals attackDamage")]
+    public bool grabOnHit = true;
+    [Tooltip("Seconds into the hold when the teeth land (the damage). Pressing Interact before that escapes unhurt")]
+    public float grabBiteDelay = 1.2f;
+    public float grabBiteDamage = 35f;
+    [Tooltip("The hold lasts until the bite animation ends; this caps it in case there is no animation")]
+    public float grabMaxTime = 5f;
+    [Tooltip("Meters in front of the enemy the player is held at")]
+    public float grabHoldDistance = 0.7f;
+    [Tooltip("Meters the player is shoved back when let go (after the bite or breaking free)")]
+    public float grabReleasePush = 0.8f;
+
     [Header("Sounds")]
     [Tooltip("One is picked at random when an attack winds up (empty = silent)")]
     public AudioClip[] attackGrowls;

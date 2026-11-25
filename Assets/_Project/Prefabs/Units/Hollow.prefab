@@ -1545,6 +1545,8 @@ MonoBehaviour:
   fallFadeTime: 0.15
   attackClipSpeed: 1
   attackFadeTime: 0.15
+  biteClipSpeed: 1
+  biteFadeTime: 0.2
 --- !u!114 &1721715810342436762
 MonoBehaviour:
   m_ObjectHideFlags: 0

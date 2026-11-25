@@ -17,6 +17,7 @@ public static class HollowAnimatorSetup
     const string FallPath = Folder + "/zombie walk.fbx";
     const string CrawlPath = Folder + "/Hollow Crawl.fbx";
     const string AttackPath = Folder + "/zombie attack.fbx";
+    const string BitePath = Folder + "/zombie neck bite.fbx";
     const string UpperBodyMaskPath = Folder + "/Hollow Upper Body.mask";
     const string ModelPath = "Assets/_Project/Models/Characters/Hollow Model.fbx";
     const string PrefabPath = "Assets/_Project/Prefabs/Units/Hollow.prefab";
@@ -36,15 +37,17 @@ public static class HollowAnimatorSetup
         ImportAsHumanoid(FallPath, avatar, false);
         ImportAsHumanoid(CrawlPath, avatar, true);
         ImportAsHumanoid(AttackPath, avatar, false);
+        ImportAsHumanoid(BitePath, avatar, false);
 
         AnimationClip idle = FirstClip(IdlePath);
         AnimationClip walk = FirstClip(WalkPath);
         AnimationClip fall = FirstClip(FallPath);
         AnimationClip crawl = FirstClip(CrawlPath);
         AnimationClip attack = FirstClip(AttackPath);
-        if (idle == null || walk == null || fall == null || crawl == null || attack == null)
+        AnimationClip bite = FirstClip(BitePath);
+        if (idle == null || walk == null || fall == null || crawl == null || attack == null || bite == null)
         {
-            EditorUtility.DisplayDialog("Setup Hollow Animator", $"Clips not found. Expected:\n{IdlePath}\n{WalkPath}\n{FallPath}\n{CrawlPath}\n{AttackPath}", "OK");
+            EditorUtility.DisplayDialog("Setup Hollow Animator", $"Clips not found. Expected:\n{IdlePath}\n{WalkPath}\n{FallPath}\n{CrawlPath}\n{AttackPath}\n{BitePath}", "OK");
             return;
         }
 
@@ -59,10 +62,10 @@ public static class HollowAnimatorSetup
             return;
         }
         BuildController(controller, idle, walk, fall, crawl, walkBlendSpeed);
-        BuildAttackLayer(controller, attack, UpperBodyMask());
+        BuildAttackLayer(controller, attack, bite, UpperBodyMask());
 
         AssetDatabase.SaveAssets();
-        Debug.Log($"Setup Hollow Animator: AC_Hollow rebuilt (Idle 0 m/s, Walk {walkBlendSpeed} m/s, Fall > Crawl, upper-body Attack {attack.length:0.00} s) and wired into the Hollow prefab");
+        Debug.Log($"Setup Hollow Animator: AC_Hollow rebuilt (Idle 0 m/s, Walk {walkBlendSpeed} m/s, Fall > Crawl, upper-body Attack {attack.length:0.00} s and Bite {bite.length:0.00} s) and wired into the Hollow prefab");
     }
 
     // Mixamo files come in as Generic: Humanoid with the model's Avatar, everything baked into the pose
@@ -243,8 +246,8 @@ public static class HollowAnimatorSetup
     }
 
     // Second layer, weight driven by EnemyAnimator (0 = off): Empty by default, Attack played from the
-    // start each attack, its speed from the AttackSpeed parameter
-    static void BuildAttackLayer(AnimatorController controller, AnimationClip attack, AvatarMask mask)
+    // start each attack, Bite cross-faded in when the lunge grabs the player; speed from AttackSpeed
+    static void BuildAttackLayer(AnimatorController controller, AnimationClip attack, AnimationClip bite, AvatarMask mask)
     {
         while (controller.layers.Length > 1)
         {
@@ -272,6 +275,10 @@ public static class HollowAnimatorSetup
         attackState.motion = attack;
         attackState.speedParameterActive = true;
         attackState.speedParameter = EnemyAnimator.AttackSpeedParam;
+        AnimatorState biteState = machine.AddState(EnemyAnimator.BiteState);
+        biteState.motion = bite;
+        biteState.speedParameterActive = true;
+        biteState.speedParameter = EnemyAnimator.AttackSpeedParam;
         EditorUtility.SetDirty(controller);
     }
 }

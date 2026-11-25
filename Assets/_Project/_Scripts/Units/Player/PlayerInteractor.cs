@@ -13,6 +13,8 @@ public class PlayerInteractor : MonoBehaviour
     public float interactRange;
     public InputActionReference interactAction;
 
+    PlayerGrab grab;
+
     void Start()
     {
         
@@ -30,6 +32,16 @@ public class PlayerInteractor : MonoBehaviour
 
     void Update()
     {
+        // Held by an enemy: Interact is the escape button, not doors
+        if (grab == null)
+        {
+            grab = GetComponentInParent<PlayerGrab>();
+        }
+        if (grab != null && grab.IsGrabbed)
+        {
+            return;
+        }
+
         if (interactAction != null && interactAction.action.WasPressedThisFrame())
         {
             // Create a ray from the interactor source position in the forward direction

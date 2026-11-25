@@ -28,6 +28,7 @@ public class PlayerShooting : MonoBehaviour
     const int MaxHits = 16;
     readonly RaycastHit[] hits = new RaycastHit[MaxHits];
 
+    PlayerGrab grab;
     bool isFiring;
     bool isReloading;
     float nextFireTime;
@@ -88,6 +89,15 @@ public class PlayerShooting : MonoBehaviour
     void TryShoot()
     {
         if (Time.timeScale == 0f || isReloading || Time.time < nextFireTime)
+        {
+            return;
+        }
+        // Held by an enemy: can't aim or shoot (an enemy may add PlayerGrab after Awake)
+        if (grab == null)
+        {
+            grab = GetComponentInParent<PlayerGrab>();
+        }
+        if (grab != null && grab.IsGrabbed)
         {
             return;
         }
