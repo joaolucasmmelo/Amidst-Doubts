@@ -10,7 +10,7 @@ using Unity.VisualScripting;
 
 enum InventoryState
 {
-    Browsing, Holding, Menu, Inspecting
+    Browsing, Holding, Menu, Inspecting, Combining
 }
 // Visual side of the inventory: opening/closing, layout, item UIs and the pending pickup flow
 public class InventoryUI : MonoBehaviour
@@ -59,6 +59,16 @@ public class InventoryUI : MonoBehaviour
     [SerializeField] string navigateLabel = "WASD";
     [SerializeField] string lookLabel = "Mouse";
     [SerializeField] Color hintKeyColor = new Color(1f, 0.84f, 0.3f, 1f);
+
+    [Header("Combination")]
+    [SerializeField] Color combineSourceColor = new Color(1f, 0.85f, 0.35f, 1f);
+    // Optional: if left empty, a message text is created at the top of the inventory panel
+    [SerializeField] TextMeshProUGUI messageText;
+    [SerializeField] float messageDuration = 2f;
+    [SerializeField] float messageFade = 0.4f;
+
+    Item combineSource;
+    float messageTimer;
 
     InventoryState? hintsState;
 
@@ -145,6 +155,12 @@ public class InventoryUI : MonoBehaviour
         gridLayout.constraintCount = inventory.Width;
         RefreshLayout();
 
+        if (messageText == null)
+        {
+            messageText = CreateMessageText();
+        }
+        messageText.gameObject.SetActive(false);
+
         SetOpen(false);
         actionMenu.Close();
         inspectPanel.Hide();
@@ -217,6 +233,9 @@ public class InventoryUI : MonoBehaviour
                 case InventoryState.Inspecting:
                     StopInspecting();
                     break;
+                case InventoryState.Combining:
+                    TryCombineWith(inventory.GetItemAt(cursorX, cursorY));
+                    break;
             }
         }
         if (cancelAction.action.WasPressedThisFrame())
@@ -233,12 +252,17 @@ public class InventoryUI : MonoBehaviour
             {
                 StopInspecting();
             }
+            else if (state == InventoryState.Combining)
+            {
+                StopCombining();
+            }
         }
         if (rotateAction.action.WasPressedThisFrame() && state == InventoryState.Holding)
         {
             RotateHeld();
         }
 
+        UpdateMessage();
         UpdateInfoPanel();
         if (state != hintsState)
         {
@@ -271,6 +295,12 @@ public class InventoryUI : MonoBehaviour
                 controlHintsText.text = JoinHints(
                     Hint(lookLabel, "Rotate"),
                     Hint($"{confirm} / {cancel}", "Back"));
+                break;
+            case InventoryState.Combining:
+                controlHintsText.text = JoinHints(
+                    Hint(navigateLabel, "Navigate"),
+                    Hint(confirm, "Combine with"),
+                    Hint(cancel, "Cancel"));
                 break;
             default:
                 controlHintsText.text = JoinHints(
@@ -345,6 +375,11 @@ public class InventoryUI : MonoBehaviour
             {
                 StopInspecting();
             }
+            else if (state == InventoryState.Combining)
+            {
+                StopCombining();
+            }
+            HideMessage();
         }
 
         OnOpenChanged?.Invoke(open);
@@ -566,6 +601,9 @@ public class InventoryUI : MonoBehaviour
             case ItemAction.Unequip:
                 inventory.SetEquipped(null);
                 break;
+            case ItemAction.Combine:
+                StartCombining(item);
+                break;
             default:
                 Debug.Log($"Action {action} executed on item {item.itemName}");
                 break;
@@ -716,10 +754,11 @@ public class InventoryUI : MonoBehaviour
             ConsumeOne(item);
         }
     }
-    // Removes the item from the inventory and destroys its UI
+    // Removes the item from the inventory (grid and item list) and destroys its UI
     void RemoveItem(Item item)
     {
-        inventory.RemoveFromGrid(item);
+        // Remove (not RemoveFromGrid), so used-up items do not linger in the item list as empty stacks
+        inventory.Remove(item);
         if(itemsUI.TryGetValue(item, out ItemUI itemUI))
         {
             itemsUI.Remove(item);
@@ -790,5 +829,192 @@ public class InventoryUI : MonoBehaviour
         heldItemUI = null;
         cursorFrame.gameObject.SetActive(true);
         state = InventoryState.Browsing;
+    }
+
+    // ---------- Combination ----------
+
+    // Highlights the chosen item and waits for the player to pick the second one with the cursor
+    void StartCombining(Item item)
+    {
+        state = InventoryState.Combining;
+        combineSource = item;
+        if (itemsUI.TryGetValue(item, out ItemUI itemUI))
+        {
+            itemUI.SetTint(combineSourceColor);
+        }
+        ShowMessage($"Select an item to combine with {item.ItemData.ItemName}.");
+    }
+
+    // Removes the highlight and goes back to Browsing
+    void StopCombining()
+    {
+        if (combineSource != null && itemsUI.TryGetValue(combineSource, out ItemUI itemUI))
+        {
+            itemUI.SetTint(Color.white);
+        }
+        combineSource = null;
+        state = InventoryState.Browsing;
+    }
+
+    // Combines the highlighted item with the one under the cursor, warning the player when there is no recipe
+    void TryCombineWith(Item target)
+    {
+        if (target == null)
+        {
+            return;
+        }
+        if (target == combineSource)
+        {
+            ShowMessage("Select another item to combine with.");
+            return;
+        }
+
+        Item source = combineSource;
+        StopCombining();
+
+        if (!ItemData.TryGetCombination(source.ItemData, target.ItemData, out ItemCombination combination))
+        {
+            ShowMessage($"{source.ItemData.ItemName} and {target.ItemData.ItemName} can't be combined.");
+            return;
+        }
+        if (!TryCraft(source, target, combination))
+        {
+            ShowMessage("Not enough space for the combined item.");
+            return;
+        }
+        ShowMessage($"Created {combination.Result.ItemName}.");
+    }
+
+    // Consumes one of each ingredient and creates the result where the second (target) item was
+    bool TryCraft(Item source, Item target, ItemCombination combination)
+    {
+        int x = target.gridX;
+        int y = target.gridY;
+        bool sourceUsedUp = source.quantity <= 1;
+        bool targetUsedUp = target.quantity <= 1;
+
+        // Frees the cells of the ingredients that will disappear, so the result can take their place
+        if (sourceUsedUp)
+        {
+            inventory.RemoveFromGrid(source);
+        }
+        if (targetUsedUp)
+        {
+            inventory.RemoveFromGrid(target);
+        }
+
+        Item result = new Item(combination.Result, combination.ResultQuantity);
+        if (!TryPlaceResult(result, x, y))
+        {
+            // No room anywhere: put the ingredients back as they were
+            if (sourceUsedUp)
+            {
+                inventory.TryPlace(source, source.gridX, source.gridY);
+            }
+            if (targetUsedUp)
+            {
+                inventory.TryPlace(target, x, y);
+            }
+            return false;
+        }
+
+        ConsumeOne(source);
+        ConsumeOne(target);
+        return true;
+    }
+
+    // Tries the target's spot (also rotated), then existing stacks, then any free spot
+    bool TryPlaceResult(Item result, int x, int y)
+    {
+        if (inventory.TryPlace(result, x, y))
+        {
+            SpawnResult(result);
+            return true;
+        }
+        result.Rotate();
+        if (inventory.TryPlace(result, x, y))
+        {
+            SpawnResult(result);
+            return true;
+        }
+        result.Rotate();
+
+        if (inventory.TryMergeIntoStacks(result))
+        {
+            RefreshAllQuantities();
+            return true;
+        }
+        if (inventory.TryAdd(result))
+        {
+            SpawnResult(result);
+            return true;
+        }
+        return false;
+    }
+
+    // Creates the UI of the crafted item and moves the cursor onto it
+    void SpawnResult(Item result)
+    {
+        SpawnItemUI(result);
+        cursorX = result.gridX;
+        cursorY = result.gridY;
+        UpdateCursorVisual();
+    }
+
+    // ---------- Messages ----------
+
+    // Shows a short message at the top of the inventory that fades out after a while
+    void ShowMessage(string text)
+    {
+        messageText.text = text;
+        messageText.alpha = 1f;
+        messageText.gameObject.SetActive(true);
+        messageText.transform.SetAsLastSibling();
+        messageTimer = messageDuration;
+    }
+
+    // Counts down with unscaled time, since the game is paused while the inventory is open
+    void UpdateMessage()
+    {
+        if (messageTimer <= 0f)
+        {
+            return;
+        }
+        messageTimer -= Time.unscaledDeltaTime;
+        if (messageTimer <= 0f)
+        {
+            HideMessage();
+            return;
+        }
+        messageText.alpha = Mathf.Clamp01(messageTimer / messageFade);
+    }
+
+    void HideMessage()
+    {
+        messageTimer = 0f;
+        if (messageText != null)
+        {
+            messageText.gameObject.SetActive(false);
+        }
+    }
+
+    // Fallback message text, used when none is assigned in the Inspector
+    TextMeshProUGUI CreateMessageText()
+    {
+        GameObject go = new GameObject("InventoryMessage", typeof(RectTransform));
+        go.layer = inventoryPanel.layer;
+        RectTransform rect = (RectTransform)go.transform;
+        rect.SetParent(inventoryPanel.transform, false);
+        rect.anchorMin = new Vector2(0.5f, 1f);
+        rect.anchorMax = new Vector2(0.5f, 1f);
+        rect.pivot = new Vector2(0.5f, 1f);
+        rect.anchoredPosition = new Vector2(0f, -40f);
+        rect.sizeDelta = new Vector2(1000f, 60f);
+
+        TextMeshProUGUI text = go.AddComponent<TextMeshProUGUI>();
+        text.fontSize = 32f;
+        text.alignment = TextAlignmentOptions.Center;
+        text.raycastTarget = false;
+        return text;
     }
 }

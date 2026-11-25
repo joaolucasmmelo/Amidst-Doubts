@@ -17,6 +17,11 @@ public class ItemActionMenu : MonoBehaviour
     {
         actions.Clear();
         actions.AddRange(available);
+        if (actions.Count > rows.Length)
+        {
+            Debug.LogWarning($"ItemActionMenu has {rows.Length} rows but {actions.Count} actions; add more rows to show them all.");
+            actions.RemoveRange(rows.Length, actions.Count - rows.Length);
+        }
         selectedIndex = 0;
         for(int i = 0; i < rows.Length; i++)
         {
@@ -55,6 +60,7 @@ public class ItemActionMenu : MonoBehaviour
             case ItemAction.Equip: return "Equip";
             case ItemAction.Inspect: return "Inspect";
             case ItemAction.Unequip: return "Unequip";
+            case ItemAction.Combine: return "Combine";
             default: return action.ToString();
         }
     }

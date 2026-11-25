@@ -6,7 +6,9 @@ public enum ItemType
 {
     Other,
     Weapon,
-    Consumable
+    Consumable,
+    // Material whose purpose is to be combined with other items
+    Craftable
 }
 [CreateAssetMenu(fileName = "NewItem", menuName = "Inventory/ItemData")]
 public class ItemData : ScriptableObject
@@ -22,6 +24,10 @@ public class ItemData : ScriptableObject
     [SerializeField] bool stackable;
     [SerializeField, Min(2)] int maxStack = 10;
     [SerializeField] GameObject inspectModel;
+
+    [Header("Combination")]
+    // Recipes only need to be listed on one of the two items
+    [SerializeField] List<ItemCombination> combinations = new List<ItemCombination>();
 
     public bool Stackable => stackable;
 
@@ -49,7 +55,28 @@ public class ItemData : ScriptableObject
         {
             actions.Add(ItemAction.Use);
         }
+        // Always available: items without a recipe just show the "can't be combined" message
+        actions.Add(ItemAction.Combine);
         actions.Add(ItemAction.Inspect);
         return actions;
+    }
+
+    // Looks for a recipe between the two items, checking the recipes of both
+    public static bool TryGetCombination(ItemData a, ItemData b, out ItemCombination combination)
+    {
+        combination = a.FindCombination(b) ?? b.FindCombination(a);
+        return combination != null;
+    }
+
+    ItemCombination FindCombination(ItemData other)
+    {
+        foreach (ItemCombination entry in combinations)
+        {
+            if (entry.With == other && entry.Result != null)
+            {
+                return entry;
+            }
+        }
+        return null;
     }
 }
