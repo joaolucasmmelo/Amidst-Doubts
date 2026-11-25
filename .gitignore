@@ -113,7 +113,3 @@ InitTestScene*.unity*
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
 .vscode/
-
-# Placeholder character (105 MB, over the GitHub limit) - kept local until a slim version exists
-/Assets/_Project/Models/Characters/Hollow Model.fbx
-/Assets/_Project/Models/Characters/Hollow Model.fbx.meta
