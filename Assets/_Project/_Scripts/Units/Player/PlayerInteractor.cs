@@ -13,6 +13,8 @@ public class PlayerInteractor : MonoBehaviour
     public float interactRange;
     public InputActionReference interactAction;
 
+    PlayerGrab grab;
+
     void Start()
     {
         
@@ -30,6 +32,16 @@ public class PlayerInteractor : MonoBehaviour
 
     void Update()
     {
+        // Held by an enemy: Interact is the escape button, not doors
+        if (grab == null)
+        {
+            grab = GetComponentInParent<PlayerGrab>();
+        }
+        if (grab != null && grab.IsGrabbed)
+        {
+            return;
+        }
+
         if (interactAction != null && interactAction.action.WasPressedThisFrame())
         {
             // Create a ray from the interactor source position in the forward direction
@@ -38,7 +50,9 @@ public class PlayerInteractor : MonoBehaviour
             if (Physics.Raycast(r, out RaycastHit hitInfo, interactRange))
             {
                 // Check if the hit object has a component that implements IInteractable
-                if (hitInfo.collider.gameObject.TryGetComponent(out IInteractable interactObject))
+                // Searches parents too, so child colliders (e.g. a door leaf) reach the interactable on the root
+                IInteractable interactObject = hitInfo.collider.GetComponentInParent<IInteractable>();
+                if (interactObject != null)
                 {
                     // Call the Interact method on the interactable object
                     interactObject.Interact();

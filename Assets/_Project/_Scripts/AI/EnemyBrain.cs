@@ -1,0 +1,1459 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.AI;
+
+// Basic enemy behaviour: waits at its spot, chases the player on sight, goes through
+// passages (bashing closed doors open) and attacks in range. Gives up and walks back
+// home when the player has been out of sight for a while or got too far.
+// Movement between rooms follows the room graph, only through rooms of its territory
+[RequireComponent(typeof(NavMeshAgent), typeof(EnemyVision), typeof(EnemyHealth))]
+[RequireComponent(typeof(EnemyTerritory), typeof(EnemyMotor))]
+public class EnemyBrain : MonoBehaviour
+{
+    enum State
+    {
+        Idle,
+        Chase,
+        Attack,
+        Return,
+        // The player left its territory: waits at the passage they went out through
+        Blocked,
+        // Lost the player: checks where they were last seen, then the rooms they likely went to
+        Search
+    }
+
+    enum AttackPhase
+    {
+        Windup,
+        Lunge,
+        // The lunge connected: holding the player until it bites or they break free
+        Grab,
+        Recover
+    }
+
+    // The lunge stops this far (center to center) from a player standing on its line
+    const float LungeStopGap = 0.6f;
+    const float HomeStoppingDistance = 0.1f;
+    // A passage's near side counts as reached at this distance, then the enemy heads across
+    const float SideReachDistance = 0.6f;
+    // Extra gap kept between the enemy's body and the passage frame when crossing
+    const float PassageMargin = 0.05f;
+    // Distance to the passage side that counts as arrived when blocked
+    const float BorderArriveDistance = 0.3f;
+    // Search: how close to a spot counts as there, how far it turns each way while looking around,
+    // and how long it may take to reach a spot before skipping it
+    const float SearchStoppingDistance = 0.5f;
+    const float SearchSweepAngle = 70f;
+    const float SearchSpotTimeout = 15f;
+    // Slack added to the stopping distance when checking arrival
+    const float ArriveSlack = 0.3f;
+
+    [SerializeField] EnemyData data;
+    [Tooltip("In Play, draws the state, room and current path in the Scene view (Gizmos on)")]
+    [SerializeField] bool showDebug;
+
+    NavMeshAgent agent;
+    EnemyMotor motor;
+    EnemyVision vision;
+    EnemyHealth health;
+    EnemyAnimator enemyAnimator;
+    EnemyTerritory territory;
+
+    // A leg gave out: on the floor for good, crawling (same states, slower, lower, shorter reach)
+    bool crawling;
+    PlayerController player;
+    Collider playerCollider;
+    IDamageable playerDamageable;
+
+    State state;
+    Vector3 homePosition;
+    Quaternion homeRotation;
+    Vector3 lastKnownPosition;
+    float lastSeenTime;
+    float nextAttackTime;
+    AttackPhase attackPhase;
+    float attackPhaseStart;
+    Vector3 lungeDirection;
+    float lungeCovered;
+    bool attackHit;
+    // This attack's wind-up and lunge length (the individual's tempo and a per-attack variation)
+    float attackTimeScale = 1f;
+    float windupTime;
+    float lungeTime;
+    AudioSource voice;
+    PlayerGrab playerGrab;
+    // This grab's bite already did its damage
+    bool grabBit;
+    // The camera of a grabbed player looks at this
+    Transform headBone;
+    bool traversingLink;
+    // The player is past a passage this enemy can't cross: it waits there until the player changes room
+    bool heldAtBorder;
+    Room heldTargetRoom;
+
+    // Blocked state: passage the player left through and the side of it inside the territory
+    Passage blockedPassage;
+    Vector3 blockedSidePoint;
+    bool blockedArrived;
+    float blockedUntil;
+    float nextBashTime;
+
+    // Search state: spot being checked, room the next guess starts from and rooms already checked
+    Vector3 searchSpot;
+    bool searchLooking;
+    float searchLookStart;
+    float searchBaseYaw;
+    float searchSpotDeadline;
+    int searchRoomsLeft;
+    bool searchGuessed;
+    Room searchFromRoom;
+    readonly HashSet<Room> searchedRooms = new();
+    // Where the player was heading when last seen (guesses the room they went to)
+    Vector3 lastSeenVelocity;
+
+    // Last room the enemy was seen in (kept while crossing spots without a room)
+    Room currentRoom;
+    bool insideTerritory = true;
+    bool crossesZones;
+    int borderArea = -1;
+    int fullAreaMask;
+
+    // Current walking leg: a passage side or the final target
+    Vector3 legDestination;
+    bool hasLeg;
+    bool onFinalLeg;
+    // Passage it already reached and is now heading across
+    Passage crossing;
+
+    // Running coroutine walking across a link, so a door can cancel it
+    Coroutine traversal;
+
+    static readonly List<EnemyBrain> all = new();
+
+    // Every active enemy (doors use it to stop at or push enemies in the doorway)
+    public static IReadOnlyList<EnemyBrain> All => all;
+    public EnemyData Data => data;
+    public EnemyTerritory Territory => territory;
+    public float BodyRadius => agent != null ? agent.radius : 0.5f;
+    // Result of this frame's vision check (other components read it instead of casting again)
+    public bool SeesPlayer { get; private set; }
+    // In the middle of an attack (wind-up, lunge or recovery); EnemyAnimator plays the attack clip
+    public bool IsAttacking => state == State.Attack;
+    // How much longer than EnemyData this attack's wind-up and lunge take (the clip plays slower by it)
+    public float AttackTimeScale => attackTimeScale;
+    // Holding the player (EnemyAnimator plays the bite)
+    public bool IsGrabbing => state == State.Attack && attackPhase == AttackPhase.Grab;
+
+    void OnEnable()
+    {
+        all.Add(this);
+    }
+
+    void OnDisable()
+    {
+        all.Remove(this);
+        // Never leaves the player stuck if it dies or is turned off mid-grab
+        ReleaseGrab(Vector3.zero);
+    }
+
+    void Awake()
+    {
+        if (data == null)
+        {
+            Debug.LogError($"{name} has no EnemyData assigned", this);
+            enabled = false;
+            return;
+        }
+
+        agent = GetComponent<NavMeshAgent>();
+        vision = GetComponent<EnemyVision>();
+        vision.Setup(data);
+        health = GetComponent<EnemyHealth>();
+        health.Setup(data);
+        health.Crippled += OnCrippled;
+        health.Damaged += OnDamaged;
+        enemyAnimator = GetComponent<EnemyAnimator>();
+
+        // Enemies placed before territories existed don't have the component yet
+        Animator modelAnimator = GetComponentInChildren<Animator>();
+        headBone = modelAnimator != null && modelAnimator.isHuman ? modelAnimator.GetBoneTransform(HumanBodyBones.Head) : null;
+
+        territory = GetComponent<EnemyTerritory>();
+        if (territory == null)
+        {
+            territory = gameObject.AddComponent<EnemyTerritory>();
+        }
+
+        // Body movement (slow turns, forward-only walking); prefabs made before it get one here
+        motor = GetComponent<EnemyMotor>();
+        if (motor == null)
+        {
+            motor = gameObject.AddComponent<EnemyMotor>();
+        }
+
+        // Each individual walks at its own pace (procedural legs adapt to any speed)
+        EnemyLegs legs = GetComponent<EnemyLegs>();
+        agent.speed = data.moveSpeed * (legs != null ? legs.Gait.speedScale : 1f);
+        // Links are traversed by hand so doors can be checked first
+        agent.autoTraverseOffMeshLink = false;
+    }
+
+    void Start()
+    {
+        homePosition = transform.position;
+        homeRotation = transform.rotation;
+
+        // Spawned outside a manually set home room: home is that room's center instead
+        Room home = territory.HomeRoom;
+        Room spawnRoom = RoomAt(transform.position);
+        if (home != null && spawnRoom != home
+            && NavMesh.SamplePosition(home.GetSeedPoint(), out NavMeshHit hit, 2f, NavMesh.AllAreas))
+        {
+            homePosition = hit.position;
+        }
+
+        fullAreaMask = agent.areaMask;
+        borderArea = NavMesh.GetAreaFromName(Map.ZoneBorderArea);
+        crossesZones = territory.CrossesZones();
+        currentRoom = spawnRoom;
+        insideTerritory = currentRoom == null || territory.Contains(currentRoom);
+        ApplyAreaMask();
+
+        player = FindFirstObjectByType<PlayerController>();
+        if (player != null)
+        {
+            // The CharacterController is the player's real collider (the prefab also has a disabled capsule)
+            playerCollider = player.GetComponent<CharacterController>();
+            playerDamageable = player.GetComponent<IDamageable>();
+
+            // Grabs need the player side; added here if the prefab lacks it
+            playerGrab = player.GetComponent<PlayerGrab>();
+            if (playerGrab == null)
+            {
+                playerGrab = player.gameObject.AddComponent<PlayerGrab>();
+            }
+
+            // Without a history enemies can't tell where the player left; added here if the prefab lacks it
+            if (player.GetComponent<PassageHistory>() == null)
+            {
+                player.gameObject.AddComponent<PassageHistory>();
+            }
+        }
+
+        if (!insideTerritory)
+        {
+            GoHome();
+        }
+    }
+
+    void Update()
+    {
+        // Lies still while the fall plays
+        if (IsFalling)
+        {
+            return;
+        }
+
+        if (traversingLink)
+        {
+            return;
+        }
+
+        if (agent.isOnOffMeshLink)
+        {
+            traversal = StartCoroutine(TraverseLink());
+            return;
+        }
+
+        UpdateCurrentRoom();
+
+        bool seesPlayer = vision.CanSee(playerCollider);
+        if (seesPlayer)
+        {
+            Vector3 position = player.transform.position;
+            if (SeesPlayer && Time.deltaTime > 0f)
+            {
+                Vector3 velocity = (position - lastKnownPosition) / Time.deltaTime;
+                velocity.y = 0f;
+                lastSeenVelocity = Vector3.Lerp(lastSeenVelocity, velocity, 0.2f);
+            }
+            else
+            {
+                lastSeenVelocity = Vector3.zero;
+            }
+            lastKnownPosition = position;
+            lastSeenTime = Time.time;
+        }
+        SeesPlayer = seesPlayer;
+
+        switch (state)
+        {
+            case State.Idle:
+                UpdateIdle(seesPlayer);
+                break;
+            case State.Chase:
+                UpdateChase(seesPlayer);
+                break;
+            case State.Attack:
+                UpdateAttack(seesPlayer);
+                break;
+            case State.Return:
+                UpdateReturn(seesPlayer);
+                break;
+            case State.Blocked:
+                UpdateBlocked(seesPlayer);
+                break;
+            case State.Search:
+                UpdateSearch(seesPlayer);
+                break;
+        }
+    }
+
+    // ========================================================
+    // STATES
+    // ========================================================
+
+    void UpdateIdle(bool seesPlayer)
+    {
+        if (seesPlayer && CanChase())
+        {
+            StartChase();
+            return;
+        }
+        motor.FaceDirection(homeRotation * Vector3.forward);
+    }
+
+    void UpdateChase(bool seesPlayer)
+    {
+        if (seesPlayer && InAttackRange())
+        {
+            if (Time.time >= nextAttackTime && FacesPlayer())
+            {
+                StartAttack();
+                return;
+            }
+            // Close enough: turns to face the player (and waits for the cooldown) before attacking
+            StopMoving();
+            FaceTowards(player.transform.position);
+            return;
+        }
+
+        if (TooFar() || !CanChase())
+        {
+            GoHome();
+            return;
+        }
+
+        // Out of sight for a while (also while held at a border): go look for them
+        if (!seesPlayer && Time.time - lastSeenTime > data.loseInterestTime)
+        {
+            StartSearch();
+            return;
+        }
+
+        // Player in a room it can't enter: wait at the passage they left through
+        Room playerRoom = RoomAt(lastKnownPosition);
+        if (playerRoom != null && !CanEnter(playerRoom) && TryStartBlocked())
+        {
+            return;
+        }
+
+        if (heldAtBorder)
+        {
+            // Waits at the edge until the player moves to another room
+            if (RoomAt(lastKnownPosition) == heldTargetRoom)
+            {
+                StopMoving();
+                if (seesPlayer)
+                {
+                    FaceTowards(player.transform.position);
+                }
+                return;
+            }
+            heldAtBorder = false;
+        }
+
+        if (!TravelTo(lastKnownPosition, AttackRange * 0.8f, true))
+        {
+            // No allowed way toward the player: wait here
+            HoldAtBorder();
+            return;
+        }
+
+        // Reached the last spot the player was seen at and they're gone: search from here
+        if (!seesPlayer && Arrived())
+        {
+            StartSearch();
+        }
+    }
+
+    // ========================================================
+    // ATTACK
+    // ========================================================
+
+    // Lunge in three phases. Wind-up: stops and keeps turning toward the player at its slow pace (the
+    // warning). Lunge: the direction locks where the body faces and it throws itself forward; it hits
+    // only if, during the hit window, the player is within reach and inside a narrow angle of that
+    // direction, so stepping aside during the wind-up dodges it. Recover: stuck in place, longer after
+    // a miss. Then back to the chase (attacks again after attackCooldown)
+    void StartAttack()
+    {
+        state = State.Attack;
+        StopMoving();
+        attackHit = false;
+
+        // Each individual has its own tempo, and no two attacks take quite the same time
+        EnemyLegs legs = GetComponent<EnemyLegs>();
+        GaitProfile gait = legs != null ? legs.Gait : null;
+        float tempo = gait != null && gait.attackTempo > 0.01f ? gait.attackTempo : 1f;
+        float irregular = gait != null ? 1f + gait.attackIrregularity * legs.RandomSpread() : 1f;
+        attackTimeScale = irregular / tempo;
+        windupTime = data.attackWindupTime * attackTimeScale;
+        lungeTime = data.attackLungeTime * attackTimeScale;
+
+        Growl(legs, gait);
+        BeginAttackPhase(AttackPhase.Windup);
+    }
+
+    // A random growl from EnemyData at the start of the wind-up, in this individual's voice
+    void Growl(EnemyLegs legs, GaitProfile gait)
+    {
+        AudioClip[] growls = data.attackGrowls;
+        if (growls == null || growls.Length == 0)
+        {
+            return;
+        }
+        if (voice == null)
+        {
+            voice = GetComponent<AudioSource>();
+            if (voice == null)
+            {
+                voice = gameObject.AddComponent<AudioSource>();
+            }
+            voice.playOnAwake = false;
+            voice.spatialBlend = 1f;
+            voice.rolloffMode = AudioRolloffMode.Linear;
+            voice.minDistance = 1f;
+        }
+        voice.maxDistance = data.growlDistance;
+
+        float pick = legs != null ? (legs.RandomSpread() + 1f) * 0.5f : Random.value;
+        AudioClip growl = growls[Mathf.Clamp(Mathf.FloorToInt(pick * growls.Length), 0, growls.Length - 1)];
+        if (growl == null)
+        {
+            return;
+        }
+        float pitchJitter = legs != null ? 1f + 0.05f * legs.RandomSpread() : 1f;
+        voice.pitch = (gait != null ? gait.voicePitch : 1f) * pitchJitter;
+        voice.PlayOneShot(growl, data.growlVolume);
+    }
+
+    void BeginAttackPhase(AttackPhase phase)
+    {
+        attackPhase = phase;
+        attackPhaseStart = Time.time;
+    }
+
+    void UpdateAttack(bool seesPlayer)
+    {
+        float elapsed = Time.time - attackPhaseStart;
+        switch (attackPhase)
+        {
+            case AttackPhase.Windup:
+                FaceTowards(player.transform.position);
+                if (elapsed >= windupTime)
+                {
+                    lungeDirection = Flat(transform.forward).normalized;
+                    lungeCovered = 0f;
+                    BeginAttackPhase(AttackPhase.Lunge);
+                }
+                break;
+
+            case AttackPhase.Lunge:
+                UpdateLunge(elapsed);
+                break;
+
+            case AttackPhase.Grab:
+                UpdateGrab(elapsed);
+                break;
+
+            case AttackPhase.Recover:
+                float recover = attackHit ? data.attackRecoverTime : data.attackMissRecoverTime;
+                if (elapsed >= recover)
+                {
+                    nextAttackTime = Time.time + data.attackCooldown;
+                    StartChase();
+                }
+                break;
+        }
+    }
+
+    void UpdateLunge(float elapsed)
+    {
+        float t = lungeTime > 0f ? Mathf.Clamp01(elapsed / lungeTime) : 1f;
+        float distance = crawling ? data.crawlLungeDistance : data.attackLungeDistance;
+        // Heavy body: speeds up from standing, brakes at the end (peaks at 1.5x the average speed)
+        float covered = distance * Mathf.SmoothStep(0f, 1f, t);
+        float step = covered - lungeCovered;
+        lungeCovered = covered;
+
+        // Never runs into the player: stops short when they're right on its line
+        Vector3 toPlayer = Flat(player.transform.position - transform.position);
+        float along = Vector3.Dot(toPlayer, lungeDirection);
+        float aside = (toPlayer - lungeDirection * along).magnitude;
+        if (along > 0f && aside < LungeStopGap)
+        {
+            step = Mathf.Min(step, Mathf.Max(0f, along - LungeStopGap));
+        }
+        if (step > 0f)
+        {
+            agent.Move(lungeDirection * step);
+        }
+
+        if (!attackHit && t >= data.attackHitStart && t <= data.attackHitEnd && PlayerInHitZone())
+        {
+            attackHit = true;
+            // Standing, it grabs instead of hitting (unless someone already holds the player)
+            if (data.grabOnHit && !crawling && playerGrab != null
+                && playerGrab.TryGrab(this, transform, headBone, data.grabHoldDistance))
+            {
+                grabBit = false;
+                BeginAttackPhase(AttackPhase.Grab);
+                return;
+            }
+            // Useless arms hit weaker
+            playerDamageable?.TakeDamage(data.attackDamage * health.AttackScale);
+        }
+
+        if (t >= 1f)
+        {
+            BeginAttackPhase(AttackPhase.Recover);
+        }
+    }
+
+    // Holds the player in front of it (PlayerGrab pulls them in and turns their view to its face). The
+    // player breaking free = let go and stuck in the long miss recovery; time up = bite, then let go.
+    // Either way the player is shoved back
+    void UpdateGrab(float elapsed)
+    {
+        StopMoving();
+        FaceTowards(player.transform.position);
+
+        if (playerGrab == null || !playerGrab.IsGrabbed)
+        {
+            attackHit = false;
+            BeginAttackPhase(AttackPhase.Recover);
+            return;
+        }
+
+        Vector3 away = Flat(player.transform.position - transform.position);
+        Vector3 shove = (away.sqrMagnitude > 0.0001f ? away.normalized : transform.forward) * data.grabReleasePush;
+
+        // One press of Interact breaks free: let go and stuck in the long miss recovery (if it came
+        // before the teeth landed, the player got away unhurt)
+        if (playerGrab.BrokeFree)
+        {
+            ReleaseGrab(shove);
+            attackHit = grabBit;
+            BeginAttackPhase(AttackPhase.Recover);
+            return;
+        }
+
+        if (!grabBit && elapsed >= data.grabBiteDelay)
+        {
+            grabBit = true;
+            // The bite doesn't care about useless arms (same mouth)
+            playerDamageable?.TakeDamage(data.grabBiteDamage);
+        }
+
+        // Holds on until the bite animation ends (or grabMaxTime without one)
+        bool animationDone = enemyAnimator != null && enemyAnimator.HasBiteAnimation ? enemyAnimator.BiteFinished : elapsed >= data.grabBiteDelay;
+        if ((grabBit && animationDone) || elapsed >= data.grabMaxTime)
+        {
+            ReleaseGrab(shove);
+            attackHit = true;
+            BeginAttackPhase(AttackPhase.Recover);
+        }
+    }
+
+    void ReleaseGrab(Vector3 shove)
+    {
+        if (playerGrab != null && playerGrab.IsGrabbed)
+        {
+            // Does nothing if another enemy is the one holding them
+            playerGrab.Release(this, shove);
+        }
+    }
+
+    bool PlayerInHitZone()
+    {
+        Vector3 toPlayer = Flat(player.transform.position - transform.position);
+        float reach = crawling ? data.crawlAttackRange : data.attackReach;
+        return toPlayer.magnitude <= reach
+            && (toPlayer.sqrMagnitude < 0.0001f || Vector3.Angle(lungeDirection, toPlayer) <= data.attackHitAngle);
+    }
+
+    // Body already turned toward the player (a slow turner must aim before it lunges)
+    bool FacesPlayer()
+    {
+        Vector3 toPlayer = Flat(player.transform.position - transform.position);
+        return toPlayer.sqrMagnitude < 0.0001f || Vector3.Angle(Flat(transform.forward), toPlayer) <= data.attackStartAngle;
+    }
+
+    static Vector3 Flat(Vector3 vector)
+    {
+        return new Vector3(vector.x, 0f, vector.z);
+    }
+
+    void UpdateReturn(bool seesPlayer)
+    {
+        if (seesPlayer && CanChase())
+        {
+            StartChase();
+            return;
+        }
+
+        if (!TravelTo(homePosition, HomeStoppingDistance))
+        {
+            StopMoving();
+            state = State.Idle;
+            return;
+        }
+
+        if (onFinalLeg && !agent.pathPending && agent.remainingDistance <= HomeStoppingDistance)
+        {
+            StopMoving();
+            state = State.Idle;
+        }
+    }
+
+    void StartChase()
+    {
+        ReleaseGrab(Vector3.zero);
+        state = State.Chase;
+    }
+
+    // Walks to the inner side of the passage the player last left the territory through, then
+    // bashes it if it's a closed door (real damage only with permission) or just watches.
+    // Never crosses. Goes home after borderWaitTime, chases again if the player comes back in
+    void UpdateBlocked(bool seesPlayer)
+    {
+        Room playerRoom = RoomAt(lastKnownPosition);
+        if (playerRoom == null || CanEnter(playerRoom))
+        {
+            EndBlocked();
+            StartChase();
+            return;
+        }
+
+        if (seesPlayer && InAttackRange() && Time.time >= nextAttackTime && FacesPlayer())
+        {
+            EndBlocked();
+            StartAttack();
+            return;
+        }
+
+        if (!blockedArrived)
+        {
+            if (!TravelTo(blockedSidePoint, HomeStoppingDistance))
+            {
+                GoHome();
+                return;
+            }
+            if (onFinalLeg && !agent.pathPending && agent.remainingDistance <= BorderArriveDistance)
+            {
+                blockedArrived = true;
+                blockedUntil = Time.time + data.borderWaitTime;
+                StopMoving();
+            }
+            return;
+        }
+
+        if (Time.time >= blockedUntil)
+        {
+            GoHome();
+            return;
+        }
+
+        FaceTowards(seesPlayer ? player.transform.position : blockedPassage.transform.position);
+
+        if (blockedPassage is Door door && !door.IsOpen && Time.time >= nextBashTime && door.TryStartBashing(this))
+        {
+            nextBashTime = Time.time + data.bashCooldown;
+            door.Bash(this, CanUse(door) ? data.doorDamage : 0f);
+        }
+    }
+
+    bool TryStartBlocked()
+    {
+        PassageHistory history = PassageHistory.Instance;
+        if (history == null || Map.Instance == null || !history.TryGetLastExit(CanEnter, out PassageCrossing exit))
+        {
+            return false;
+        }
+
+        RoomConnection connection = Map.Instance.GetConnection(exit.passage);
+        if (connection == null)
+        {
+            return false;
+        }
+        Transform side = connection.roomA == exit.fromRoom ? exit.passage.SideA : exit.passage.SideB;
+        if (side == null)
+        {
+            return false;
+        }
+
+        state = State.Blocked;
+        heldAtBorder = false;
+        blockedPassage = exit.passage;
+        blockedSidePoint = side.position;
+        blockedArrived = false;
+        return true;
+    }
+
+    void EndBlocked()
+    {
+        if (blockedPassage is Door door)
+        {
+            door.StopBashing(this);
+        }
+        blockedPassage = null;
+        blockedArrived = false;
+    }
+
+    void HoldAtBorder()
+    {
+        heldAtBorder = true;
+        heldTargetRoom = RoomAt(lastKnownPosition);
+        StopMoving();
+    }
+
+    void GoHome()
+    {
+        EndBlocked();
+        state = State.Return;
+        heldAtBorder = false;
+        if (!TravelTo(homePosition, HomeStoppingDistance))
+        {
+            Debug.LogWarning($"{name} found no allowed route home from '{(currentRoom != null ? currentRoom.name : "-")}'", this);
+            StopMoving();
+            state = State.Idle;
+        }
+    }
+
+    // ========================================================
+    // SEARCH
+    // ========================================================
+
+    // Walks to where the player was last seen and looks around. Then checks searchRooms rooms:
+    // first the one the player was heard leaving to (crossed a passage within trailTime of being
+    // lost), else the neighbour they were heading toward, then random unchecked neighbours.
+    // Sees the player = chase again. Nothing left to check = home
+    void StartSearch()
+    {
+        EndBlocked();
+        heldAtBorder = false;
+        state = State.Search;
+        searchedRooms.Clear();
+        searchRoomsLeft = Mathf.Max(0, data.searchRooms);
+        searchGuessed = false;
+        searchFromRoom = RoomAt(lastKnownPosition);
+        if (searchFromRoom == null)
+        {
+            searchFromRoom = currentRoom;
+        }
+        if (searchFromRoom != null)
+        {
+            searchedRooms.Add(searchFromRoom);
+        }
+        BeginSearchSpot(lastKnownPosition);
+    }
+
+    void UpdateSearch(bool seesPlayer)
+    {
+        if (seesPlayer && CanChase())
+        {
+            StartChase();
+            return;
+        }
+        if (TooFar())
+        {
+            GoHome();
+            return;
+        }
+
+        if (!searchLooking)
+        {
+            if (Time.time > searchSpotDeadline || !TravelTo(searchSpot, SearchStoppingDistance))
+            {
+                NextSearchSpot();
+                return;
+            }
+            if (Arrived())
+            {
+                StopMoving();
+                searchLooking = true;
+                searchLookStart = Time.time;
+                searchBaseYaw = transform.eulerAngles.y;
+            }
+            return;
+        }
+
+        // Looks right, back, left and back again over searchLookTime
+        float t = (Time.time - searchLookStart) / Mathf.Max(0.1f, data.searchLookTime);
+        if (t >= 1f)
+        {
+            NextSearchSpot();
+            return;
+        }
+        Quaternion look = Quaternion.Euler(0f, searchBaseYaw + SearchSweepAngle * Mathf.Sin(t * Mathf.PI * 2f), 0f);
+        motor.FaceDirection(look * Vector3.forward);
+    }
+
+    void BeginSearchSpot(Vector3 spot)
+    {
+        searchSpot = spot;
+        searchLooking = false;
+        searchSpotDeadline = Time.time + SearchSpotTimeout;
+    }
+
+    void NextSearchSpot()
+    {
+        if (searchRoomsLeft <= 0 || searchFromRoom == null || Map.Instance == null)
+        {
+            GoHome();
+            return;
+        }
+
+        bool firstGuess = !searchGuessed;
+        searchGuessed = true;
+
+        if (firstGuess && TryGetTrail(out PassageCrossing trail))
+        {
+            if (!CanEnter(trail.toRoom))
+            {
+                // Heard them leave its territory: believes they're over there and waits at that passage
+                lastKnownPosition = RoomPoint(trail.toRoom);
+                if (!TryStartBlocked())
+                {
+                    GoHome();
+                }
+                return;
+            }
+            if (CanUse(trail.passage) && !searchedRooms.Contains(trail.toRoom))
+            {
+                VisitSearchRoom(trail.toRoom);
+                return;
+            }
+        }
+
+        RoomConnection next = PickSearchConnection(firstGuess);
+        if (next == null)
+        {
+            GoHome();
+            return;
+        }
+        VisitSearchRoom(next.GetOtherRoom(searchFromRoom));
+    }
+
+    void VisitSearchRoom(Room room)
+    {
+        searchRoomsLeft--;
+        searchedRooms.Add(room);
+        searchFromRoom = room;
+        BeginSearchSpot(RoomPoint(room));
+    }
+
+    // Player went from the room they were lost in through a passage shortly after being lost
+    bool TryGetTrail(out PassageCrossing trail)
+    {
+        trail = default;
+        PassageHistory history = PassageHistory.Instance;
+        if (history == null)
+        {
+            return false;
+        }
+
+        // Oldest first: the first crossing after being lost is the one out of that room
+        IReadOnlyList<PassageCrossing> crossings = history.Crossings;
+        for (int i = 0; i < crossings.Count; i++)
+        {
+            PassageCrossing crossing = crossings[i];
+            if (crossing.passage != null && crossing.toRoom != null && crossing.fromRoom == searchFromRoom
+                && crossing.time >= lastSeenTime - 0.5f && crossing.time <= lastSeenTime + data.trailTime)
+            {
+                trail = crossing;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Unchecked neighbour it may go to. The first guess favours the passage the player was heading toward
+    RoomConnection PickSearchConnection(bool firstGuess)
+    {
+        Vector3 heading = firstGuess && lastSeenVelocity.sqrMagnitude > 0.25f ? lastSeenVelocity.normalized : Vector3.zero;
+        RoomConnection best = null;
+        float bestScore = float.MinValue;
+
+        foreach (RoomConnection connection in Map.Instance.GetConnections(searchFromRoom))
+        {
+            if (connection.passage == null)
+            {
+                continue;
+            }
+            Room other = connection.GetOtherRoom(searchFromRoom);
+            if (other == null || searchedRooms.Contains(other) || !CanEnter(other) || !CanUse(connection.passage))
+            {
+                continue;
+            }
+
+            float score = Random.value;
+            if (heading != Vector3.zero)
+            {
+                Vector3 toPassage = connection.passage.transform.position - lastKnownPosition;
+                toPassage.y = 0f;
+                if (toPassage.sqrMagnitude > 0.01f)
+                {
+                    score += 2f * Vector3.Dot(toPassage.normalized, heading);
+                }
+            }
+
+            if (score > bestScore)
+            {
+                bestScore = score;
+                best = connection;
+            }
+        }
+        return best;
+    }
+
+    // A walkable point inside the room (its seed can be mid-air at the center of its colliders)
+    Vector3 RoomPoint(Room room)
+    {
+        Vector3 seed = room.GetSeedPoint();
+        if (NavMesh.SamplePosition(seed, out NavMeshHit hit, 3f, NavMesh.AllAreas) && RoomAt(hit.position) == room)
+        {
+            return hit.position;
+        }
+        return seed;
+    }
+
+    bool InAttackRange()
+    {
+        Vector3 offset = player.transform.position - transform.position;
+        offset.y = 0f;
+        return offset.magnitude <= AttackRange;
+    }
+
+    float AttackRange => crawling ? data.crawlAttackRange : data.attackRange;
+    bool IsFalling => crawling && enemyAnimator != null && enemyAnimator.IsFalling;
+
+    // ========================================================
+    // CRAWLING
+    // ========================================================
+
+    // Every hit slows it down for a moment (stacks), walking or crawling
+    void OnDamaged(BodyPart part, float damage, Vector3 point, Vector3 direction)
+    {
+        motor.Slow(data.hitSlow, data.hitSlowMax, data.hitSlowRecovery);
+    }
+
+    // A leg gave out: falls (procedural legs and body hand over to the fall and crawl clips) and from
+    // then on crawls: slower, sees from the floor, shorter reach, low movement capsule
+    void OnCrippled(BodyPart part)
+    {
+        if (crawling || (part != BodyPart.LeftLeg && part != BodyPart.RightLeg))
+        {
+            return;
+        }
+        crawling = true;
+
+        // A link being crossed finishes after the fall (MoveStraight waits)
+        if (!traversingLink)
+        {
+            StopMoving();
+        }
+        motor.ResetMotion();
+        // A fall cancels the attack
+        if (state == State.Attack)
+        {
+            StartChase();
+        }
+
+        EnemyLegs legs = GetComponent<EnemyLegs>();
+        if (legs != null)
+        {
+            legs.Release();
+        }
+        EnemyBody body = GetComponent<EnemyBody>();
+        if (body != null)
+        {
+            body.Release();
+        }
+
+        agent.speed = data.crawlSpeed * (legs != null ? legs.Gait.speedScale : 1f);
+        vision.SetEyeHeight(data.crawlEyeHeight);
+
+        CapsuleCollider capsule = GetComponent<CapsuleCollider>();
+        if (capsule != null)
+        {
+            float height = data.crawlColliderHeight;
+            capsule.direction = 1;
+            capsule.radius = Mathf.Min(capsule.radius, height * 0.5f);
+            capsule.height = height;
+            capsule.center = new Vector3(0f, height * 0.5f - agent.baseOffset, 0f);
+        }
+
+        if (enemyAnimator != null)
+        {
+            enemyAnimator.Fall();
+        }
+    }
+
+    bool TooFar()
+    {
+        return (player.transform.position - transform.position).sqrMagnitude > data.giveUpDistance * data.giveUpDistance;
+    }
+
+    // On the final leg and at its end
+    bool Arrived()
+    {
+        return onFinalLeg && !agent.pathPending && agent.remainingDistance <= agent.stoppingDistance + ArriveSlack;
+    }
+
+    // Turns in place at the motor's pace (call every frame while it should keep facing the point)
+    void FaceTowards(Vector3 point)
+    {
+        motor.FacePoint(point);
+    }
+
+    // ========================================================
+    // TERRITORY
+    // ========================================================
+
+    static Room RoomAt(Vector3 point)
+    {
+        return Map.Instance != null ? Map.Instance.GetRoomAt(point) : null;
+    }
+
+    void UpdateCurrentRoom()
+    {
+        Room room = RoomAt(transform.position);
+        if (room != null)
+        {
+            currentRoom = room;
+        }
+
+        bool inside = currentRoom == null || territory.Contains(currentRoom);
+        if (inside != insideTerritory)
+        {
+            insideTerritory = inside;
+            ApplyAreaMask();
+        }
+    }
+
+    // Border links are hidden from enemies kept in one zone, except while they are outside
+    // their territory and need any way back
+    void ApplyAreaMask()
+    {
+        if (borderArea < 0)
+        {
+            return;
+        }
+        bool needsBorders = crossesZones || !insideTerritory;
+        agent.areaMask = needsBorders ? fullAreaMask : fullAreaMask & ~(1 << borderArea);
+    }
+
+    // Inside its territory: only territory rooms. Outside it: anything not blocked, so it can
+    // always walk back. The territory only stops it from leaving, never from coming back.
+    // A spot without a room (prop tops, gaps) is always allowed
+    bool CanEnter(Room room)
+    {
+        if (room == null)
+        {
+            return true;
+        }
+        return insideTerritory ? territory.Contains(room) : !territory.IsBlocked(room);
+    }
+
+    bool CanUse(Passage passage)
+    {
+        return passage.Allows(data);
+    }
+
+    // Outside its territory it only chases a player that is in its territory or in its own room
+    bool CanChase()
+    {
+        if (insideTerritory)
+        {
+            return true;
+        }
+        Room playerRoom = RoomAt(lastKnownPosition);
+        return playerRoom == null || playerRoom == currentRoom || territory.Contains(playerRoom);
+    }
+
+    // ========================================================
+    // MOVEMENT
+    // ========================================================
+
+    // Walks toward a point room by room, only through rooms it may enter. When the point is in a room
+    // it can't enter, it walks up to the passage into that room (and the link check stops it there).
+    // Returns false when no allowed route exists. walkUpToForbidden: with no allowed route, still walk up to a
+    // passage it may not use (chasing). Going home never does, or it would bash that passage forever
+    bool TravelTo(Vector3 target, float stoppingDistance, bool walkUpToForbidden = false)
+    {
+        Map map = Map.Instance;
+        Room targetRoom = RoomAt(target);
+        if (map == null || currentRoom == null || targetRoom == null || targetRoom == currentRoom)
+        {
+            SetLeg(target, stoppingDistance, true);
+            return true;
+        }
+
+        // Forbidden passages are avoided. With no other way it still walks up to one (and stops there)
+        List<RoomConnection> route = map.FindRoute(currentRoom, targetRoom, CanEnter, true, CanUse);
+        if (route == null && walkUpToForbidden)
+        {
+            route = map.FindRoute(currentRoom, targetRoom, CanEnter, true);
+        }
+        if (route == null || route.Count == 0)
+        {
+            return false;
+        }
+
+        RoomConnection next = route[0];
+        bool fromSideA = next.roomA == currentRoom;
+        Transform near = fromSideA ? next.passage.SideA : next.passage.SideB;
+        Transform far = fromSideA ? next.passage.SideB : next.passage.SideA;
+
+        // Reaches this side first, so the path can't sneak through a different passage.
+        // Once reached it keeps heading across, even if it drifts a bit away from the side point
+        if (crossing != next.passage)
+        {
+            Vector3 offset = near.position - transform.position;
+            offset.y = 0f;
+            if (offset.magnitude <= SideReachDistance)
+            {
+                crossing = next.passage;
+            }
+        }
+        SetLeg(crossing == next.passage ? far.position : near.position, 0f, false);
+        return true;
+    }
+
+    void SetLeg(Vector3 destination, float stoppingDistance, bool final)
+    {
+        onFinalLeg = final;
+        agent.stoppingDistance = stoppingDistance;
+        // Only repaths when the destination actually moved
+        if (!hasLeg || (legDestination - destination).sqrMagnitude > 0.01f || (!agent.hasPath && !agent.pathPending))
+        {
+            legDestination = destination;
+            hasLeg = true;
+            agent.SetDestination(destination);
+        }
+    }
+
+    void StopMoving()
+    {
+        hasLeg = false;
+        crossing = null;
+        onFinalLeg = false;
+        agent.ResetPath();
+    }
+
+#if UNITY_EDITOR
+    // Show Debug, in Play: state and room above the head, cyan = NavMesh path of the current leg,
+    // sphere = leg destination (yellow = passage side, red = final target)
+    // Hit zone on the floor: yellow while winding up (still turning), red during the lunge (locked; brighter
+    // in the hit window), gray while recovering
+    void DrawAttackZone()
+    {
+        Vector3 direction = attackPhase == AttackPhase.Windup ? Flat(transform.forward).normalized : lungeDirection;
+        if (direction.sqrMagnitude < 0.0001f)
+        {
+            return;
+        }
+        float reach = crawling ? data.crawlAttackRange : data.attackReach;
+        Color color = Color.gray;
+        if (attackPhase == AttackPhase.Windup)
+        {
+            color = Color.yellow;
+        }
+        else if (attackPhase == AttackPhase.Lunge)
+        {
+            float t = lungeTime > 0f ? (Time.time - attackPhaseStart) / lungeTime : 1f;
+            color = t >= data.attackHitStart && t <= data.attackHitEnd ? Color.red : new Color(1f, 0.5f, 0f);
+        }
+        Vector3 center = transform.position - Vector3.up * (agent.baseOffset - 0.05f);
+        Vector3 from = Quaternion.AngleAxis(-data.attackHitAngle, Vector3.up) * direction;
+        UnityEditor.Handles.color = new Color(color.r, color.g, color.b, 0.35f);
+        UnityEditor.Handles.DrawSolidArc(center, Vector3.up, from, data.attackHitAngle * 2f, reach);
+        UnityEditor.Handles.color = color;
+        UnityEditor.Handles.DrawWireArc(center, Vector3.up, from, data.attackHitAngle * 2f, reach);
+    }
+
+    void OnDrawGizmos()
+    {
+        if (!showDebug || !Application.isPlaying || agent == null)
+        {
+            return;
+        }
+
+        string roomName = currentRoom != null ? currentRoom.name : "-";
+        string flags = (heldAtBorder ? " HELD" : "") + (insideTerritory ? "" : " OUTSIDE") + (traversingLink ? " LINK" : "")
+            + (state == State.Search ? (searchLooking ? " LOOK" : "") + $" ({searchRoomsLeft} left)" : "")
+            + (state == State.Attack ? $" {attackPhase}" + (attackHit ? " HIT" : "") : "")
+            + (crawling ? " CRAWL" : "");
+        if (state == State.Search)
+        {
+            Gizmos.color = Color.magenta;
+            Gizmos.DrawWireSphere(searchSpot, 0.4f);
+        }
+        if (state == State.Attack)
+        {
+            DrawAttackZone();
+        }
+        UnityEditor.Handles.Label(transform.position + Vector3.up * 1.5f, $"{state}{flags}\n{roomName}", Map.LabelStyle(Color.cyan));
+
+        if (!agent.hasPath)
+        {
+            return;
+        }
+
+        Vector3[] corners = agent.path.corners;
+        Gizmos.color = Color.cyan;
+        for (int i = 1; i < corners.Length; i++)
+        {
+            Gizmos.DrawLine(corners[i - 1] + Vector3.up * 0.1f, corners[i] + Vector3.up * 0.1f);
+        }
+
+        Gizmos.color = onFinalLeg ? Color.red : Color.yellow;
+        Gizmos.DrawSphere(legDestination, 0.25f);
+    }
+#endif
+
+    // ========================================================
+    // PASSAGES
+    // ========================================================
+
+    // A moving door leaf is shoving this enemy (same push as the player gets): it stops crossing, gets
+    // moved by the leaf and picks its way again from there (opening or bashing the door like before)
+    public void PushedByDoor(Door door, Vector3 displacement)
+    {
+        if (traversingLink)
+        {
+            if (traversal != null)
+            {
+                StopCoroutine(traversal);
+                traversal = null;
+            }
+            door.Release(this);
+            door.StopBashing(this);
+            traversingLink = false;
+        }
+
+        Vector3 target = transform.position + displacement - Vector3.up * agent.baseOffset;
+        if (TryFindPushLanding(door.transform, target, displacement, out Vector3 landing))
+        {
+            agent.Warp(landing);
+        }
+        motor.ResetMotion();
+        StopMoving();
+        // Shoved by a door: the attack is lost
+        if (state == State.Attack)
+        {
+            StartChase();
+        }
+    }
+
+    // The floor under the doorway is cut out of the NavMesh, so the nearest NavMesh point to a pushed
+    // position can be back on the side the enemy came from. Lands on the side the push moves it to,
+    // looking a bit further out from the doorway if needed
+    bool TryFindPushLanding(Transform doorTransform, Vector3 target, Vector3 displacement, out Vector3 landing)
+    {
+        const float MaxExtra = 1.5f;
+        const float Step = 0.25f;
+
+        float targetSide = doorTransform.InverseTransformPoint(target).z;
+        float side = Mathf.Sign(Mathf.Abs(targetSide) > 0.01f ? targetSide : Vector3.Dot(displacement, doorTransform.forward));
+
+        for (float extra = 0f; extra <= MaxExtra; extra += Step)
+        {
+            Vector3 probe = target + doorTransform.forward * side * extra;
+            if (NavMesh.SamplePosition(probe, out NavMeshHit hit, 0.5f, agent.areaMask)
+                && Mathf.Sign(doorTransform.InverseTransformPoint(hit.position).z) == side)
+            {
+                landing = hit.position;
+                return true;
+            }
+        }
+
+        landing = Vector3.zero;
+        return false;
+    }
+
+    // Walks across a passage link by hand. Closed doors are opened or bashed first
+    IEnumerator TraverseLink()
+    {
+        traversingLink = true;
+        OffMeshLinkData link = agent.currentOffMeshLinkData;
+        Component owner = link.owner as Component;
+        Passage passage = owner != null ? owner.GetComponent<Passage>() : null;
+        Door door = passage as Door;
+
+        // A passage this enemy type may not use: bashes it if it's a closed door (no damage), never crosses
+        if (passage != null && !CanUse(passage))
+        {
+            agent.Warp(transform.position);
+            StopMoving();
+
+            if (door != null && !door.IsOpen)
+            {
+                yield return BashDoor(door, 0f);
+                traversingLink = false;
+                GoHome();
+                yield break;
+            }
+
+            traversingLink = false;
+            RefuseCrossing();
+            yield break;
+        }
+
+        // The other side is a room it can't enter: stay on this side
+        Room endRoom = RoomAt(link.endPos);
+        if (!CanEnter(endRoom))
+        {
+            agent.Warp(transform.position);
+            StopMoving();
+            traversingLink = false;
+            RefuseCrossing();
+            yield break;
+        }
+
+        if (door != null)
+        {
+            yield return OpenDoor(door);
+
+            if (!door.IsOpen)
+            {
+                // Gave up: leave the link and head back
+                agent.Warp(transform.position);
+                hasLeg = false;
+                crossing = null;
+                traversingLink = false;
+                GoHome();
+                yield break;
+            }
+            door.Hold(this);
+        }
+
+        // Lines up at the entry first, then walks straight across, both kept inside the clear width
+        // of the passage so the body never clips the frame
+        Vector3 start = ClampToPassage(passage, link.startPos) + Vector3.up * agent.baseOffset;
+        Vector3 end = ClampToPassage(passage, link.endPos) + Vector3.up * agent.baseOffset;
+        yield return MoveStraight(start);
+        yield return MoveStraight(end);
+
+        agent.CompleteOffMeshLink();
+        if (door != null)
+        {
+            door.Release(this);
+        }
+        // Next leg is picked from the new room
+        if (endRoom != null)
+        {
+            currentRoom = endRoom;
+        }
+        hasLeg = false;
+        crossing = null;
+        traversingLink = false;
+    }
+
+    // Waits until the door is open: opens it directly if allowed, otherwise bashes it.
+    // Stops trying after bashGiveUpTime
+    IEnumerator OpenDoor(Door door)
+    {
+        if (data.Can(EnemyCapabilities.OpenDoors))
+        {
+            door.Hold(this);
+            while (!door.IsOpen)
+            {
+                yield return null;
+            }
+            yield break;
+        }
+
+        yield return BashDoor(door, data.doorDamage);
+
+        if (door.IsOpen)
+        {
+            // Forcing the door through counts as a fresh lead on the player
+            lastSeenTime = Time.time;
+        }
+    }
+
+    // Bashes the door until it opens or bashGiveUpTime runs out. Damage 0 = a door it may not go through
+    IEnumerator BashDoor(Door door, float damage)
+    {
+        float giveUpTime = Time.time + data.bashGiveUpTime;
+        float nextBashTime = Time.time;
+
+        while (!door.IsOpen && Time.time < giveUpTime)
+        {
+            FaceTowards(door.transform.position);
+
+            if (Time.time >= nextBashTime && door.TryStartBashing(this))
+            {
+                nextBashTime = Time.time + data.bashCooldown;
+                door.Bash(this, damage);
+            }
+            yield return null;
+        }
+
+        door.StopBashing(this);
+    }
+
+    IEnumerator MoveStraight(Vector3 target)
+    {
+        while (IsFalling || !motor.StepStraight(target))
+        {
+            yield return null;
+        }
+    }
+
+    // Pulls a link point sideways so the enemy's whole body fits through the passage
+    // (link width minus the agent radius on each side)
+    Vector3 ClampToPassage(Passage passage, Vector3 point)
+    {
+        if (passage == null || passage.Link == null)
+        {
+            return point;
+        }
+
+        Vector3 local = passage.transform.InverseTransformPoint(point);
+        float halfClear = Mathf.Max(0f, passage.Link.width / 2f - agent.radius - PassageMargin);
+        local.x = Mathf.Clamp(local.x, -halfClear, halfClear);
+        return passage.transform.TransformPoint(local);
+    }
+
+    // Stops on this side of a passage: waits there while chasing, otherwise stays put
+    void RefuseCrossing()
+    {
+        if (state == State.Chase)
+        {
+            HoldAtBorder();
+        }
+        else if (state == State.Search)
+        {
+            NextSearchSpot();
+        }
+        else
+        {
+            state = State.Idle;
+        }
+    }
+}
