@@ -1000,6 +1000,10 @@ PrefabInstance:
       propertyPath: m_SizeDelta.x
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 6074459051627936971, guid: 37044b91179bc5847b16100c66c4ff8c, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 6667803224235015126, guid: 37044b91179bc5847b16100c66c4ff8c, type: 3}
       propertyPath: m_AnchorMax.y
       value: 0
@@ -1141,14 +1145,14 @@ PrefabInstance:
     - target: {fileID: 4266297419867878138, guid: 1f1c7b2ec827d4d438f0bb5e14ea39e7, type: 3}
       propertyPath: data
       value: 
-      objectReference: {fileID: 11400000, guid: 657b49ed6d2ee194dbcbc3d67a2b2bfe, type: 2}
+      objectReference: {fileID: 11400000, guid: d7cbf1a70d064db5aa7340e0c3ce654a, type: 2}
     - target: {fileID: 4266297419867878138, guid: 1f1c7b2ec827d4d438f0bb5e14ea39e7, type: 3}
       propertyPath: itemName
       value: A_Item
       objectReference: {fileID: 0}
     - target: {fileID: 4266297419867878138, guid: 1f1c7b2ec827d4d438f0bb5e14ea39e7, type: 3}
       propertyPath: quantity
-      value: 12
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 5238926469145028049, guid: 1f1c7b2ec827d4d438f0bb5e14ea39e7, type: 3}
       propertyPath: m_Name

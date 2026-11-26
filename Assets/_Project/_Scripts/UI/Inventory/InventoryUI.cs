@@ -783,6 +783,12 @@ public class InventoryUI : MonoBehaviour
             Debug.LogWarning($"Item {item.ItemData.ItemName} não tem nenhum efeito de uso.");
             return;
         }
+        if (itemUser == null)
+        {
+            // Fallback when the field is empty: the object that holds the player's health
+            PlayerHealth player = FindFirstObjectByType<PlayerHealth>();
+            itemUser = player != null ? player.gameObject : null;
+        }
         if(itemUser == null)
         {
             Debug.LogWarning($"Item {item.ItemData.ItemName} não tem nenhum usuário de item atribuído.");
@@ -791,6 +797,14 @@ public class InventoryUI : MonoBehaviour
         if (effect.Apply(itemUser))
         {
             ConsumeOne(item);
+            if (!string.IsNullOrEmpty(effect.SuccessMessage))
+            {
+                ShowMessage(effect.SuccessMessage);
+            }
+        }
+        else if (!string.IsNullOrEmpty(effect.FailMessage))
+        {
+            ShowMessage(effect.FailMessage);
         }
     }
     // Removes the item from the inventory (grid and item list) and destroys its UI
