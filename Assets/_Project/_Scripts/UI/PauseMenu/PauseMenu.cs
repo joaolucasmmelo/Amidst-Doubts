@@ -50,6 +50,11 @@ public class PauseMenu : MonoBehaviour
     // Lets other systems (like the inventory) ignore their input while the game is paused
     public static bool IsPaused { get; private set; }
 
+    // True while paused and also on the frame the game resumes, so the key that closed the pause menu
+    // (Confirm on "Continue", Cancel) is not read again by the inventory in that same frame
+    public static bool BlocksInput => IsPaused || Time.frameCount == resumeFrame;
+    static int resumeFrame = -1;
+
     // Static so scene objects (player, camera...) can react without referencing the prefab instance
     public static event Action<bool> PauseChanged;
 
@@ -59,6 +64,7 @@ public class PauseMenu : MonoBehaviour
     {
         IsPaused = false;
         PauseChanged = null;
+        resumeFrame = -1;
     }
 
     // Found at runtime, so the prefab works in any scene with an inventory
@@ -66,6 +72,8 @@ public class PauseMenu : MonoBehaviour
     int selectedIndex;
     int lastDirection;
     float[] offsets;
+    // The puzzle inventory keeps the game frozen, so resuming restores the previous time scale instead of 1
+    float timeScaleBeforePause = 1f;
 
     void OnEnable()
     {
@@ -97,13 +105,13 @@ public class PauseMenu : MonoBehaviour
     {
         if (pauseAction.action.WasPressedThisFrame())
         {
-            // The inventory already pauses the game, so the pause menu only opens from normal gameplay
             if (IsPaused)
             {
                 SetPaused(false);
                 return;
             }
-            if (inventoryUI == null || !inventoryUI.IsOpen)
+            // Opens from normal gameplay and from a puzzle screen, but not over the regular inventory
+            if (inventoryUI == null || !inventoryUI.IsOpen || inventoryUI.InPuzzleMode)
             {
                 SetPaused(true);
             }
@@ -133,9 +141,17 @@ public class PauseMenu : MonoBehaviour
     // Opens or closes the pause menu and freezes the game; player behaviours react through PauseChanged
     public void SetPaused(bool paused)
     {
+        if (paused && !IsPaused)
+        {
+            timeScaleBeforePause = Time.timeScale;
+        }
+        else if (!paused && IsPaused)
+        {
+            resumeFrame = Time.frameCount;
+        }
         IsPaused = paused;
         pausePanel.SetActive(paused);
-        Time.timeScale = paused ? 0f : 1f;
+        Time.timeScale = paused ? 0f : timeScaleBeforePause;
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
 

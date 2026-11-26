@@ -67,6 +67,17 @@ public class InventoryUI : MonoBehaviour
     [SerializeField] float messageDuration = 2f;
     [SerializeField] float messageFade = 0.4f;
 
+    [Header("Puzzle mode")]
+    // Optional: if left empty, one is added with the default puzzle layout
+    [SerializeField] InventoryLayout layout;
+    [SerializeField] string wrongItemMessage = "That doesn't work here.";
+
+    // Actions offered when the inventory is opened from a puzzle, in this order
+    static readonly ItemAction[] PuzzleActions = { ItemAction.Use, ItemAction.Combine, ItemAction.Inspect };
+
+    PuzzleObject activePuzzle;
+    public bool InPuzzleMode => activePuzzle != null;
+
     Item combineSource;
     float messageTimer;
 
@@ -161,6 +172,16 @@ public class InventoryUI : MonoBehaviour
         }
         messageText.gameObject.SetActive(false);
 
+        if (layout == null)
+        {
+            layout = GetComponent<InventoryLayout>();
+        }
+        if (layout == null)
+        {
+            layout = gameObject.AddComponent<InventoryLayout>();
+            layout.SetupDefaults(inventoryPanel.transform);
+        }
+
         SetOpen(false);
         actionMenu.Close();
         inspectPanel.Hide();
@@ -170,7 +191,7 @@ public class InventoryUI : MonoBehaviour
     void Update()
     {
         // The pause menu shares the navigation/confirm/cancel actions, so the inventory ignores input while paused
-        if (PauseMenu.IsPaused)
+        if (PauseMenu.BlocksInput)
         {
             return;
         }
@@ -256,6 +277,12 @@ public class InventoryUI : MonoBehaviour
             {
                 StopCombining();
             }
+            else if (InPuzzleMode)
+            {
+                // Browsing in puzzle mode: cancel leaves the puzzle
+                SetOpen(false);
+                return;
+            }
         }
         if (rotateAction.action.WasPressedThisFrame() && state == InventoryState.Holding)
         {
@@ -306,7 +333,9 @@ public class InventoryUI : MonoBehaviour
                 controlHintsText.text = JoinHints(
                     Hint(navigateLabel, "Navigate"),
                     Hint(confirm, "Actions"),
-                    Hint(GetKeyLabel(inventoryAction.action), "Close"));
+                    InPuzzleMode
+                        ? Hint(cancel, "Back")
+                        : Hint(GetKeyLabel(inventoryAction.action), "Close"));
                 break;
         }
     }
@@ -380,6 +409,7 @@ public class InventoryUI : MonoBehaviour
                 StopCombining();
             }
             HideMessage();
+            EndPuzzleMode();
         }
 
         OnOpenChanged?.Invoke(open);
@@ -556,7 +586,9 @@ public class InventoryUI : MonoBehaviour
         {
             return;
         }
-        List<ItemAction> actions = item.ItemData.GetActions();
+        List<ItemAction> actions = InPuzzleMode
+            ? new List<ItemAction>(PuzzleActions)
+            : item.ItemData.GetActions();
         if (item == inventory.EquippedItem)
         {
             int index = actions.IndexOf(ItemAction.Equip);
@@ -592,7 +624,14 @@ public class InventoryUI : MonoBehaviour
                 StartInspecting(item);
                 break;
             case ItemAction.Use:
-                UseItem(item);
+                if (InPuzzleMode)
+                {
+                    UseOnPuzzle(item);
+                }
+                else
+                {
+                    UseItem(item);
+                }
                 break;
             case ItemAction.Equip:
                 inventory.SetEquipped(item);
@@ -829,6 +868,58 @@ public class InventoryUI : MonoBehaviour
         heldItemUI = null;
         cursorFrame.gameObject.SetActive(true);
         state = InventoryState.Browsing;
+    }
+
+    // ---------- Puzzle mode ----------
+
+    // Opens the inventory beside a puzzle object: puzzle layout, puzzle camera and only Use/Combine/Inspect
+    public void OpenForPuzzle(PuzzleObject puzzle)
+    {
+        if (IsOpen || puzzle == null)
+        {
+            return;
+        }
+        activePuzzle = puzzle;
+        layout.Apply(true);
+        PuzzleCameraRig.Instance.Focus(puzzle.CameraPoint);
+        hintsState = null;
+        SetOpen(true);
+    }
+
+    // Restores the normal layout and sends the camera back to the player; called whenever the inventory closes
+    void EndPuzzleMode()
+    {
+        if (activePuzzle == null)
+        {
+            return;
+        }
+        activePuzzle = null;
+        layout.Apply(false);
+        PuzzleCameraRig.Instance.Release();
+        hintsState = null;
+    }
+
+    // Use in puzzle mode: offers the item to the puzzle instead of applying its own effect
+    void UseOnPuzzle(Item item)
+    {
+        string itemName = item.ItemData.ItemName;
+        PuzzleUseResult result = activePuzzle.TryUseItem(item.ItemData, out bool consume);
+
+        if (result == PuzzleUseResult.Rejected)
+        {
+            ShowMessage(wrongItemMessage);
+            return;
+        }
+        if (consume)
+        {
+            ConsumeOne(item);
+        }
+        if (result == PuzzleUseResult.Solved)
+        {
+            SetOpen(false);
+            return;
+        }
+        ShowMessage($"{itemName} used.");
     }
 
     // ---------- Combination ----------
