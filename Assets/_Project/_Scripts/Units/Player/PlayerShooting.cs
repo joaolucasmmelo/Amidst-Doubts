@@ -16,7 +16,10 @@ public class PlayerShooting : MonoBehaviour
 
     [Header("Ammo")]
     [SerializeField] int magazineSize = 12;
-    [SerializeField] int reserveAmmo = 48;
+    [Tooltip("Inventory item this weapon reloads with. The reserve is every unit of it in the inventory")]
+    [SerializeField] ItemData ammoItem;
+    [Tooltip("Optional: found automatically if left empty")]
+    [SerializeField] Inventory inventory;
     [Tooltip("Seconds until the magazine is refilled; should match the reload animation length")]
     [SerializeField] float reloadDuration = 2.3f;
     [Tooltip("Starts reloading automatically when trying to shoot with an empty magazine")]
@@ -35,12 +38,25 @@ public class PlayerShooting : MonoBehaviour
     int currentAmmo;
 
     public int CurrentAmmo => currentAmmo;
-    public int ReserveAmmo => reserveAmmo;
+    // Read from the inventory every time, so picking up or combining ammo is reflected immediately
+    public int ReserveAmmo => inventory != null && ammoItem != null ? inventory.CountOf(ammoItem) : 0;
     public bool IsReloading => isReloading;
 
     void Awake()
     {
         currentAmmo = magazineSize;
+        if (inventory == null)
+        {
+            inventory = GetComponentInParent<Inventory>();
+        }
+        if (inventory == null)
+        {
+            inventory = FindFirstObjectByType<Inventory>();
+        }
+        if (ammoItem == null)
+        {
+            Debug.LogWarning($"{name}: no ammo item assigned, the weapon can't be reloaded.", this);
+        }
         if (viewmodel == null)
         {
             viewmodel = GetComponentInChildren<ViewmodelAnimator>();
@@ -197,7 +213,7 @@ public class PlayerShooting : MonoBehaviour
         {
             return;
         }
-        if (isReloading || currentAmmo >= magazineSize || reserveAmmo <= 0)
+        if (isReloading || currentAmmo >= magazineSize || ReserveAmmo <= 0)
         {
             return;
         }
@@ -217,9 +233,9 @@ public class PlayerShooting : MonoBehaviour
 
         yield return new WaitForSeconds(reloadDuration);
 
-        int loaded = Mathf.Min(magazineSize - currentAmmo, reserveAmmo);
-        currentAmmo += loaded;
-        reserveAmmo -= loaded;
+        // Takes the bullets from the inventory only at the end, so a cancelled reload costs nothing.
+        // Consume returns what was really available, in case the reserve changed during the reload
+        currentAmmo += inventory.Consume(ammoItem, magazineSize - currentAmmo);
         isReloading = false;
     }
 

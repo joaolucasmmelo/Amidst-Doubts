@@ -197,6 +197,10 @@ PrefabInstance:
       propertyPath: m_CullingMask.m_Bits
       value: 55
       objectReference: {fileID: 0}
+    - target: {fileID: 4307346993275627912, guid: 9e11ad5154fa415dca7f8da988d17d77, type: 3}
+      propertyPath: startingItems.Array.data[0].quantity
+      value: 12
+      objectReference: {fileID: 0}
     - target: {fileID: 5222859858281448525, guid: 9e11ad5154fa415dca7f8da988d17d77, type: 3}
       propertyPath: m_LocalPosition.x
       value: 3.201242
@@ -702,7 +706,7 @@ PrefabInstance:
     - target: {fileID: 4266297419867878138, guid: 1f1c7b2ec827d4d438f0bb5e14ea39e7, type: 3}
       propertyPath: data
       value: 
-      objectReference: {fileID: 11400000, guid: 66fefdd7c20046f28c0b5d6628fa14fa, type: 2}
+      objectReference: {fileID: 11400000, guid: f3e8e7f4d0094fce8c47c0a72f7b732d, type: 2}
     - target: {fileID: 4266297419867878138, guid: 1f1c7b2ec827d4d438f0bb5e14ea39e7, type: 3}
       propertyPath: width
       value: 0

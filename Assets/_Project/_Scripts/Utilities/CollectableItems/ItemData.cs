@@ -8,7 +8,9 @@ public enum ItemType
     Weapon,
     Consumable,
     // Material whose purpose is to be combined with other items
-    Craftable
+    Craftable,
+    // Ammunition used by a weapon when reloading
+    Ammo
 }
 [CreateAssetMenu(fileName = "NewItem", menuName = "Inventory/ItemData")]
 public class ItemData : ScriptableObject

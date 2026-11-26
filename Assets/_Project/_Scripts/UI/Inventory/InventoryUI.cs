@@ -135,6 +135,8 @@ public class InventoryUI : MonoBehaviour
         cancelAction.action.Enable();
         examineRotateAction.action.Enable();
         inventory.EquippedChanged += OnEquippedChanged;
+        inventory.ItemQuantityChanged += OnItemQuantityChanged;
+        inventory.ItemRemoved += OnItemRemoved;
     }
 
     // Disables the inventory action when the script is disabled
@@ -147,6 +149,8 @@ public class InventoryUI : MonoBehaviour
         cancelAction.action.Disable();
         examineRotateAction.action.Disable();
         inventory.EquippedChanged -= OnEquippedChanged;
+        inventory.ItemQuantityChanged -= OnItemQuantityChanged;
+        inventory.ItemRemoved -= OnItemRemoved;
     }
 
     // Creates the visual cells and starts with the inventory closed
@@ -165,6 +169,7 @@ public class InventoryUI : MonoBehaviour
         gridLayout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
         gridLayout.constraintCount = inventory.Width;
         RefreshLayout();
+        AddStartingItems();
 
         if (messageText == null)
         {
@@ -818,6 +823,58 @@ public class InventoryUI : MonoBehaviour
             Destroy(itemUI.gameObject);
         }
     }
+    // Fills the inventory with its starting items, splitting large quantities into full stacks
+    void AddStartingItems()
+    {
+        foreach (Inventory.StartingItem entry in inventory.StartingItems)
+        {
+            if (entry.item == null)
+            {
+                continue;
+            }
+            int remaining = entry.quantity;
+            while (remaining > 0)
+            {
+                Item item = new Item(entry.item, remaining);
+                remaining -= item.quantity;
+
+                if (inventory.TryMergeIntoStacks(item))
+                {
+                    RefreshAllQuantities();
+                }
+                else if (!AddItem(item))
+                {
+                    Debug.LogWarning($"No space for starting item {entry.item.ItemName} ({remaining + item.quantity} left).");
+                    break;
+                }
+            }
+        }
+    }
+
+    // A stack changed outside the UI (e.g. ammo taken by a reload)
+    void OnItemQuantityChanged(Item item)
+    {
+        if (itemsUI.TryGetValue(item, out ItemUI itemUI))
+        {
+            itemUI.RefreshQuantity();
+        }
+    }
+
+    // A stack was used up outside the UI: its icon is destroyed
+    void OnItemRemoved(Item item)
+    {
+        if (itemsUI.TryGetValue(item, out ItemUI itemUI))
+        {
+            itemsUI.Remove(item);
+            Destroy(itemUI.gameObject);
+        }
+        if (shownItem == item)
+        {
+            shownItem = null;
+            infoPanel.SetItem(null);
+        }
+    }
+
     // Updates the equipped badge of all item UIs when the equipped item changes
     void OnEquippedChanged(Item equipped)
     {

@@ -296,6 +296,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Inventory
   width: 6
   height: 5
+  startingItems:
+  - item: {fileID: 11400000, guid: f3e8e7f4d0094fce8c47c0a72f7b732d, type: 2}
+    quantity: 24
 --- !u!114 &1824564043719888851
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -345,7 +348,8 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 4294967295
   magazineSize: 12
-  reserveAmmo: 1000
+  ammoItem: {fileID: 11400000, guid: f3e8e7f4d0094fce8c47c0a72f7b732d, type: 2}
+  inventory: {fileID: 4307346993275627912}
   reloadDuration: 2.33
   autoReload: 1
   viewmodel: {fileID: 0}

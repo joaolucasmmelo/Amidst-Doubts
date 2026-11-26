@@ -5,14 +5,27 @@ using UnityEngine;
 // Owns the inventory data: which items the player has and where they are in the grid
 public class Inventory : MonoBehaviour
 {
+    [Serializable]
+    public class StartingItem
+    {
+        public ItemData item;
+        [Min(1)] public int quantity = 1;
+    }
+
     [SerializeField] int width = 6;
     [SerializeField] int height = 5;
+    [Tooltip("Items the player starts with; large quantities are split into several stacks")]
+    [SerializeField] List<StartingItem> startingItems = new List<StartingItem>();
 
     InventoryGrid grid;
     readonly List<Item> items = new List<Item>();
     public Item EquippedItem { get; private set; }
+    public IReadOnlyList<StartingItem> StartingItems => startingItems;
 
     public event Action<Item> EquippedChanged;
+    // Raised by Consume, so the UI can follow changes made while it is closed (e.g. reloading)
+    public event Action<Item> ItemQuantityChanged;
+    public event Action<Item> ItemRemoved;
 
     public int Width => grid.Width;
     public int Height => grid.Height;
@@ -155,6 +168,51 @@ public class Inventory : MonoBehaviour
         target.quantity += moved;
         item.quantity -= moved;
         return moved;
+    }
+
+    // Total units of this item across every stack in the inventory
+    public int CountOf(ItemData data)
+    {
+        int total = 0;
+        foreach (Item item in items)
+        {
+            if (item.ItemData == data)
+            {
+                total += item.quantity;
+            }
+        }
+        return total;
+    }
+
+    // Removes up to 'amount' units of the item, emptying the smallest stacks first to free grid space.
+    // Returns how many units were actually removed
+    public int Consume(ItemData data, int amount)
+    {
+        List<Item> stacks = items.FindAll(item => item.ItemData == data);
+        stacks.Sort((a, b) => a.quantity.CompareTo(b.quantity));
+
+        int taken = 0;
+        foreach (Item stack in stacks)
+        {
+            if (taken >= amount)
+            {
+                break;
+            }
+            int take = Mathf.Min(stack.quantity, amount - taken);
+            stack.quantity -= take;
+            taken += take;
+
+            if (stack.quantity <= 0)
+            {
+                Remove(stack);
+                ItemRemoved?.Invoke(stack);
+            }
+            else
+            {
+                ItemQuantityChanged?.Invoke(stack);
+            }
+        }
+        return taken;
     }
     
 }
