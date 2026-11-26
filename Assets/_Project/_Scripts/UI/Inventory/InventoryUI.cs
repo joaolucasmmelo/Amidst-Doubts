@@ -329,10 +329,23 @@ public class InventoryUI : MonoBehaviour
             if (!bindings[i].isComposite && !bindings[i].isPartOfComposite
                 && (path.StartsWith("<Keyboard>") || path.StartsWith("<Mouse>")))
             {
-                return action.GetBindingDisplayString(i);
+                return Readable(action.GetBindingDisplayString(i), path);
             }
         }
         return action.GetBindingDisplayString();
+    }
+    // On some keyboard layouts (e.g. Linux) the display string is the character the key types, so Escape
+    // comes back as the ESC control char and Space as " ". Those fall back to the control name from the layout
+    static string Readable(string label, string path)
+    {
+        bool printable = !string.IsNullOrWhiteSpace(label);
+        foreach (char c in label ?? string.Empty)
+        {
+            printable &= !char.IsControl(c);
+        }
+        return printable
+            ? label
+            : InputControlPath.ToHumanReadableString(path, InputControlPath.HumanReadableStringOptions.OmitDevice);
     }
     // Updates the info panel with the item under the cursor or the held item, if any
     void UpdateInfoPanel()

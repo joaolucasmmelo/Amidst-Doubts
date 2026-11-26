@@ -777,6 +777,17 @@
                 },
                 {
                     "name": "",
+                    "id": "f5365526-3fa0-4f09-a704-6a4e8395c94c",
+                    "path": "<Keyboard>/enter",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "Confirm",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
                     "id": "6cdc3ca8-9f1a-4107-bfef-3986260a152b",
                     "path": "<Keyboard>/#(Q)",
                     "interactions": "",
