@@ -1,35 +1,115 @@
 using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
+using TMPro;
+using UnityEngine.Rendering;
+using static UnityEngine.Rendering.DebugUI.Table;
+using System.Collections.Generic;
+using Unity.VisualScripting;
 
+enum InventoryState
+{
+    Browsing, Holding, Menu, Inspecting, Combining
+}
 // Visual side of the inventory: opening/closing, layout, item UIs and the pending pickup flow
 public class InventoryUI : MonoBehaviour
 {
     [SerializeField] Inventory inventory;
     [SerializeField] InputActionReference inventoryAction;
+    [SerializeField] InputActionReference rotateAction;
+    [SerializeField] InputActionReference confirmAction;
+    [SerializeField] InputActionReference cancelAction;
+
+    [Header("Held item feedback")]
+    [SerializeField] Color validColor = new Color(0.6f, 1f, 0.6f, 1f);
+    [SerializeField] Color invalidColor = new Color(1f, 0.45f, 0.45f, 1f);
+    [SerializeField] Color mergeColor = new Color(0.5f, 0.8f, 1f, 1f);
 
     [Header("Layout")]
-    [SerializeField] float cellSize = 50f;
-    [SerializeField] float cellSpacing = 2f;
+    [SerializeField] float cellSpacing = 4f;
+    [SerializeField] float maxCellSize = 160f;
 
     [Header("References")]
     [SerializeField] GameObject inventoryPanel;
+    [SerializeField] RectTransform gridArea;
+    [SerializeField] ItemInspectPanel inspectPanel;
     [SerializeField] RectTransform gridContainer;
     [SerializeField] RectTransform itemContainer;
     [SerializeField] GameObject cellPrefab;
     [SerializeField] ItemUI itemUIPrefab;
+    [SerializeField] GameObject itemUser;
 
-    [Header("Pickup")]
-    [SerializeField] GameObject pickupPanel;
-    [SerializeField] ItemUI pickupPreview;
+    [Header("Input")]
+    [SerializeField] InputActionReference navigateAction;
+    [SerializeField] InputActionReference examineRotateAction;
+    [SerializeField] float repeatDelay = 0.35f;
+
+    [Header("Cursor")]
+    [SerializeField] RectTransform cursorFrame;
+
+    [Header("Info")]
+    [SerializeField] ItemInfoPanel infoPanel;
+
+    [Header("Actions")]
+    [SerializeField] ItemActionMenu actionMenu;
+
+    [Header("Control hints")]
+    [SerializeField] TextMeshProUGUI controlHintsText;
+    [SerializeField] string navigateLabel = "WASD";
+    [SerializeField] string lookLabel = "Mouse";
+    [SerializeField] Color hintKeyColor = new Color(1f, 0.84f, 0.3f, 1f);
+
+    [Header("Combination")]
+    [SerializeField] Color combineSourceColor = new Color(1f, 0.85f, 0.35f, 1f);
+    // Optional: if left empty, a message text is created at the top of the inventory panel
+    [SerializeField] TextMeshProUGUI messageText;
+    [SerializeField] float messageDuration = 2f;
+    [SerializeField] float messageFade = 0.4f;
+
+    Item combineSource;
+    float messageTimer;
+
+    InventoryState? hintsState;
+
+    Item menuItem;
+    Item shownItem;
+    int cursorX;
+    int cursorY;
+
+    int pickupFrame =  -1;
+    float nextRepeatTime;
+    Vector2Int lastDirection;
+    bool heldFromWorld;
+    
 
     public bool IsOpen { get; private set; }
+
+    bool originRotated;
     public event Action<bool> OnOpenChanged;
+
+    
+
+    
 
     public RectTransform ItemContainer => itemContainer;
 
     Item pendingItem;
     GameObject pendingWorldObject;
+
+    InventoryState state = InventoryState.Browsing;
+    Item heldItem;
+    ItemUI heldItemUI;
+    int heldX, heldY;
+    int originX, originY;
+
+    readonly Dictionary<Item, ItemUI> itemsUI = new Dictionary<Item, ItemUI>();
+
+    // Cell size is computed at runtime so the grid fills the grid area at any aspect ratio
+    float cellSize;
+    Vector2 lastAreaSize;
+    GridLayoutGroup gridLayout;
+
 
     // Distance between the start of one cell and the start of the next
     float CellPitch => cellSize + cellSpacing;
@@ -38,12 +118,24 @@ public class InventoryUI : MonoBehaviour
     void OnEnable()
     {
         inventoryAction.action.Enable();
+        rotateAction.action.Enable();
+        navigateAction.action.Enable();
+        confirmAction.action.Enable();
+        cancelAction.action.Enable();
+        examineRotateAction.action.Enable();
+        inventory.EquippedChanged += OnEquippedChanged;
     }
 
     // Disables the inventory action when the script is disabled
     void OnDisable()
     {
         inventoryAction.action.Disable();
+        rotateAction.action.Disable();
+        navigateAction.action.Disable();
+        confirmAction.action.Disable();
+        cancelAction.action.Disable();
+        examineRotateAction.action.Disable();
+        inventory.EquippedChanged -= OnEquippedChanged;
     }
 
     // Creates the visual cells and starts with the inventory closed
@@ -53,16 +145,206 @@ public class InventoryUI : MonoBehaviour
         {
             Instantiate(cellPrefab, gridContainer);
         }
+        cursorFrame.SetParent(itemContainer, false);
+        cursorFrame.anchorMin = new Vector2(0, 1);
+        cursorFrame.anchorMax = new Vector2(0, 1);
+        cursorFrame.pivot = new Vector2(0, 1);
+
+        gridLayout = gridContainer.GetComponent<GridLayoutGroup>();
+        gridLayout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+        gridLayout.constraintCount = inventory.Width;
+        RefreshLayout();
+
+        if (messageText == null)
+        {
+            messageText = CreateMessageText();
+        }
+        messageText.gameObject.SetActive(false);
+
         SetOpen(false);
+        actionMenu.Close();
+        inspectPanel.Hide();
     }
 
     // Toggles the inventory when the inventory action is pressed
     void Update()
     {
+        // The pause menu shares the navigation/confirm/cancel actions, so the inventory ignores input while paused
+        if (PauseMenu.IsPaused)
+        {
+            return;
+        }
         if (inventoryAction.action.WasPressedThisFrame())
         {
             SetOpen(!IsOpen);
         }
+        if (!IsOpen)
+        {
+            return;
+        }
+        if (gridArea.rect.size != lastAreaSize)
+        {
+            RefreshLayout();
+        }
+
+        Vector2Int step = ReadNavStep();
+        if(step != Vector2Int.zero)
+        {
+            switch (state)
+            {
+                case InventoryState.Holding:
+                    MoveHeld(step);
+                    break;
+                case InventoryState.Menu:
+                    if (step.y != 0)
+                    {
+                        actionMenu.MoveSelection(step.y);
+                    }
+                    break;
+                case InventoryState.Inspecting:
+                    break;
+                default:
+                    MoveCursor(step);
+                    break;
+            }
+        }
+        if (state == InventoryState.Inspecting)
+        {
+            Vector2 look = examineRotateAction.action.ReadValue<Vector2>();
+            if (look != Vector2.zero)
+            {
+                inspectPanel.Rotate(look);
+            }
+        }
+        bool justPickedUp = Time.frameCount == pickupFrame;
+        if (!justPickedUp && confirmAction.action.WasPressedThisFrame())
+        {
+            switch (state)
+            {
+                case InventoryState.Browsing:
+                    OpenActionMenu();
+                    break;
+                case InventoryState.Menu:
+                    ExecuteSelectedAction();
+                    break;
+                case InventoryState.Holding:
+                    TryDropHeldItem();
+                    break;
+                case InventoryState.Inspecting:
+                    StopInspecting();
+                    break;
+                case InventoryState.Combining:
+                    TryCombineWith(inventory.GetItemAt(cursorX, cursorY));
+                    break;
+            }
+        }
+        if (cancelAction.action.WasPressedThisFrame())
+        {
+            if (state == InventoryState.Holding)
+            {
+                CancelHolding();
+            }
+            else if (state == InventoryState.Menu)
+            {
+                CloseActionMenu();
+            }
+            else if (state == InventoryState.Inspecting)
+            {
+                StopInspecting();
+            }
+            else if (state == InventoryState.Combining)
+            {
+                StopCombining();
+            }
+        }
+        if (rotateAction.action.WasPressedThisFrame() && state == InventoryState.Holding)
+        {
+            RotateHeld();
+        }
+
+        UpdateMessage();
+        UpdateInfoPanel();
+        if (state != hintsState)
+        {
+            RefreshControlHints();
+        }
+    }
+    // Shows at the bottom of the inventory which buttons can be used in the current state
+    void RefreshControlHints()
+    {
+        hintsState = state;
+        string confirm = GetKeyLabel(confirmAction.action);
+        string cancel = GetKeyLabel(cancelAction.action);
+
+        switch (state)
+        {
+            case InventoryState.Holding:
+                controlHintsText.text = JoinHints(
+                    Hint(navigateLabel, "Move"),
+                    Hint(GetKeyLabel(rotateAction.action), "Rotate"),
+                    Hint(confirm, "Place"),
+                    Hint(cancel, "Cancel"));
+                break;
+            case InventoryState.Menu:
+                controlHintsText.text = JoinHints(
+                    Hint(navigateLabel, "Select"),
+                    Hint(confirm, "Confirm"),
+                    Hint(cancel, "Back"));
+                break;
+            case InventoryState.Inspecting:
+                controlHintsText.text = JoinHints(
+                    Hint(lookLabel, "Rotate"),
+                    Hint($"{confirm} / {cancel}", "Back"));
+                break;
+            case InventoryState.Combining:
+                controlHintsText.text = JoinHints(
+                    Hint(navigateLabel, "Navigate"),
+                    Hint(confirm, "Combine with"),
+                    Hint(cancel, "Cancel"));
+                break;
+            default:
+                controlHintsText.text = JoinHints(
+                    Hint(navigateLabel, "Navigate"),
+                    Hint(confirm, "Actions"),
+                    Hint(GetKeyLabel(inventoryAction.action), "Close"));
+                break;
+        }
+    }
+    // Formats a single hint as the highlighted key followed by its description
+    string Hint(string key, string description)
+    {
+        return $"<color=#{UnityEngine.ColorUtility.ToHtmlStringRGB(hintKeyColor)}>[{key}]</color> {description}";
+    }
+    static string JoinHints(params string[] hints)
+    {
+        return string.Join("<space=60>", hints);
+    }
+    // Display name of the first keyboard/mouse binding of the action, so the hints follow the input asset
+    public static string GetKeyLabel(InputAction action)
+    {
+        var bindings = action.bindings;
+        for (int i = 0; i < bindings.Count; i++)
+        {
+            string path = bindings[i].path;
+            if (!bindings[i].isComposite && !bindings[i].isPartOfComposite
+                && (path.StartsWith("<Keyboard>") || path.StartsWith("<Mouse>")))
+            {
+                return action.GetBindingDisplayString(i);
+            }
+        }
+        return action.GetBindingDisplayString();
+    }
+    // Updates the info panel with the item under the cursor or the held item, if any
+    void UpdateInfoPanel()
+    {
+        Item target = state == InventoryState.Holding ? heldItem : inventory.GetItemAt(cursorX, cursorY);
+
+        if(target == shownItem)
+        {
+            return;
+        }
+        shownItem = target;
+        infoPanel.SetItem(target != null ? target.ItemData : null);
     }
 
     // Opens or closes the inventory, pausing the game and freeing the cursor while it is open
@@ -70,17 +352,44 @@ public class InventoryUI : MonoBehaviour
     {
         IsOpen = open;
         inventoryPanel.SetActive(open);
+        if (open)
+        {
+            RefreshLayout();
+        }
 
         Time.timeScale = open ? 0f : 1f;
-        Cursor.lockState = open ? CursorLockMode.None : CursorLockMode.Locked;
-        Cursor.visible = open;
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
 
         if (!open)
         {
-            CancelPendingPickup();
+            if (state == InventoryState.Holding)
+            {
+                CancelHolding();
+            }
+            else if(state == InventoryState.Menu)
+            {
+                CloseActionMenu();
+            }
+            else if(state == InventoryState.Inspecting)
+            {
+                StopInspecting();
+            }
+            else if (state == InventoryState.Combining)
+            {
+                StopCombining();
+            }
+            HideMessage();
         }
 
         OnOpenChanged?.Invoke(open);
+
+        inventoryAction.action.Enable();
+        navigateAction.action.Enable();
+        rotateAction.action.Enable();
+        confirmAction.action.Enable();
+        cancelAction.action.Enable();
+        examineRotateAction.action.Enable();
     }
 
     // Adds an item directly to the first free spot and creates its UI
@@ -97,83 +406,40 @@ public class InventoryUI : MonoBehaviour
     // Starts the pickup of a world item, showing it in the pickup panel until the player drags it into the grid
     public void BeginItemPickup(Item item, GameObject worldObject)
     {
-        if (pendingItem != null)
+        if (IsOpen)
         {
             return;
         }
-        pendingItem = item;
+        if (inventory.TryMergeIntoStacks(item))
+        {
+            RefreshAllQuantities();
+            Destroy(worldObject);
+            return;
+        }
+        SetOpen(true);
         pendingWorldObject = worldObject;
+        heldFromWorld = true;
+        pickupFrame = Time.frameCount;
 
-        if (!IsOpen)
+        if(inventory.TryFindFreeSpot(item, out int x, out int y))
         {
-            SetOpen(true);
+            x = 0;
+            y = 0;
         }
-        pickupPanel.SetActive(true);
-        pickupPreview.Setup(this, item, true);
+        StartHolding(item, CreateItemUI(item), x, y);
     }
-
-    // Cancels the pending pickup, leaving the world item where it is
-    public void CancelPendingPickup()
+    // Creates the UI for a new item and registers it in the dictionary
+    ItemUI CreateItemUI(Item item)
     {
-        if (pendingItem == null)
-        {
-            return;
-        }
-        pendingItem = null;
-        pendingWorldObject = null;
-        pickupPanel.SetActive(false);
+        ItemUI itemUI = Instantiate(itemUIPrefab, itemContainer);
+        itemUI.Setup(this, item);
+        itemsUI[item] = itemUI;
+        return itemUI;
     }
-
-    // Called by ItemUI when a drag starts; frees the item's cells so it can be dropped elsewhere
-    public void BeginItemDrag(ItemUI itemUI)
-    {
-        if (!itemUI.IsPickupPreview)
-        {
-            inventory.RemoveFromGrid(itemUI.Item);
-        }
-    }
-
-    // Called by ItemUI when a drag ends; places the item under the cursor or sends it back
-    public void EndItemDrag(ItemUI itemUI, Vector2 screenPosition)
-    {
-        ScreenToCell(screenPosition, out int x, out int y);
-        bool placed = inventory.TryPlace(itemUI.Item, x, y);
-
-        if (itemUI.IsPickupPreview)
-        {
-            itemUI.ReturnToOrigin();
-            if (placed)
-            {
-                CompletePendingPickup();
-            }
-            return;
-        }
-
-        if (!placed)
-        {
-            // Item position was not changed, so it goes back to where it was
-            inventory.TryPlace(itemUI.Item, itemUI.Item.gridX, itemUI.Item.gridY);
-        }
-        SnapToGrid(itemUI);
-    }
-
-    // Finishes the pending pickup after the item was placed in the grid
-    void CompletePendingPickup()
-    {
-        SpawnItemUI(pendingItem);
-        Destroy(pendingWorldObject);
-
-        pendingItem = null;
-        pendingWorldObject = null;
-        pickupPanel.SetActive(false);
-    }
-
     // Creates the UI for an item already placed in the grid
     void SpawnItemUI(Item item)
     {
-        ItemUI itemUI = Instantiate(itemUIPrefab, itemContainer);
-        itemUI.Setup(this, item, false);
-        SnapToGrid(itemUI);
+        SnapToGrid(CreateItemUI(item));
     }
 
     // Moves the item UI to the cell stored in its item
@@ -181,25 +447,574 @@ public class InventoryUI : MonoBehaviour
     {
         itemUI.SetGridPosition(itemContainer, CellToAnchoredPosition(itemUI.Item.gridX, itemUI.Item.gridY));
     }
-
-    // Converts a screen position to grid coordinates (x, y)
-    public void ScreenToCell(Vector2 screenPosition, out int x, out int y)
+    // Fits the cells inside the grid area, then resizes the containers, cursor and every item UI to match
+    void RefreshLayout()
     {
-        RectTransformUtility.ScreenPointToLocalPointInRectangle(gridContainer, screenPosition, null, out Vector2 localPosition);
+        Vector2 area = gridArea.rect.size;
+        lastAreaSize = area;
 
-        x = Mathf.FloorToInt(localPosition.x / CellPitch);
-        y = Mathf.FloorToInt(-localPosition.y / CellPitch);
+        float fitWidth = (area.x - cellSpacing * (inventory.Width - 1)) / inventory.Width;
+        float fitHeight = (area.y - cellSpacing * (inventory.Height - 1)) / inventory.Height;
+        cellSize = Mathf.Max(1f, Mathf.Min(fitWidth, fitHeight, maxCellSize));
+
+        Vector2 gridSize = new Vector2(inventory.Width * CellPitch - cellSpacing, inventory.Height * CellPitch - cellSpacing);
+        gridContainer.sizeDelta = gridSize;
+        itemContainer.sizeDelta = gridSize;
+        gridLayout.cellSize = new Vector2(cellSize, cellSize);
+        gridLayout.spacing = new Vector2(cellSpacing, cellSpacing);
+        cursorFrame.sizeDelta = new Vector2(cellSize, cellSize);
+
+        foreach (ItemUI itemUI in itemsUI.Values)
+        {
+            if (itemUI != heldItemUI)
+            {
+                SnapToGrid(itemUI);
+            }
+        }
+        if (heldItemUI != null)
+        {
+            RefreshHeld();
+        }
+        UpdateCursorVisual();
     }
-
     // Converts grid coordinates (x, y) to the anchored position of the top-left corner of the cell
     public Vector2 CellToAnchoredPosition(int x, int y)
     {
         return new Vector2(x * CellPitch, -y * CellPitch);
     }
-
     // Size in pixels an item occupies, covering its cells and the spacing between them
     public Vector2 GetItemSize(Item item)
     {
         return new Vector2(item.width * CellPitch - cellSpacing, item.height * CellPitch - cellSpacing);
+    }
+    // Reads the navigation input and returns a step in grid coordinates, with repeat delay and rate
+    Vector2Int ReadNavStep()
+    {
+        Vector2 navValue = navigateAction.action.ReadValue<Vector2>();
+        Vector2Int direction = Vector2Int.zero;
+
+        if(navValue.magnitude > 0.5f)
+        {
+            if(Mathf.Abs(navValue.x) > Mathf.Abs(navValue.y))
+            {
+                direction = new Vector2Int(navValue.x > 0 ? 1 : -1, 0);
+            }
+            else
+            {
+                direction = new Vector2Int(0, navValue.y > 0 ? -1 : 1);
+            }
+        }
+        if(direction == Vector2Int.zero)
+        {
+            lastDirection = Vector2Int.zero;
+            return Vector2Int.zero;
+        }
+        if(direction != lastDirection)
+        {
+            lastDirection = direction;
+            nextRepeatTime = Time.unscaledTime + repeatDelay;
+            return direction;
+        }
+
+        return Vector2Int.zero;
+    }
+    // Moves the cursor by the given step in grid coordinates, clamping it to the grid bounds
+    void MoveCursor(Vector2Int step)
+    {
+        cursorX = Mathf.Clamp(cursorX + step.x, 0, inventory.Width - 1);
+        cursorY = Mathf.Clamp(cursorY + step.y, 0, inventory.Height - 1);
+        UpdateCursorVisual();
+    }
+    // Updates the cursor frame position to match the current cursor coordinates
+    void UpdateCursorVisual()
+    {
+        cursorFrame.anchoredPosition = CellToAnchoredPosition(cursorX, cursorY);
+        cursorFrame.SetAsLastSibling();
+    }
+    // Starts the Holding state with the given item, its UI and the starting grid coordinates
+    void StartHolding(Item item, ItemUI itemUI, int startX, int startY)
+    {
+        state = InventoryState.Holding;
+        heldItem = item;
+        heldItemUI = itemUI;
+
+        originX = item.gridX;
+        originY = item.gridY;
+        originRotated = heldItem.isRotated;
+
+        heldX = startX;
+        heldY = startY;
+
+        cursorFrame.gameObject.SetActive(false);
+        RefreshHeld();
+    }
+    // Opens the action menu for the item under the cursor, if any
+    void OpenActionMenu()
+    {
+        Item item = inventory.GetItemAt(cursorX, cursorY);
+        if (item == null)
+        {
+            return;
+        }
+        List<ItemAction> actions = item.ItemData.GetActions();
+        if (item == inventory.EquippedItem)
+        {
+            int index = actions.IndexOf(ItemAction.Equip);
+            if (index >= 0)
+            {
+                actions[index] = ItemAction.Unequip;
+            }
+        }
+
+        menuItem = item;
+        state = InventoryState.Menu;
+        actionMenu.Open(actions);
+    }
+    // Closes the action menu and returns to Browsing state
+    void CloseActionMenu()
+    {
+        actionMenu.Close();
+        menuItem = null;
+        state = InventoryState.Browsing;
+    }
+    // Executes the currently selected action in the action menu, closing it and returning to Browsing state
+    void ExecuteSelectedAction()
+    {
+        ItemAction action = actionMenu.Selected;
+        Item item = menuItem;
+        CloseActionMenu();
+        switch (action)
+        {
+            case ItemAction.Move:
+                StartMoving(item);
+                break;
+            case ItemAction.Inspect:
+                StartInspecting(item);
+                break;
+            case ItemAction.Use:
+                UseItem(item);
+                break;
+            case ItemAction.Equip:
+                inventory.SetEquipped(item);
+                break;
+
+            case ItemAction.Unequip:
+                inventory.SetEquipped(null);
+                break;
+            case ItemAction.Combine:
+                StartCombining(item);
+                break;
+            default:
+                Debug.Log($"Action {action} executed on item {item.itemName}");
+                break;
+        }
+    }
+    // Starts moving the given item, removing it from the grid and entering the Holding state
+    void StartMoving(Item item)
+    {
+        if (!itemsUI.TryGetValue(item, out ItemUI itemUI))
+        {
+            return;
+        }
+
+        inventory.RemoveFromGrid(item);
+        StartHolding(item, itemUI, item.gridX, item.gridY);
+    }
+    // Moves the held item by one step, keeping it fully inside the grid
+    void MoveHeld(Vector2Int step)
+    {
+        heldX += step.x;
+        heldY += step.y;
+        ClampHeldToGrid();
+        RefreshHeld();
+    }
+    // Keeps the held item fully inside the grid, adjusting its top-left corner coordinates
+    void ClampHeldToGrid()
+    {
+        heldX = Mathf.Clamp(heldX, 0, Mathf.Max(0, inventory.Width - heldItem.width));
+        heldY = Mathf.Clamp(heldY, 0, Mathf.Max(0, inventory.Height - heldItem.height));
+    }
+    // Draws the held item at its candidate position, green if it fits and red if it does not
+    void RefreshHeld()
+    {
+        heldItemUI.SetGridPosition(itemContainer, CellToAnchoredPosition(heldX, heldY));
+        heldItemUI.transform.SetAsLastSibling();
+        Color tint;
+        if (inventory.FindMergeTarget(heldItem, heldX, heldY) != null)
+        {
+            tint = mergeColor;
+        }
+        else
+        {
+            tint = inventory.CanPlace(heldItem, heldX, heldY) ? validColor : invalidColor;
+        }
+        heldItemUI.SetTint(tint);
+    }
+    // Drops the held item at its current position, if it fits
+    void TryDropHeldItem()
+    {
+        Item target = inventory.FindMergeTarget(heldItem, heldX, heldY);
+        if (target != null)
+        {
+            MergeHeldInto(target);
+            return;
+        }
+        if (!inventory.TryPlace(heldItem, heldX, heldY))
+        {
+            return;
+        }
+        if (heldFromWorld)
+        {
+            Destroy(pendingWorldObject);
+            pendingWorldObject = null;
+            heldFromWorld = false;
+        }
+        FinishHolding();
+    }
+    // Leaves the Holding state: resets the item's look and brings the cursor back on top of it
+    void FinishHolding()
+    {
+        heldItemUI.SetGridPosition(itemContainer, CellToAnchoredPosition(heldX, heldY));
+        heldItemUI.SetTint(Color.white);
+
+        cursorX = heldX;
+        cursorY = heldY;
+        cursorFrame.gameObject.SetActive(true);
+
+        heldItem = null;
+        heldItemUI = null;
+        state = InventoryState.Browsing;
+    }
+    // Leaves the Holding state: resets the item's look and brings the cursor back on top of it
+    void CancelHolding()
+    {
+        if (heldFromWorld)
+        {
+            if (heldItem.isRotated)
+            {
+                heldItem.Rotate();
+            }
+            itemsUI.Remove(heldItem);
+            Destroy(heldItemUI.gameObject);
+
+            pendingWorldObject = null;
+            heldFromWorld = false;
+            heldItem = null;
+            heldItemUI = null;
+            
+            cursorFrame.gameObject.SetActive(true);
+            UpdateCursorVisual();
+            state = InventoryState.Browsing;
+            return;
+        }
+        if(heldItem.isRotated != originRotated)
+        {
+            heldItem.Rotate();
+        }
+        heldX = originX;
+        heldY = originY;
+        inventory.TryPlace(heldItem, heldX, heldY);
+        FinishHolding();
+    }
+    // Rotates the held item, keeping it inside the grid and refreshing its visual
+    void RotateHeld()
+    {
+        heldItem.Rotate();
+        ClampHeldToGrid();
+        RefreshHeld();
+    }
+    // Starts inspecting the given item, showing its details in the inspect panel and entering the Inspecting state
+    void StartInspecting(Item item)
+    {
+        state = InventoryState.Inspecting;
+        inspectPanel.Show(item.ItemData);
+    }
+    // Stops inspecting the item, hiding the inspect panel and returning to Browsing state
+    void StopInspecting()
+    {
+        inspectPanel.Hide();
+        state = InventoryState.Browsing;
+    }
+    // Applies the use effect of the item, if any, and removes it from the inventory if it was consumed
+    void UseItem(Item item)
+    {
+        ItemEffect effect = item.ItemData.UseEffect;
+        if(effect == null)
+        {
+            Debug.LogWarning($"Item {item.ItemData.ItemName} não tem nenhum efeito de uso.");
+            return;
+        }
+        if(itemUser == null)
+        {
+            Debug.LogWarning($"Item {item.ItemData.ItemName} não tem nenhum usuário de item atribuído.");
+            return;
+        }
+        if (effect.Apply(itemUser))
+        {
+            ConsumeOne(item);
+        }
+    }
+    // Removes the item from the inventory (grid and item list) and destroys its UI
+    void RemoveItem(Item item)
+    {
+        // Remove (not RemoveFromGrid), so used-up items do not linger in the item list as empty stacks
+        inventory.Remove(item);
+        if(itemsUI.TryGetValue(item, out ItemUI itemUI))
+        {
+            itemsUI.Remove(item);
+            Destroy(itemUI.gameObject);
+        }
+    }
+    // Updates the equipped badge of all item UIs when the equipped item changes
+    void OnEquippedChanged(Item equipped)
+    {
+        foreach (KeyValuePair<Item, ItemUI> pair in itemsUI)
+        {
+            pair.Value.SetEquipped(pair.Key == equipped);
+        }
+    }
+    // Uses up one unit of the item; the item is removed when none are left
+    void ConsumeOne(Item item)
+    {
+        item.quantity--;
+
+        if (item.quantity <= 0)
+        {
+            RemoveItem(item);
+        }
+        else if (itemsUI.TryGetValue(item, out ItemUI itemUI))
+        {
+            itemUI.RefreshQuantity();
+        }
+    }
+    // Refreshes the quantity display of all item UIs, useful when the quantity of an item changes outside of this class
+    void RefreshAllQuantities()
+    {
+        foreach (ItemUI itemUI in itemsUI.Values)
+        {
+            itemUI.RefreshQuantity();
+        }
+    }
+    // Merges the held item into the target stack, updating the UI and discarding the held item if it was fully merged
+    void MergeHeldInto(Item target)
+    {
+        inventory.MergeInto(target, heldItem);
+        itemsUI[target].RefreshQuantity();
+
+        if (heldItem.quantity > 0)
+        {
+            heldItemUI.RefreshQuantity();
+            RefreshHeld();
+            return;
+        }
+        DiscardHeldItem();
+        cursorX = target.gridX;
+        cursorY = target.gridY;
+        UpdateCursorVisual();
+    }
+    // Discards the held item, removing it from the inventory and destroying its UI
+    void DiscardHeldItem()
+    {
+        inventory.Remove(heldItem);
+        itemsUI.Remove(heldItem);
+        Destroy(heldItemUI.gameObject);
+
+        if(heldFromWorld)
+        {
+            Destroy(pendingWorldObject);
+            pendingWorldObject = null;
+            heldFromWorld = false;
+        }
+        heldItem = null;
+        heldItemUI = null;
+        cursorFrame.gameObject.SetActive(true);
+        state = InventoryState.Browsing;
+    }
+
+    // ---------- Combination ----------
+
+    // Highlights the chosen item and waits for the player to pick the second one with the cursor
+    void StartCombining(Item item)
+    {
+        state = InventoryState.Combining;
+        combineSource = item;
+        if (itemsUI.TryGetValue(item, out ItemUI itemUI))
+        {
+            itemUI.SetTint(combineSourceColor);
+        }
+        ShowMessage($"Select an item to combine with {item.ItemData.ItemName}.");
+    }
+
+    // Removes the highlight and goes back to Browsing
+    void StopCombining()
+    {
+        if (combineSource != null && itemsUI.TryGetValue(combineSource, out ItemUI itemUI))
+        {
+            itemUI.SetTint(Color.white);
+        }
+        combineSource = null;
+        state = InventoryState.Browsing;
+    }
+
+    // Combines the highlighted item with the one under the cursor, warning the player when there is no recipe
+    void TryCombineWith(Item target)
+    {
+        if (target == null)
+        {
+            return;
+        }
+        if (target == combineSource)
+        {
+            ShowMessage("Select another item to combine with.");
+            return;
+        }
+
+        Item source = combineSource;
+        StopCombining();
+
+        if (!ItemData.TryGetCombination(source.ItemData, target.ItemData, out ItemCombination combination))
+        {
+            ShowMessage($"{source.ItemData.ItemName} and {target.ItemData.ItemName} can't be combined.");
+            return;
+        }
+        if (!TryCraft(source, target, combination))
+        {
+            ShowMessage("Not enough space for the combined item.");
+            return;
+        }
+        ShowMessage($"Created {combination.Result.ItemName}.");
+    }
+
+    // Consumes one of each ingredient and creates the result where the second (target) item was
+    bool TryCraft(Item source, Item target, ItemCombination combination)
+    {
+        int x = target.gridX;
+        int y = target.gridY;
+        bool sourceUsedUp = source.quantity <= 1;
+        bool targetUsedUp = target.quantity <= 1;
+
+        // Frees the cells of the ingredients that will disappear, so the result can take their place
+        if (sourceUsedUp)
+        {
+            inventory.RemoveFromGrid(source);
+        }
+        if (targetUsedUp)
+        {
+            inventory.RemoveFromGrid(target);
+        }
+
+        Item result = new Item(combination.Result, combination.ResultQuantity);
+        if (!TryPlaceResult(result, x, y))
+        {
+            // No room anywhere: put the ingredients back as they were
+            if (sourceUsedUp)
+            {
+                inventory.TryPlace(source, source.gridX, source.gridY);
+            }
+            if (targetUsedUp)
+            {
+                inventory.TryPlace(target, x, y);
+            }
+            return false;
+        }
+
+        ConsumeOne(source);
+        ConsumeOne(target);
+        return true;
+    }
+
+    // Tries the target's spot (also rotated), then existing stacks, then any free spot
+    bool TryPlaceResult(Item result, int x, int y)
+    {
+        if (inventory.TryPlace(result, x, y))
+        {
+            SpawnResult(result);
+            return true;
+        }
+        result.Rotate();
+        if (inventory.TryPlace(result, x, y))
+        {
+            SpawnResult(result);
+            return true;
+        }
+        result.Rotate();
+
+        if (inventory.TryMergeIntoStacks(result))
+        {
+            RefreshAllQuantities();
+            return true;
+        }
+        if (inventory.TryAdd(result))
+        {
+            SpawnResult(result);
+            return true;
+        }
+        return false;
+    }
+
+    // Creates the UI of the crafted item and moves the cursor onto it
+    void SpawnResult(Item result)
+    {
+        SpawnItemUI(result);
+        cursorX = result.gridX;
+        cursorY = result.gridY;
+        UpdateCursorVisual();
+    }
+
+    // ---------- Messages ----------
+
+    // Shows a short message at the top of the inventory that fades out after a while
+    void ShowMessage(string text)
+    {
+        messageText.text = text;
+        messageText.alpha = 1f;
+        messageText.gameObject.SetActive(true);
+        messageText.transform.SetAsLastSibling();
+        messageTimer = messageDuration;
+    }
+
+    // Counts down with unscaled time, since the game is paused while the inventory is open
+    void UpdateMessage()
+    {
+        if (messageTimer <= 0f)
+        {
+            return;
+        }
+        messageTimer -= Time.unscaledDeltaTime;
+        if (messageTimer <= 0f)
+        {
+            HideMessage();
+            return;
+        }
+        messageText.alpha = Mathf.Clamp01(messageTimer / messageFade);
+    }
+
+    void HideMessage()
+    {
+        messageTimer = 0f;
+        if (messageText != null)
+        {
+            messageText.gameObject.SetActive(false);
+        }
+    }
+
+    // Fallback message text, used when none is assigned in the Inspector
+    TextMeshProUGUI CreateMessageText()
+    {
+        GameObject go = new GameObject("InventoryMessage", typeof(RectTransform));
+        go.layer = inventoryPanel.layer;
+        RectTransform rect = (RectTransform)go.transform;
+        rect.SetParent(inventoryPanel.transform, false);
+        rect.anchorMin = new Vector2(0.5f, 1f);
+        rect.anchorMax = new Vector2(0.5f, 1f);
+        rect.pivot = new Vector2(0.5f, 1f);
+        rect.anchoredPosition = new Vector2(0f, -40f);
+        rect.sizeDelta = new Vector2(1000f, 60f);
+
+        TextMeshProUGUI text = go.AddComponent<TextMeshProUGUI>();
+        text.fontSize = 32f;
+        text.alignment = TextAlignmentOptions.Center;
+        text.raycastTarget = false;
+        return text;
     }
 }

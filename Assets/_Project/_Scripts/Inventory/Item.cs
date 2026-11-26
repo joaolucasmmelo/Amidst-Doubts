@@ -11,12 +11,27 @@ public class Item
     public int gridX;
     public int gridY;
 
+    public bool isRotated;
+
+    public int quantity;
+
+    public int FreeSpace => ItemData.MaxStack - quantity;
+
+    public ItemData ItemData { get; }
+
     // Constructor to initialize the item with its name, dimensions, and icon
-    public Item(string itemName, int width, int height, Sprite icon)
+    public Item(ItemData data, int quantity = 1)
     {
-        this.itemName = itemName;
-        this.width = width;
-        this.height = height;
-        this.icon = icon;
+        ItemData = data;
+        width = data.Width;
+        height = data.Height;
+
+        this.quantity = Mathf.Clamp(quantity, 1, ItemData.MaxStack);
+    }
+
+    public void Rotate()
+    {
+        (width, height) = (height, width);
+        isRotated = !isRotated;
     }
 }
