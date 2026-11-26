@@ -191,6 +191,12 @@ public class PlayerShooting : MonoBehaviour
     // Starts a reload if not already reloading, the magazine is not full and there is reserve ammo
     void TryReload()
     {
+        // A menu is open (game paused, or this component turned off by it): R belongs to the menu
+        // (rotating an item in the inventory), not to the gun. PlayerInput still calls OnReload then
+        if (Time.timeScale == 0f || !isActiveAndEnabled)
+        {
+            return;
+        }
         if (isReloading || currentAmmo >= magazineSize || reserveAmmo <= 0)
         {
             return;
