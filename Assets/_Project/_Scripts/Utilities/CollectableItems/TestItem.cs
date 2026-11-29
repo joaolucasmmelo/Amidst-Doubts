@@ -11,6 +11,34 @@ public class TestItem : MonoBehaviour, IInteractable, IInteractionPrompt
     [Tooltip("Height of the prompt's arrowhead above the top of the object, in meters")]
     [SerializeField] float promptHeight = 0.15f;
 
+    // Set for items the player discarded; only those are remembered between scenes for now
+    bool dropped;
+    GameObject sourcePrefab;
+
+    public void MarkAsDropped(GameObject prefab)
+    {
+        dropped = true;
+        sourcePrefab = prefab;
+    }
+
+    // When the scene unloads with this discarded item still on the floor, it is saved for that scene.
+    // Being picked up also destroys it, but then the scene is still loaded and nothing is saved
+    void OnDestroy()
+    {
+        if (!dropped || data == null || !GameSession.IsSceneUnloading(gameObject))
+        {
+            return;
+        }
+        GameSession.RecordDrop(gameObject.scene.name, new DroppedItemSave
+        {
+            data = data,
+            quantity = item != null ? item.quantity : quantity,
+            prefab = sourcePrefab,
+            position = transform.position,
+            rotation = transform.rotation
+        });
+    }
+
     // Name, plus the amount for stacks of more than one (e.g. "Pistol Ammo x18")
     public string PromptLabel
     {

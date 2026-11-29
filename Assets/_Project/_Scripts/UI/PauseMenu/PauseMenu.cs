@@ -2,6 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using TMPro;
+using UnityEngine.SceneManagement;
 
 // Pause menu: dark translucent overlay with text-only options on the left, navigated like the inventory menus
 public class PauseMenu : MonoBehaviour
@@ -173,8 +174,7 @@ public class PauseMenu : MonoBehaviour
                 SetPaused(false);
                 break;
             case PauseAction.Quit:
-                // TODO: load the main menu once it exists
-                Debug.Log("Quit selected - main menu not implemented yet.");
+                SceneManager.LoadScene("MainMenu");
                 break;
         }
     }

@@ -37,6 +37,35 @@ public class Inventory : MonoBehaviour
         grid = new InventoryGrid(width, height);
     }
 
+    // Leaving the scene: writes every item (and which one is equipped) to the session.
+    // Restoring happens in InventoryUI, because each item also needs its icon in the grid
+    void OnDestroy()
+    {
+        if (!GameSession.IsSceneUnloading(gameObject))
+        {
+            return;
+        }
+        PlayerSave save = GameSession.Player;
+        save.hasInventory = true;
+        save.items.Clear();
+        save.equippedIndex = -1;
+        foreach (Item item in items)
+        {
+            if (item == EquippedItem)
+            {
+                save.equippedIndex = save.items.Count;
+            }
+            save.items.Add(new SavedItem
+            {
+                data = item.ItemData,
+                quantity = item.quantity,
+                x = item.gridX,
+                y = item.gridY,
+                rotated = item.isRotated
+            });
+        }
+    }
+
     // Checks if the item fits at the grid coordinates (x, y)
     public bool CanPlace(Item item, int x, int y)
     {

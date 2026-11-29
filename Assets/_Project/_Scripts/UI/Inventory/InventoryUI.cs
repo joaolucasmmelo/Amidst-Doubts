@@ -176,7 +176,15 @@ public class InventoryUI : MonoBehaviour
         gridLayout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
         gridLayout.constraintCount = inventory.Width;
         RefreshLayout();
-        AddStartingItems();
+        // Coming from another scene: bring back what the player had. First scene: the starting items
+        if (GameSession.Player.hasInventory)
+        {
+            RestoreInventory(GameSession.Player);
+        }
+        else
+        {
+            AddStartingItems();
+        }
 
         if (messageText == null)
         {
@@ -844,6 +852,35 @@ public class InventoryUI : MonoBehaviour
             Destroy(itemUI.gameObject);
         }
     }
+    // Recreates the saved items at the same cells, rotation and quantity, and re-equips the equipped one
+    void RestoreInventory(PlayerSave save)
+    {
+        for (int i = 0; i < save.items.Count; i++)
+        {
+            SavedItem saved = save.items[i];
+            if (saved.data == null)
+            {
+                continue;
+            }
+            Item item = new Item(saved.data, saved.quantity);
+            if (saved.rotated)
+            {
+                item.Rotate();
+            }
+            // Falls back to any free spot, e.g. if this scene's inventory has a different size
+            if (!inventory.TryPlace(item, saved.x, saved.y) && !inventory.TryAdd(item))
+            {
+                Debug.LogWarning($"No space to restore {saved.data.ItemName}.");
+                continue;
+            }
+            SpawnItemUI(item);
+            if (i == save.equippedIndex)
+            {
+                inventory.SetEquipped(item);
+            }
+        }
+    }
+
     // Fills the inventory with its starting items, splitting large quantities into full stacks
     void AddStartingItems()
     {

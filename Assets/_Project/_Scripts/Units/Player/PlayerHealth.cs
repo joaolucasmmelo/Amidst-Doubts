@@ -9,9 +9,21 @@ public class PlayerHealth : MonoBehaviour, IDamageable, IHealable
     public float Health => currentHealth;
     public float MaxHealth => maxHealth;
 
+    // Full health in the first scene; afterwards, the health the player had when leaving the last one
     void Start()
     {
-        currentHealth = maxHealth;
+        PlayerSave save = GameSession.Player;
+        currentHealth = save.hasHealth ? Mathf.Clamp(save.health, 0f, maxHealth) : maxHealth;
+    }
+
+    void OnDestroy()
+    {
+        if (!GameSession.IsSceneUnloading(gameObject))
+        {
+            return;
+        }
+        GameSession.Player.hasHealth = true;
+        GameSession.Player.health = currentHealth;
     }
 
     // Heals up to the max health; fails when dead or already at full health, so the item is kept

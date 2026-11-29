@@ -24,7 +24,27 @@ public class ItemDropper : MonoBehaviour
             item.Rotate();
         }
 
-        GameObject worldObject = SpawnWorldObject(item.ItemData, FindDropPosition(origin), origin.rotation);
+        GameObject prefab = item.ItemData.WorldPrefab != null ? item.ItemData.WorldPrefab : defaultWorldPrefab;
+        GameObject worldObject = CreateWorldItem(item, prefab, FindDropPosition(origin), origin.rotation);
+        Throw(worldObject, origin);
+    }
+
+    // Creates a pickable, physical world item. Also used to respawn discarded items when a scene loads
+    public static GameObject CreateWorldItem(Item item, GameObject prefab, Vector3 position, Quaternion rotation)
+    {
+        GameObject worldObject;
+        if (prefab != null)
+        {
+            worldObject = Instantiate(prefab, position, rotation);
+        }
+        else
+        {
+            // Fallback so discarding works before any prefab is assigned
+            worldObject = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            worldObject.name = item.ItemData.ItemName;
+            worldObject.transform.SetPositionAndRotation(position, rotation);
+            worldObject.transform.localScale = Vector3.one * 0.3f;
+        }
 
         TestItem pickup = worldObject.GetComponent<TestItem>();
         if (pickup == null)
@@ -33,8 +53,19 @@ public class ItemDropper : MonoBehaviour
         }
         // The same Item instance goes to the world, so quantity and state survive a later pickup
         pickup.Initialize(item);
+        // Remembered per scene, so it is still there when the player comes back
+        pickup.MarkAsDropped(prefab);
 
-        Throw(worldObject, origin);
+        Rigidbody body = worldObject.GetComponent<Rigidbody>();
+        if (body == null)
+        {
+            body = worldObject.AddComponent<Rigidbody>();
+        }
+        body.isKinematic = false;
+        body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        body.linearDamping = 0.5f;
+        body.angularDamping = 0.5f;
+        return worldObject;
     }
 
     // In front of the view, or just before the first wall in that direction
@@ -48,35 +79,9 @@ public class ItemDropper : MonoBehaviour
         return origin.position + forward * dropDistance;
     }
 
-    GameObject SpawnWorldObject(ItemData data, Vector3 position, Quaternion rotation)
-    {
-        GameObject prefab = data.WorldPrefab != null ? data.WorldPrefab : defaultWorldPrefab;
-        if (prefab != null)
-        {
-            return Instantiate(prefab, position, rotation);
-        }
-
-        // Fallback so discarding works before any prefab is assigned
-        GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        cube.name = data.ItemName;
-        cube.transform.SetPositionAndRotation(position, rotation);
-        cube.transform.localScale = Vector3.one * 0.3f;
-        return cube;
-    }
-
-    // Adds physics so the item falls and rolls; it starts moving when the game resumes (inventory closed)
+    // Small toss forward and up; it starts moving when the game resumes (inventory closed)
     void Throw(GameObject worldObject, Transform origin)
     {
-        Rigidbody body = worldObject.GetComponent<Rigidbody>();
-        if (body == null)
-        {
-            body = worldObject.AddComponent<Rigidbody>();
-        }
-        body.isKinematic = false;
-        body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-        body.linearDamping = 0.5f;
-        body.angularDamping = 0.5f;
-
         // The player's capsule would push or block the item right after the throw
         Collider itemCollider = worldObject.GetComponent<Collider>();
         CharacterController player = GetComponentInParent<CharacterController>();
@@ -89,6 +94,7 @@ public class ItemDropper : MonoBehaviour
             Physics.IgnoreCollision(itemCollider, player);
         }
 
+        Rigidbody body = worldObject.GetComponent<Rigidbody>();
         Vector3 flatForward = Vector3.ProjectOnPlane(origin.forward, Vector3.up).normalized;
         body.AddForce(flatForward * throwForce + Vector3.up * upwardForce, ForceMode.VelocityChange);
     }

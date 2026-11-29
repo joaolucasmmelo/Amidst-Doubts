@@ -44,7 +44,9 @@ public class PlayerShooting : MonoBehaviour
 
     void Awake()
     {
-        currentAmmo = magazineSize;
+        // Full magazine in the first scene; afterwards, the bullets that were loaded when leaving the last one
+        PlayerSave save = GameSession.Player;
+        currentAmmo = save.hasMagazine ? Mathf.Clamp(save.magazineAmmo, 0, magazineSize) : magazineSize;
         if (inventory == null)
         {
             inventory = GetComponentInParent<Inventory>();
@@ -246,6 +248,18 @@ public class PlayerShooting : MonoBehaviour
         // Consume returns what was really available, in case the reserve changed during the reload
         currentAmmo += inventory.Consume(ammoItem, magazineSize - currentAmmo);
         isReloading = false;
+    }
+
+    // Leaving the scene: keeps the loaded bullets. A reload in progress is lost, but costs nothing,
+    // since the reserve is only taken from the inventory when a reload finishes
+    void OnDestroy()
+    {
+        if (!GameSession.IsSceneUnloading(gameObject))
+        {
+            return;
+        }
+        GameSession.Player.hasMagazine = true;
+        GameSession.Player.magazineAmmo = currentAmmo;
     }
 
     // Cancels an ongoing reload if the component is disabled (e.g. weapon swap)
