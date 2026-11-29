@@ -75,6 +75,10 @@ public class InventoryUI : MonoBehaviour
     // Actions offered when the inventory is opened from a puzzle, in this order
     static readonly ItemAction[] PuzzleActions = { ItemAction.Use, ItemAction.Combine, ItemAction.Inspect };
 
+    [Header("Discard")]
+    // Optional: found in the scene, or added to the item user, if left empty
+    [SerializeField] ItemDropper dropper;
+
     PuzzleObject activePuzzle;
     public bool InPuzzleMode => activePuzzle != null;
 
@@ -605,7 +609,9 @@ public class InventoryUI : MonoBehaviour
 
         menuItem = item;
         state = InventoryState.Menu;
-        actionMenu.Open(actions);
+        // Opens beside the item, like the cursor menus of classic survival horror
+        RectTransform target = itemsUI.TryGetValue(item, out ItemUI itemUI) ? itemUI.RectTransform : null;
+        actionMenu.Open(actions, target);
     }
     // Closes the action menu and returns to Browsing state
     void CloseActionMenu()
@@ -647,6 +653,9 @@ public class InventoryUI : MonoBehaviour
                 break;
             case ItemAction.Combine:
                 StartCombining(item);
+                break;
+            case ItemAction.Discard:
+                DiscardItem(item);
                 break;
             default:
                 Debug.Log($"Action {action} executed on item {item.itemName}");
@@ -939,6 +948,45 @@ public class InventoryUI : MonoBehaviour
         heldItemUI = null;
         cursorFrame.gameObject.SetActive(true);
         state = InventoryState.Browsing;
+    }
+
+    // ---------- Discard ----------
+
+    // Takes the whole stack out of the inventory and throws it into the world
+    void DiscardItem(Item item)
+    {
+        ItemDropper itemDropper = GetDropper();
+        if (itemDropper == null)
+        {
+            Debug.LogWarning("No ItemDropper available to discard items.");
+            return;
+        }
+        RemoveItem(item);
+        itemDropper.Drop(item);
+        ShowMessage($"Discarded {item.ItemData.ItemName}.");
+    }
+
+    // Uses the assigned dropper, one in the scene, or adds one to the player so discarding needs no setup
+    ItemDropper GetDropper()
+    {
+        if (dropper == null)
+        {
+            dropper = FindFirstObjectByType<ItemDropper>();
+        }
+        if (dropper == null)
+        {
+            GameObject owner = itemUser;
+            if (owner == null)
+            {
+                PlayerHealth player = FindFirstObjectByType<PlayerHealth>();
+                owner = player != null ? player.gameObject : null;
+            }
+            if (owner != null)
+            {
+                dropper = owner.AddComponent<ItemDropper>();
+            }
+        }
+        return dropper;
     }
 
     // ---------- Puzzle mode ----------

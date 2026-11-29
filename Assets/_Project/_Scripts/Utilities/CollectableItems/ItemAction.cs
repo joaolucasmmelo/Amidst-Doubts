@@ -7,5 +7,6 @@ public enum ItemAction
     Equip,
     Unequip,
     Inspect,
-    Combine
+    Combine,
+    Discard
 }

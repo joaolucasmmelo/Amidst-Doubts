@@ -94,7 +94,7 @@ public class InventoryLayout : MonoBehaviour
         entries.Clear();
         AddDefault(panel, "GridArea", new Vector2(0.55f, 0.40f), new Vector2(0.97f, 0.92f));
         AddDefault(panel, "ItemInfoPanel", new Vector2(0.55f, 0.12f), new Vector2(0.97f, 0.37f));
-        AddDefault(panel, "ItemActionMenu", new Vector2(0.36f, 0.40f), new Vector2(0.53f, 0.68f));
+        // The ItemActionMenu is not here: it positions itself beside the selected item
         AddDefault(panel, "ControlHints", new Vector2(0.02f, 0.015f), new Vector2(0.60f, 0.075f));
 
         background = panel.GetComponent<Image>();

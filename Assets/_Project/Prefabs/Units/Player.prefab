@@ -51,6 +51,7 @@ GameObject:
   - component: {fileID: 6479883017158651293}
   - component: {fileID: 7707642102299238637}
   - component: {fileID: 160777864045613310}
+  - component: {fileID: 5918273645091827364}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -1081,3 +1082,23 @@ Transform:
   m_CorrespondingSourceObject: {fileID: -848631149343873516, guid: 9819f391483eb5a5e9f48987c708f2cf, type: 3}
   m_PrefabInstance: {fileID: 2447876483163348307}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &5918273645091827364
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 112734115373780076}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 83748525ca8194544b9c5d20c4247c9e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ItemDropper
+  dropOrigin: {fileID: 0}
+  defaultWorldPrefab: {fileID: 5238926469145028049, guid: 1f1c7b2ec827d4d438f0bb5e14ea39e7, type: 3}
+  dropDistance: 0.8
+  throwForce: 2.5
+  upwardForce: 1
+  obstacleLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295

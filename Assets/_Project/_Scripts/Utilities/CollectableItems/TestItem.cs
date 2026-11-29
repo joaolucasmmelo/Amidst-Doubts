@@ -12,6 +12,14 @@ public class TestItem : MonoBehaviour, IInteractable
 
     [SerializeField, Min(1)] int quantity = 1;
 
+    // Used when an item is discarded from the inventory: keeps the same Item instance (and its quantity)
+    public void Initialize(Item existing)
+    {
+        item = existing;
+        data = existing.ItemData;
+        quantity = existing.quantity;
+    }
+
     // Implements the Interact method from the IInteractable interface, allowing the player to pick up the item and add it to their inventory
     public void Interact()
     {
