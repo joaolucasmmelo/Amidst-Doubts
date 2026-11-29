@@ -1,16 +1,53 @@
 using UnityEngine;
 
-public class TestItem : MonoBehaviour, IInteractable
+// Item lying in the world: shows the pickup prompt and starts the pickup into the inventory
+public class TestItem : MonoBehaviour, IInteractable, IInteractionPrompt
 {
-    string itemName;
-    int width;
-    int height;
-
     public Sprite icon;
     public ItemData data;
     Item item;
 
     [SerializeField, Min(1)] int quantity = 1;
+    [Tooltip("Height of the prompt's arrowhead above the top of the object, in meters")]
+    [SerializeField] float promptHeight = 0.15f;
+
+    // Name, plus the amount for stacks of more than one (e.g. "Pistol Ammo x18")
+    public string PromptLabel
+    {
+        get
+        {
+            if (data == null)
+            {
+                return name;
+            }
+            int amount = item != null ? item.quantity : quantity;
+            return amount > 1 ? $"{data.ItemName} x{amount}" : data.ItemName;
+        }
+    }
+
+    // Just above the visible top of the object, recalculated every frame because dropped items roll
+    public Vector3 PromptAnchor
+    {
+        get
+        {
+            Bounds bounds;
+            Renderer visual = GetComponentInChildren<Renderer>();
+            Collider body = GetComponentInChildren<Collider>();
+            if (visual != null)
+            {
+                bounds = visual.bounds;
+            }
+            else if (body != null)
+            {
+                bounds = body.bounds;
+            }
+            else
+            {
+                return transform.position + Vector3.up * promptHeight;
+            }
+            return new Vector3(bounds.center.x, bounds.max.y + promptHeight, bounds.center.z);
+        }
+    }
 
     // Used when an item is discarded from the inventory: keeps the same Item instance (and its quantity)
     public void Initialize(Item existing)

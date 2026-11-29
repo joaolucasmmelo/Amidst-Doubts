@@ -119,17 +119,6 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!114 &12033681 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 8683671768264527989, guid: 37044b91179bc5847b16100c66c4ff8c, type: 3}
-  m_PrefabInstance: {fileID: 2124598501}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 86dbd03ff35df404e9a3de6410b04939, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ItemInspector
 --- !u!1001 &377745861
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -865,6 +854,10 @@ PrefabInstance:
       propertyPath: m_AnchoredPosition.y
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 1763989247677482711, guid: 37044b91179bc5847b16100c66c4ff8c, type: 3}
+      propertyPath: keyDistance
+      value: 3
+      objectReference: {fileID: 0}
     - target: {fileID: 2494385120917273447, guid: 37044b91179bc5847b16100c66c4ff8c, type: 3}
       propertyPath: 'behavioursToPause.Array.data[0]'
       value: 
@@ -957,10 +950,6 @@ PrefabInstance:
       propertyPath: m_SizeDelta.x
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 6074459051627936971, guid: 37044b91179bc5847b16100c66c4ff8c, type: 3}
-      propertyPath: m_SizeDelta.y
-      value: 0
-      objectReference: {fileID: 0}
     - target: {fileID: 6667803224235015126, guid: 37044b91179bc5847b16100c66c4ff8c, type: 3}
       propertyPath: m_AnchorMax.y
       value: 0
@@ -985,10 +974,6 @@ PrefabInstance:
       propertyPath: m_AnchoredPosition.y
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 8333812469393477231, guid: 37044b91179bc5847b16100c66c4ff8c, type: 3}
-      propertyPath: inspector
-      value: 
-      objectReference: {fileID: 12033681}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []

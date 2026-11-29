@@ -43,7 +43,10 @@ public class InventoryUI : MonoBehaviour
     [Header("Input")]
     [SerializeField] InputActionReference navigateAction;
     [SerializeField] InputActionReference examineRotateAction;
+    [Tooltip("Seconds a direction must be held before the cursor starts repeating")]
     [SerializeField] float repeatDelay = 0.35f;
+    [Tooltip("Seconds between steps while a direction keeps being held")]
+    [SerializeField] float repeatRate = 0.1f;
 
     [Header("Cursor")]
     [SerializeField] RectTransform cursorFrame;
@@ -357,9 +360,11 @@ public class InventoryUI : MonoBehaviour
     {
         return string.Join("<space=60>", hints);
     }
-    // Display name of the first keyboard/mouse binding of the action, so the hints follow the input asset
+    // Display name of the first keyboard/mouse binding of the action, so the hints follow the input asset.
+    // Interactions are left out, so an action with "Hold" still shows just "E"
     public static string GetKeyLabel(InputAction action)
     {
+        const InputBinding.DisplayStringOptions options = InputBinding.DisplayStringOptions.DontIncludeInteractions;
         var bindings = action.bindings;
         for (int i = 0; i < bindings.Count; i++)
         {
@@ -367,10 +372,10 @@ public class InventoryUI : MonoBehaviour
             if (!bindings[i].isComposite && !bindings[i].isPartOfComposite
                 && (path.StartsWith("<Keyboard>") || path.StartsWith("<Mouse>")))
             {
-                return action.GetBindingDisplayString(i);
+                return action.GetBindingDisplayString(i, options);
             }
         }
-        return action.GetBindingDisplayString();
+        return action.GetBindingDisplayString(options);
     }
     // Updates the info panel with the item under the cursor or the held item, if any
     void UpdateInfoPanel()
@@ -460,7 +465,8 @@ public class InventoryUI : MonoBehaviour
         heldFromWorld = true;
         pickupFrame = Time.frameCount;
 
-        if(inventory.TryFindFreeSpot(item, out int x, out int y))
+        // Starts on the first free spot; with no room, starts at the corner so the item is still visible in the grid
+        if(!inventory.TryFindFreeSpot(item, out int x, out int y))
         {
             x = 0;
             y = 0;
@@ -552,6 +558,12 @@ public class InventoryUI : MonoBehaviour
         {
             lastDirection = direction;
             nextRepeatTime = Time.unscaledTime + repeatDelay;
+            return direction;
+        }
+        // Same direction held: after the initial delay, keeps stepping at the repeat rate
+        if (Time.unscaledTime >= nextRepeatTime)
+        {
+            nextRepeatTime = Time.unscaledTime + repeatRate;
             return direction;
         }
 
