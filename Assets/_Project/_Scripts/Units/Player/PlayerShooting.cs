@@ -63,6 +63,15 @@ public class PlayerShooting : MonoBehaviour
         }
     }
 
+    // Makes sure the ammo counter exists, so the HUD works without any scene setup
+    void Start()
+    {
+        if (FindFirstObjectByType<AmmoHUD>(FindObjectsInactive.Include) == null)
+        {
+            new GameObject("AmmoHUD").AddComponent<AmmoHUD>();
+        }
+    }
+
     void Update()
     {
         if (automatic && isFiring)
