@@ -132,6 +132,13 @@ public class EnemyBrain : MonoBehaviour
     // Running coroutine walking across a link, so a door can cancel it
     Coroutine traversal;
 
+    // Save: UniqueId key ("Scene/id"), null for enemies without one (not remembered)
+    string saveKey;
+    // Wounds and position this enemy had when the scene was left or the game saved (applied in Start)
+    SavedEnemy restoredState;
+    // Already killed: removed on load, so it has nothing to save
+    bool removedOnLoad;
+
     static readonly List<EnemyBrain> all = new();
 
     // Every active enemy (doors use it to stop at or push enemies in the doorway)
@@ -156,12 +163,26 @@ public class EnemyBrain : MonoBehaviour
     void OnDisable()
     {
         all.Remove(this);
+        if (removedOnLoad)
+        {
+            return;
+        }
         // Never leaves the player stuck if it dies or is turned off mid-grab
         ReleaseGrab(Vector3.zero);
     }
 
     void Awake()
     {
+        // Killed earlier in this session (or in the loaded save): gone before anything sees it
+        saveKey = UniqueId.KeyOf(this);
+        if (GameSession.IsEnemyDead(saveKey))
+        {
+            removedOnLoad = true;
+            gameObject.SetActive(false);
+            Destroy(gameObject);
+            return;
+        }
+
         if (data == null)
         {
             Debug.LogError($"{name} has no EnemyData assigned", this);
@@ -174,8 +195,14 @@ public class EnemyBrain : MonoBehaviour
         vision.Setup(data);
         health = GetComponent<EnemyHealth>();
         health.Setup(data);
+        // Wounds never heal: the saved health replaces the full health Setup gave
+        if (GameSession.TryGetEnemyState(saveKey, out restoredState))
+        {
+            health.Restore(restoredState);
+        }
         health.Crippled += OnCrippled;
         health.Damaged += OnDamaged;
+        health.Died += OnDied;
         enemyAnimator = GetComponent<EnemyAnimator>();
 
         // Enemies placed before territories existed don't have the component yet
@@ -214,6 +241,15 @@ public class EnemyBrain : MonoBehaviour
             && NavMesh.SamplePosition(home.GetSeedPoint(), out NavMeshHit hit, 2f, NavMesh.AllAreas))
         {
             homePosition = hit.position;
+        }
+
+        // Home stays where it was placed in the scene (read above); the enemy itself goes back to where it
+        // was left. Done here and not in Awake: its gait is drawn from its scene position in EnemyLegs.Awake,
+        // so it keeps walking the same way
+        if (restoredState != null)
+        {
+            ApplyRestoredState();
+            spawnRoom = RoomAt(transform.position);
         }
 
         fullAreaMask = agent.areaMask;
@@ -1010,7 +1046,17 @@ public class EnemyBrain : MonoBehaviour
     // then on crawls: slower, sees from the floor, shorter reach, low movement capsule
     void OnCrippled(BodyPart part)
     {
-        if (crawling || (part != BodyPart.LeftLeg && part != BodyPart.RightLeg))
+        if (part != BodyPart.LeftLeg && part != BodyPart.RightLeg)
+        {
+            return;
+        }
+        StartCrawling(true);
+    }
+
+    // playFall false: restored from a save already on the floor, so it starts in the crawl clip
+    void StartCrawling(bool playFall)
+    {
+        if (crawling)
         {
             return;
         }
@@ -1054,9 +1100,85 @@ public class EnemyBrain : MonoBehaviour
 
         if (enemyAnimator != null)
         {
-            enemyAnimator.Fall();
+            if (playFall)
+            {
+                enemyAnimator.Fall();
+            }
+            else
+            {
+                enemyAnimator.StartOnFloor();
+            }
         }
     }
+
+    // ========================================================
+    // SAVE
+    // ========================================================
+
+    // Back where it was left, facing the same way, with its crippled limbs as they were
+    void ApplyRestoredState()
+    {
+        agent.Warp(restoredState.position);
+        transform.rotation = restoredState.rotation;
+
+        EnemyBody body = GetComponent<EnemyBody>();
+        if (body != null)
+        {
+            body.SnapDeadArms();
+        }
+        if (health.LegCrippled)
+        {
+            StartCrawling(false);
+        }
+    }
+
+    void OnDied()
+    {
+        GameSession.MarkEnemyDead(saveKey);
+    }
+
+    // Leaving the scene alive: its state goes to the session (not while a save is being loaded)
+    void OnDestroy()
+    {
+        if (IsTracked() && GameSession.SavesOnUnload(gameObject))
+        {
+            GameSession.SetEnemyState(CaptureState());
+        }
+    }
+
+    // Saving to a file while the scene runs
+    public void WriteLiveState(SaveFile file)
+    {
+        if (IsTracked())
+        {
+            file.SetEnemy(CaptureState());
+        }
+    }
+
+    bool IsTracked()
+    {
+        return saveKey != null && !removedOnLoad && health != null && health.Health > 0f;
+    }
+
+    SavedEnemy CaptureState()
+    {
+        SavedEnemy state = new SavedEnemy
+        {
+            key = saveKey,
+            position = transform.position,
+            rotation = transform.rotation
+        };
+        health.WriteTo(state);
+        return state;
+    }
+
+#if UNITY_EDITOR
+    // Adds the UniqueId to enemies placed in the scenes before it existed (save the scene afterwards)
+    void OnValidate()
+    {
+        UniqueId.EnsureOn(this);
+    }
+#endif
 
     bool TooFar()
     {

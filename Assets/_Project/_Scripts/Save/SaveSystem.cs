@@ -47,6 +47,11 @@ public static class SaveSystem
         {
             item.WriteLiveState(file);
         }
+        // Enemies of this scene: wounds and position right now (killed ones are already in the session)
+        foreach (EnemyBrain enemy in UnityEngine.Object.FindObjectsByType<EnemyBrain>(FindObjectsSortMode.None))
+        {
+            enemy.WriteLiveState(file);
+        }
 
         PlayerController controller = UnityEngine.Object.FindFirstObjectByType<PlayerController>();
         if (controller != null)

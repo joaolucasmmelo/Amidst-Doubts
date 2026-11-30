@@ -60,6 +60,9 @@ public static class GameSession
     static readonly Dictionary<string, int> remainingQuantities = new Dictionary<string, int>();
     // Which requirements of each puzzle were already fulfilled (all true = solved)
     static readonly Dictionary<string, bool[]> puzzleProgress = new Dictionary<string, bool[]>();
+    // Enemies placed in the scenes: killed ones never come back, living ones keep wounds and position
+    static readonly HashSet<string> deadEnemies = new HashSet<string>();
+    static readonly Dictionary<string, SavedEnemy> enemyStates = new Dictionary<string, SavedEnemy>();
 
     // Fresh state on every play session, also with domain reload disabled
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -93,6 +96,8 @@ public static class GameSession
         collectedItems.Clear();
         remainingQuantities.Clear();
         puzzleProgress.Clear();
+        deadEnemies.Clear();
+        enemyStates.Clear();
     }
 
     // ---------- World items placed in the scenes ----------
@@ -145,6 +150,38 @@ public static class GameSession
         if (key != null)
         {
             puzzleProgress[key] = (bool[])fulfilled.Clone();
+        }
+    }
+
+    // ---------- Enemies ----------
+
+    public static bool IsEnemyDead(string key)
+    {
+        return key != null && deadEnemies.Contains(key);
+    }
+
+    // Called the moment it dies, so it stays dead even if the scene is left right after
+    public static void MarkEnemyDead(string key)
+    {
+        if (key == null)
+        {
+            return;
+        }
+        deadEnemies.Add(key);
+        enemyStates.Remove(key);
+    }
+
+    public static bool TryGetEnemyState(string key, out SavedEnemy state)
+    {
+        state = null;
+        return key != null && enemyStates.TryGetValue(key, out state);
+    }
+
+    public static void SetEnemyState(SavedEnemy state)
+    {
+        if (state != null && state.key != null)
+        {
+            enemyStates[state.key] = state;
         }
     }
 
@@ -221,6 +258,9 @@ public static class GameSession
         {
             file.puzzles.Add(new SavedPuzzle { key = entry.Key, fulfilled = (bool[])entry.Value.Clone() });
         }
+        file.deadEnemies.AddRange(deadEnemies);
+        // Enemies of the live scene are written over these by SaveSystem
+        file.enemies.AddRange(enemyStates.Values);
         return file;
     }
 
@@ -303,6 +343,21 @@ public static class GameSession
             if (entry.fulfilled != null)
             {
                 puzzleProgress[entry.key] = (bool[])entry.fulfilled.Clone();
+            }
+        }
+        // Null in files saved before enemies were saved: every enemy starts fresh
+        if (file.deadEnemies != null)
+        {
+            foreach (string key in file.deadEnemies)
+            {
+                deadEnemies.Add(key);
+            }
+        }
+        if (file.enemies != null)
+        {
+            foreach (SavedEnemy enemy in file.enemies)
+            {
+                SetEnemyState(enemy);
             }
         }
 

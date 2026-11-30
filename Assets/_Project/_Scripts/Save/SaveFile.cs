@@ -32,6 +32,9 @@ public class SaveFile
     public List<string> collectedItems = new List<string>();
     public List<SavedQuantity> remainingQuantities = new List<SavedQuantity>();
     public List<SavedPuzzle> puzzles = new List<SavedPuzzle>();
+    // Enemies placed in the scenes (UniqueId keys): the killed ones, and how the living ones were
+    public List<string> deadEnemies = new List<string>();
+    public List<SavedEnemy> enemies = new List<SavedEnemy>();
 
     public DateTime SavedAtTime => DateTime.TryParse(savedAt, null, System.Globalization.DateTimeStyles.RoundtripKind, out DateTime time) ? time : DateTime.MinValue;
 
@@ -41,6 +44,27 @@ public class SaveFile
         remainingQuantities.RemoveAll(entry => entry.key == key);
         remainingQuantities.Add(new SavedQuantity { key = key, quantity = quantity });
     }
+
+    // Same for an enemy of the live scene
+    public void SetEnemy(SavedEnemy enemy)
+    {
+        enemies.RemoveAll(entry => entry.key == enemy.key);
+        enemies.Add(enemy);
+    }
+}
+
+// A living enemy as it was: its wounds (never healed) and where it stood. Its AI state is not kept:
+// it comes back calm, and walks home if it was left outside its territory
+[Serializable]
+public class SavedEnemy
+{
+    public string key;
+    public float health;
+    // Left arm, right arm, left leg, right leg
+    public float[] limbHealth;
+    public bool[] crippled;
+    public Vector3 position;
+    public Quaternion rotation;
 }
 
 [Serializable]

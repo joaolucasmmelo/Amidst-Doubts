@@ -1340,6 +1340,7 @@ GameObject:
   - component: {fileID: 5117271705424558776}
   - component: {fileID: 2761710235102998527}
   - component: {fileID: 5400026781870988089}
+  - component: {fileID: 3939439195501487159}
   m_Layer: 0
   m_Name: Hollow
   m_TagString: Untagged
@@ -1355,7 +1356,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 5395042957871504217}
   serializedVersion: 2
-  m_LocalRotation: {x: -0, y: -0.49999917, z: -0, w: 0.8660259}
+  m_LocalRotation: {x: 0, y: -0.5, z: 0, w: 0.8660254}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -1518,9 +1519,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d3eb558376be12371815942024a38633, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyTerritory
-  mode: 0
+  mode: 2
   homeRoom: {fileID: 0}
-  zones: []
+  zones:
+  - {fileID: 0}
+  - {fileID: 0}
   extraRooms: []
   blockedRooms: []
 --- !u!114 &8343721248334231619
@@ -1635,6 +1638,19 @@ MonoBehaviour:
   rightUpperArm: {fileID: 8907070861485540538}
   leftLowerArm: {fileID: 4858551505497918192}
   rightLowerArm: {fileID: 2681644123953925437}
+--- !u!114 &3939439195501487159
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5395042957871504217}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3892ccbd287613c45ae56542aec4fbb4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::UniqueId
+  id: 
 --- !u!1 &5566297055127816608
 GameObject:
   m_ObjectHideFlags: 0
