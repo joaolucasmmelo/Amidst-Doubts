@@ -18,17 +18,20 @@ public class PlayerShooting : MonoBehaviour
     [SerializeField] int magazineSize = 12;
     [SerializeField] int reserveAmmo = 48;
     [Tooltip("Seconds until the magazine is refilled; should match the reload animation length")]
-    [SerializeField] float reloadDuration = 2.3f;
+    [SerializeField] float reloadDuration = 3.67f;   // Reload clip: 110 frames at 30 fps
     [Tooltip("Starts reloading automatically when trying to shoot with an empty magazine")]
     [SerializeField] bool autoReload = true;
 
     [Header("Animation")]
     [SerializeField] ViewmodelAnimator viewmodel;
+    [Tooltip("Seconds the sprint stays off after a shot, even with the sprint key held")]
+    [SerializeField] float sprintBlockAfterShot = 0.6f;
 
     const int MaxHits = 16;
     readonly RaycastHit[] hits = new RaycastHit[MaxHits];
 
     PlayerGrab grab;
+    PlayerController player;
     bool isFiring;
     bool isReloading;
     float nextFireTime;
@@ -45,6 +48,7 @@ public class PlayerShooting : MonoBehaviour
         {
             viewmodel = GetComponentInChildren<ViewmodelAnimator>();
         }
+        player = GetComponentInParent<PlayerController>();
     }
 
     void Update()
@@ -113,6 +117,11 @@ public class PlayerShooting : MonoBehaviour
 
         nextFireTime = Time.time + 1f / fireRate;
         currentAmmo--;
+        // Shooting takes the player out of the sprint (the run holds the gun up)
+        if (player != null)
+        {
+            player.BlockSprint(sprintBlockAfterShot);
+        }
         Shoot();
         if (viewmodel != null)
         {
@@ -209,6 +218,11 @@ public class PlayerShooting : MonoBehaviour
     {
         isReloading = true;
         isFiring = false;
+        // No running while reloading (the run would cut the reload animation)
+        if (player != null)
+        {
+            player.BlockSprint(reloadDuration);
+        }
 
         if (viewmodel != null)
         {

@@ -7,9 +7,21 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private float gravity = -9.8f;
     [SerializeField] private Transform orientation;
 
+    [Header("Sprint")]
+    [SerializeField] private float sprintSpeed = 7f;
+    [Tooltip("Name of the hold-to-sprint action in the Player Input's actions")]
+    [SerializeField] private string sprintActionName = "Sprint";
+
     private CharacterController controller;
     private Vector2 moveInput;
     private Vector3 velocity;
+
+    [Header("Shoving Enemies")]
+    [Tooltip("Meters per second an enemy is shoved when the player walks straight into it, so it can't pin them. 0 = off")]
+    [SerializeField] private float enemyPushSpeed = 1f;
+
+    private InputAction sprintAction;
+    private float sprintBlockedUntil;
 
     // Slowdown while pushing a door: the door sets it every frame, then it fades out over the door's recovery time
     private const float SlowdownBlendRate = 4f;
@@ -19,22 +31,36 @@ public class PlayerController : MonoBehaviour
     private float pushRecovery;
     private float pushTimer;
 
-    private float CurrentSpeed => speed * speedMultiplier;
+    private float CurrentSpeed => (IsSprinting ? sprintSpeed : speed) * speedMultiplier;
 
     // Held by an enemy (PlayerGrab): walking input is ignored, gravity still applies
     public bool MovementLocked { get; set; }
 
     public bool IsMoving => !MovementLocked && moveInput.sqrMagnitude > 0.01f;
+    // Sprint key held while moving forward, and nothing (a shot, a reload) is blocking it
+    public bool IsSprinting { get; private set; }
     // Velocity the player is trying to walk at, even when something blocks them
     public Vector3 DesiredVelocity { get; private set; }
 
     void Start()
     {
         controller = GetComponent<CharacterController>();
+
+        PlayerInput playerInput = GetComponentInParent<PlayerInput>();
+        if (playerInput == null) playerInput = GetComponentInChildren<PlayerInput>();
+        sprintAction = playerInput != null ? playerInput.actions.FindAction(sprintActionName) : null;
+        if (sprintAction == null)
+        {
+            Debug.LogWarning($"PlayerController: no '{sprintActionName}' action found, sprint disabled", this);
+        }
     }
 
     void Update()
     {
+        IsSprinting = sprintAction != null && sprintAction.IsPressed()
+            && IsMoving && moveInput.y > 0.1f
+            && Time.time >= sprintBlockedUntil;
+
         // Controls Movement relative to orientation
         pushTimer -= Time.deltaTime;
         if (pushTimer > 0f)
@@ -55,6 +81,48 @@ public class PlayerController : MonoBehaviour
         // Gravity and Ground Check Logic
         velocity.y += gravity * Time.deltaTime;
         controller.Move(velocity * Time.deltaTime);
+    }
+
+    // Walking into an enemy shoves it away, as much as the player is heading into it
+    // (the gravity move hitting from above is skipped)
+    void OnControllerColliderHit(ControllerColliderHit hit)
+    {
+        if (enemyPushSpeed <= 0f || MovementLocked)
+        {
+            return;
+        }
+        Vector3 moveDirection = hit.moveDirection;
+        moveDirection.y = 0f;
+        if (moveDirection.sqrMagnitude < 0.01f)
+        {
+            return;
+        }
+
+        EnemyBrain enemy = hit.collider.GetComponentInParent<EnemyBrain>();
+        if (enemy == null)
+        {
+            return;
+        }
+
+        Vector3 away = enemy.transform.position - transform.position;
+        away.y = 0f;
+        if (away.sqrMagnitude < 0.0001f)
+        {
+            return;
+        }
+        away.Normalize();
+        float into = Vector3.Dot(moveDirection.normalized, away);
+        if (into > 0f)
+        {
+            enemy.PushedByPlayer(away * (enemyPushSpeed * into * Time.deltaTime));
+        }
+    }
+
+    // Stops the sprint now and keeps it off for some seconds, even with the key held (shooting, reloading)
+    public void BlockSprint(float duration)
+    {
+        sprintBlockedUntil = Mathf.Max(sprintBlockedUntil, Time.time + duration);
+        IsSprinting = false;
     }
 
     // Called by a door every frame the player is pushing it: slows the player by the door's percentage

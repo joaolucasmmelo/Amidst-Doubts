@@ -48,10 +48,14 @@ public class EnemyBrain : MonoBehaviour
     const float SearchSpotTimeout = 15f;
     // Slack added to the stopping distance when checking arrival
     const float ArriveSlack = 0.3f;
+    // A door shove never lasts longer than this (seconds): lands where it was going even if not there yet
+    const float MaxShoveTime = 1f;
 
     [SerializeField] EnemyData data;
     [Tooltip("In Play, draws the state, room and current path in the Scene view (Gizmos on)")]
     [SerializeField] bool showDebug;
+    [Tooltip("Meters per second a door leaf slides this enemy out of its way (instead of teleporting it)")]
+    [SerializeField] float doorShoveSpeed = 2.5f;
 
     NavMeshAgent agent;
     EnemyMotor motor;
@@ -88,6 +92,10 @@ public class EnemyBrain : MonoBehaviour
     // The camera of a grabbed player looks at this
     Transform headBone;
     bool traversingLink;
+    // Being slid out of a door leaf's way, towards a NavMesh point (the brain waits until it gets there)
+    bool shoved;
+    Vector3 shoveLanding;
+    float shoveEndTime;
     // The player is past a passage this enemy can't cross: it waits there until the player changes room
     bool heldAtBorder;
     Room heldTargetRoom;
@@ -252,6 +260,12 @@ public class EnemyBrain : MonoBehaviour
         // Lies still while the fall plays
         if (IsFalling)
         {
+            return;
+        }
+
+        if (shoved)
+        {
+            UpdateShove();
             return;
         }
 
@@ -506,6 +520,8 @@ public class EnemyBrain : MonoBehaviour
         {
             step = Mathf.Min(step, Mathf.Max(0f, along - LungeStopGap));
         }
+        // A door leaf (or anything solid) in the way stops it: the NavMesh doesn't know an ajar leaf
+        step = Mathf.Min(step, ClearDistance(lungeDirection, step));
         if (step > 0f)
         {
             agent.Move(lungeDirection * step);
@@ -591,7 +607,61 @@ public class EnemyBrain : MonoBehaviour
         Vector3 toPlayer = Flat(player.transform.position - transform.position);
         float reach = crawling ? data.crawlAttackRange : data.attackReach;
         return toPlayer.magnitude <= reach
-            && (toPlayer.sqrMagnitude < 0.0001f || Vector3.Angle(lungeDirection, toPlayer) <= data.attackHitAngle);
+            && (toPlayer.sqrMagnitude < 0.0001f || Vector3.Angle(lungeDirection, toPlayer) <= data.attackHitAngle)
+            && !SolidBetweenPlayer();
+    }
+
+    // ==== SOLID OBSTACLES (door leaves, walls) ====
+
+    const float BodyCastHeight = 1f;
+    const float BodyCastSkin = 0.05f;
+    readonly RaycastHit[] obstacleHits = new RaycastHit[16];
+
+    // How far the body can move along the direction before touching something solid
+    // (a sphere at waist height, a bit thinner than the agent so it doesn't catch on the floor)
+    float ClearDistance(Vector3 direction, float distance)
+    {
+        Vector3 origin = transform.position + Vector3.up * (BodyCastHeight - agent.baseOffset);
+        float radius = agent.radius * 0.8f;
+        int count = Physics.SphereCastNonAlloc(origin, radius, direction, obstacleHits, distance + BodyCastSkin,
+            ~0, QueryTriggerInteraction.Ignore);
+        float clear = distance;
+        for (int i = 0; i < count; i++)
+        {
+            RaycastHit hit = obstacleHits[i];
+            // distance 0 = already overlapping at the start: not something ahead
+            if (hit.distance <= 0f || IgnoredObstacle(hit.collider))
+            {
+                continue;
+            }
+            clear = Mathf.Min(clear, Mathf.Max(0f, hit.distance - BodyCastSkin));
+        }
+        return clear;
+    }
+
+    // Something solid between this enemy's chest and the player (a closed or ajar door leaf, a wall)
+    bool SolidBetweenPlayer()
+    {
+        Vector3 from = transform.position + Vector3.up * (1.2f - agent.baseOffset);
+        Vector3 to = playerCollider != null ? playerCollider.bounds.center : player.transform.position;
+        Vector3 offset = to - from;
+        int count = Physics.RaycastNonAlloc(from, offset.normalized, obstacleHits, offset.magnitude, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+        {
+            if (!IgnoredObstacle(obstacleHits[i].collider))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Bodies are not obstacles: this enemy, other enemies, the player
+    bool IgnoredObstacle(Collider collider)
+    {
+        return collider.transform.IsChildOf(transform)
+            || collider.GetComponentInParent<EnemyBrain>() != null
+            || collider.GetComponentInParent<PlayerController>() != null;
     }
 
     // Body already turned toward the player (a slow turner must aim before it lunges)
@@ -1239,10 +1309,53 @@ public class EnemyBrain : MonoBehaviour
     // PASSAGES
     // ========================================================
 
+    // The player walking into this enemy shoves it a little, so it can't pin them. Goes through agent.Move,
+    // so it stays on the NavMesh. Ignored while crossing a passage, so the crossing isn't broken
+    public void PushedByPlayer(Vector3 displacement)
+    {
+        if (shoved || traversingLink || agent == null || !agent.enabled || !agent.isOnNavMesh || agent.isOnOffMeshLink)
+        {
+            return;
+        }
+        displacement.y = 0f;
+        agent.Move(displacement);
+    }
+
+    // True while crossing this passage and already past its middle (on the other side from where the crossing started)
+    public bool HasCrossedMiddle(Passage passage)
+    {
+        if (!traversingLink || !agent.isOnOffMeshLink)
+        {
+            return false;
+        }
+        OffMeshLinkData link = agent.currentOffMeshLinkData;
+        Component owner = link.owner as Component;
+        if (owner == null || owner.GetComponent<Passage>() != passage)
+        {
+            return false;
+        }
+        return passage.SideOf(transform.position) != passage.SideOf(link.startPos);
+    }
+
     // A moving door leaf is shoving this enemy (same push as the player gets): it stops crossing, gets
     // moved by the leaf and picks its way again from there (opening or bashing the door like before)
     public void PushedByDoor(Door door, Vector3 displacement)
     {
+        // Already sliding out of the way: keep that landing. Picking a new one every frame the leaf still
+        // touched made it wobble between targets and sometimes never arrive
+        if (shoved)
+        {
+            return;
+        }
+
+        // Nowhere to land (the doorway floor is cut out of the NavMesh): leave it as it is. The leaf stops
+        // at its body instead. Stopping a crossing without warping off the link left it stuck in the doorway
+        Vector3 target = transform.position + displacement - Vector3.up * agent.baseOffset;
+        if (!TryFindPushLanding(door.transform, target, displacement, out Vector3 landing))
+        {
+            return;
+        }
+
         if (traversingLink)
         {
             if (traversal != null)
@@ -1255,18 +1368,38 @@ public class EnemyBrain : MonoBehaviour
             traversingLink = false;
         }
 
-        Vector3 target = transform.position + displacement - Vector3.up * agent.baseOffset;
-        if (TryFindPushLanding(door.transform, target, displacement, out Vector3 landing))
-        {
-            agent.Warp(landing);
-        }
+        // Slides there over the next frames (UpdateShove). The agent stops syncing the transform meanwhile:
+        // the start can be in the doorway, off the NavMesh
+        shoveLanding = landing;
+        shoveEndTime = Time.time + MaxShoveTime;
+        shoved = true;
         motor.ResetMotion();
         StopMoving();
+        agent.updatePosition = false;
         // Shoved by a door: the attack is lost
         if (state == State.Attack)
         {
             StartChase();
         }
+    }
+
+    // Slides the body flat towards the shove landing (height untouched: the Warp at the end sets it, so it
+    // never sinks or pops out of the floor midway), then puts the agent there, which also takes it off a link.
+    // Gives up sliding after MaxShoveTime and lands anyway
+    void UpdateShove()
+    {
+        Vector3 position = transform.position;
+        Vector3 flatTarget = new Vector3(shoveLanding.x, position.y, shoveLanding.z);
+        transform.position = Vector3.MoveTowards(position, flatTarget, doorShoveSpeed * Time.deltaTime);
+        if ((transform.position - flatTarget).sqrMagnitude > 0.0001f && Time.time < shoveEndTime)
+        {
+            return;
+        }
+
+        agent.Warp(shoveLanding);
+        agent.updatePosition = true;
+        motor.ResetMotion();
+        shoved = false;
     }
 
     // The floor under the doorway is cut out of the NavMesh, so the nearest NavMesh point to a pushed

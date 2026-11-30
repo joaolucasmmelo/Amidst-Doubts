@@ -1,13 +1,16 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.AI;
 using UnityEngine.Serialization;
 
 // Door that swings away from whoever opens it (Resident Evil 7 style).
 // Interact button: closed → opens a crack (peekAngle), ajar → swings fully open, fully open → closes.
 // Walking into it opens it only as far as the player pushes; the leaf moves ahead of them keeping a small gap.
-// A moving leaf pushes bodies in its way (player and enemies alike): along its swing when they are in the
-// middle of it, sideways off the tip when they are at its edge, whichever is the shorter push.
-// A body that can't be moved (wall behind it) stops the leaf instead.
+// A moving leaf pushes bodies in its way: along its swing when they are in the middle of it, sideways off
+// the tip when they are at its edge, whichever is the shorter push. A closing leaf pushes enemies that haven't
+// crossed the doorway's middle back out on their side; it rests against the ones past the middle and closes
+// as they leave. A body that can't be moved stops the leaf instead.
+// The player is slowed down only while pushing the leaf.
 // Doors forced or held open by enemies close by themselves; player-opened ones only with autoClose.
 // When closed it stays locked for enemies: they bash it until its health runs out,
 // which forces it open. It never breaks, and its health is restored once it closes again
@@ -33,7 +36,7 @@ public class Door : Passage, IBashable, IInteractable
     [Header("Player")]
     [Tooltip("When off, only enemies can open this door")]
     [SerializeField] bool playerCanOpen = true;
-    [Tooltip("Max distance from the door center to open/close it with the interact button")]
+    [Tooltip("Max distance from the door center or the leaf to open/close it with the interact button")]
     [SerializeField] float interactDistance = 2f;
     [Tooltip("Angle the interact button opens a closed door to: a crack to peek through. Pressing again opens it fully")]
     [SerializeField] float peekAngle = 25f;
@@ -46,15 +49,27 @@ public class Door : Passage, IBashable, IInteractable
     [SerializeField] float pushSoftness = 0.1f;
     [Tooltip("Seconds the player takes to get back to full speed after the push ends")]
     [SerializeField] float pushSlowdownRecovery = 0.5f;
+    [Tooltip("Closing door and player near the leaf tip: if sliding them off the tip takes at most this many meters, " +
+             "the door keeps closing and shoves them instead of stopping. Deeper in the swing the magnet holds the leaf off")]
+    [SerializeField] float closePushTolerance = 0.3f;
 
     [Header("Health")]
     [Tooltip("Bash damage needed to force the door open")]
     [SerializeField] float maxHealth = 30f;
 
+    [Header("Enemies")]
+    [Tooltip("Gap in meters the leaf keeps from an enemy's body, stopping or pushing (the enemy's magnet)")]
+    [SerializeField] float enemyClearance = 0.1f;
+
+    [Header("NavMesh")]
+    [Tooltip("Cuts the leaf out of the NavMesh while it stands still (any angle), so enemies path around it instead of through it")]
+    [SerializeField] bool carveLeaf = true;
+    [Tooltip("Seconds the leaf must stand still before it's cut out again after moving")]
+    [SerializeField] float carveDelay = 0.2f;
+
     // Whoever is keeping the door open (enemy walking through)
     readonly HashSet<Component> holders = new();
-    // Players inside the door area: only used to allow the interact button
-    readonly HashSet<Collider> occupants = new();
+    readonly List<NavMeshObstacle> leafObstacles = new();
 
     Quaternion closedRotation;
     float currentAngle;
@@ -63,10 +78,11 @@ public class Door : Passage, IBashable, IInteractable
     float angularVelocity;
     // True on frames the player is pushing the leaf ahead of them
     bool beingPushed;
-    // The player opened it by pushing and is still in the swing path: keeps them slowed down
-    bool pushedByPlayer;
     // Target is the fully open angle (not a peek or a pushed-ajar position)
     bool fullyOpen;
+    // Close was asked for and the door hasn't given up: the magnet may hold the leaf off the player for a while,
+    // but it goes on closing once they leave. Cleared by opening it again (E, enemy, pushed all the way open)
+    bool closePending;
     // Last opened by an enemy (held or bashed open): closes by itself even without autoClose
     bool openedByEnemy;
     float currentHealth;
@@ -82,6 +98,8 @@ public class Door : Passage, IBashable, IInteractable
     float leafHalfThickness = 0.05f;
     // Extra safety margin on top of the exact touching distance
     const float ContactMargin = 0.01f;
+    // Added to every shove of an enemy out of the leaf's way, so one shove clears it for a while
+    const float EnemyShoveExtra = 0.15f;
     // Distance over which pushClearance fades out when getting close to the hinge
     const float ClearanceFade = 0.3f;
     // Frames the push looks ahead along the player's intended movement, covering update order and
@@ -104,6 +122,74 @@ public class Door : Passage, IBashable, IInteractable
         currentHealth = maxHealth;
         leafLength = MeasureLeafLength();
         leafHalfThickness = MeasureLeafHalfThickness();
+        if (carveLeaf)
+        {
+            AddLeafObstacle();
+        }
+    }
+
+    // NavMeshObstacle matching the leaf's box collider, turned on only while the leaf stands still (UpdateCarving).
+    // Carves only while stationary: a moving leaf is handled by SweepBodies, and recarving every frame is expensive
+    void AddLeafObstacle()
+    {
+        foreach (BoxCollider box in hinge.GetComponentsInChildren<BoxCollider>())
+        {
+            if (box.isTrigger)
+            {
+                continue;
+            }
+            NavMeshObstacle obstacle = box.GetComponent<NavMeshObstacle>();
+            if (obstacle == null)
+            {
+                obstacle = box.gameObject.AddComponent<NavMeshObstacle>();
+            }
+            obstacle.shape = NavMeshObstacleShape.Box;
+            obstacle.center = box.center;
+            obstacle.size = box.size;
+            obstacle.carving = true;
+            obstacle.carveOnlyStationary = true;
+            obstacle.carvingTimeToStationary = carveDelay;
+            obstacle.enabled = false;
+            leafObstacles.Add(obstacle);
+        }
+    }
+
+    // True when an enemy is close enough to the leaf that its cut (which also grows by the agent radius)
+    // would reach under it, e.g. one standing behind the open leaf
+    bool EnemyHuggingLeaf()
+    {
+        Vector3 axis = (hinge.parent.rotation * closedRotation) * Vector3.up;
+        Vector3 leafDir = Vector3.ProjectOnPlane(hinge.rotation * Vector3.right, axis).normalized;
+        foreach (EnemyBrain enemy in EnemyBrain.All)
+        {
+            Vector3 offset = HorizontalOffset(enemy.transform.position);
+            float along = Mathf.Clamp(Vector3.Dot(offset, leafDir), 0f, leafLength);
+            // The cut reaches the leaf's half thickness plus the NavMesh agent radius: a center inside that
+            // would be off the NavMesh. Body radius + a margin keeps the center safely out of it
+            float reach = enemy.BodyRadius + leafHalfThickness + enemyClearance + 0.1f;
+            if ((offset - leafDir * along).sqrMagnitude < reach * reach)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Carves the leaf out while it stands still at any angle, unless an enemy is so close the cut (leaf + agent radius)
+    // would take the floor from under it: that left it off the NavMesh, stuck and bobbing. Moving, SweepBodies handles
+    // bodies, and the EnemyMotor slides along leaves the NavMesh doesn't know about
+    void UpdateCarving()
+    {
+        // Any angle but shut (the doorway is cut anyway), standing still, nobody close enough to lose the floor
+        bool still = !beingPushed && Mathf.Approximately(currentAngle, targetAngle) && Mathf.Approximately(angularVelocity, 0f);
+        bool carve = still && Mathf.Abs(currentAngle) > 1f && !EnemyHuggingLeaf();
+        foreach (NavMeshObstacle obstacle in leafObstacles)
+        {
+            if (obstacle != null && obstacle.enabled != carve)
+            {
+                obstacle.enabled = carve;
+            }
+        }
     }
 
     void Start()
@@ -123,23 +209,15 @@ public class Door : Passage, IBashable, IInteractable
     {
         // Holders destroyed while holding (e.g. enemy killed in the doorway) stop counting
         holders.RemoveWhere(holder => holder == null);
-        // Colliders disabled inside the trigger never fire OnTriggerExit
-        occupants.RemoveWhere(occupant => occupant == null || !occupant.enabled || !occupant.gameObject.activeInHierarchy);
 
-        // The delay only counts while the player is out of the leaf's swing path
+        // Test: closes after the delay even with the player in the way; the push magnet keeps the leaf off them.
+        // (Before, the delay only counted while PlayerInSwingPath was false)
         if ((autoClose || openedByEnemy) && targetAngle != 0f && holders.Count == 0)
         {
-            if (PlayerInSwingPath())
+            closeTimer -= Time.deltaTime;
+            if (closeTimer <= 0f)
             {
-                closeTimer = closeDelay;
-            }
-            else
-            {
-                closeTimer -= Time.deltaTime;
-                if (closeTimer <= 0f)
-                {
-                    Close();
-                }
+                Close();
             }
         }
 
@@ -150,12 +228,18 @@ public class Door : Passage, IBashable, IInteractable
         // While pushed the leaf angle is set directly by UpdatePush, following the player
         if (!beingPushed)
         {
-            // Push just stopped: the leaf stays where the player left it
+            // Push just stopped: the leaf stays where the player left it (or resumes closing, if a close is pending)
             if (wasPushed && !fullyOpen)
             {
                 angularVelocity = 0f;
             }
             MoveToTarget();
+        }
+
+        // Shut: the close is done, a later push opens the door normally
+        if (closePending && targetAngle == 0f && Mathf.Abs(currentAngle) < 0.01f)
+        {
+            closePending = false;
         }
 
         // Bodies in the way are moved before the leaf is drawn at its new angle
@@ -164,6 +248,7 @@ public class Door : Passage, IBashable, IInteractable
             SweepBodies(previousAngle);
         }
         hinge.localRotation = closedRotation * Quaternion.Euler(0f, currentAngle, 0f);
+        UpdateCarving();
     }
 
     // ========================================================
@@ -217,20 +302,58 @@ public class Door : Passage, IBashable, IInteractable
             float contact = PlayerContactDistance();
             if (TryGetPush(player.position, contact, direction, from, to, out Vector3 push))
             {
+                // Closing with the player near the tip: always off the tip. Rotating them along with the leaf
+                // (often the shorter push in a single frame) would carry them into the doorway and jam the door
+                Vector3 offset = HorizontalOffset(player.position);
+                float offTip = leafLength + contact - offset.magnitude;
+                if (to < from && offTip <= closePushTolerance && offset.sqrMagnitude > 0.000001f)
+                {
+                    push = offset.normalized * offTip;
+                }
                 playerController.PushBy(push);
                 to = LimitBy(player.position, contact, direction, from, to);
             }
         }
 
         // Copy: a pushed enemy may leave the list
+        bool closing = to < from;
         foreach (EnemyBrain enemy in new List<EnemyBrain>(EnemyBrain.All))
         {
-            float contact = enemy.BodyRadius + leafHalfThickness + ContactMargin;
-            if (TryGetPush(enemy.transform.position, contact, direction, from, to, out Vector3 push))
+            // The clearance keeps the leaf a little off the body, whether it stops at it or pushes it
+            float contact = enemy.BodyRadius + leafHalfThickness + ContactMargin + enemyClearance;
+            if (!TryGetPush(enemy.transform.position, contact, direction, from, to, out Vector3 push))
             {
-                enemy.PushedByDoor(this, push);
-                to = LimitBy(enemy.transform.position, contact, direction, from, to);
+                continue;
             }
+            bool holder = holders.Contains(enemy);
+            bool crossedMiddle = closing && enemy.HasCrossedMiddle(this);
+
+            // Closed on an enemy crossing it, past the middle: it forces the door back open (away from itself)
+            // and keeps going. Before the middle the leaf wins and shoves it back out (below)
+            if (holder && crossedMiddle)
+            {
+                Open(enemy.transform.position, keepAjarSide: false);
+                openedByEnemy = true;
+                to = from;
+                continue;
+            }
+
+            // Opening: never shove the enemy holding the door off its own crossing.
+            // Closing: one past the middle isn't shoved either; the leaf rests on it and closes as it walks away
+            bool shove = closing ? !crossedMiddle : !holder;
+            if (shove)
+            {
+                // Closing: back out on its own side. Opening: the leaf's usual push
+                Vector3 displacement = closing ? PushOut(enemy.transform.position, contact, direction) : push;
+                if (displacement.sqrMagnitude < 0.000001f)
+                {
+                    displacement = HorizontalOffset(enemy.transform.position).normalized * 0.01f;
+                }
+                // One clear shove with room to spare. The bare push is often millimeters: shoving by that
+                // every frame stopped and re-landed the enemy over and over (stuck, flickering in the floor)
+                enemy.PushedByDoor(this, displacement + displacement.normalized * EnemyShoveExtra);
+            }
+            to = LimitBy(enemy.transform.position, contact, direction, from, to);
         }
 
         if (!Mathf.Approximately(to, Mathf.Abs(currentAngle)))
@@ -275,6 +398,28 @@ public class Door : Passage, IBashable, IInteractable
         return to < from
             ? Mathf.Clamp(angle + margin, to, from)
             : Mathf.Clamp(angle - margin, from, to);
+    }
+
+    // Push that takes a body out of a closing leaf's way without crossing the doorway:
+    // on the side the leaf swings into, off its tip (away from the hinge), since pushing back would go into the leaf;
+    // on the other side, straight away from the closed leaf's line
+    Vector3 PushOut(Vector3 position, float contact, float direction)
+    {
+        // A positive angle swings the leaf towards the door's local -Z side
+        float leafSide = -direction;
+        float side = SideOf(position);
+
+        if (side == leafSide)
+        {
+            Vector3 offset = HorizontalOffset(position);
+            float distance = offset.magnitude;
+            Quaternion closedWorld = hinge.parent.rotation * closedRotation;
+            Vector3 outward = distance > 0.001f ? offset / distance : closedWorld * Vector3.right;
+            return outward * Mathf.Max(0f, leafLength + contact - distance);
+        }
+
+        float depth = Mathf.Abs(Vector3.Dot(position - transform.position, transform.forward));
+        return transform.forward * side * Mathf.Max(0f, contact - depth + ContactMargin);
     }
 
     // True when a body is in front of the moving leaf and overlaps it at 'to'.
@@ -342,7 +487,7 @@ public class Door : Passage, IBashable, IInteractable
         openedByEnemy = true;
         if (!fullyOpen)
         {
-            Open(holder.transform.position);
+            Open(holder.transform.position, keepAjarSide: false);
         }
     }
 
@@ -351,17 +496,20 @@ public class Door : Passage, IBashable, IInteractable
         holders.Remove(holder);
     }
 
-    // Swings fully open away from the given position
-    void Open(Vector3 openerPosition)
+    // Swings fully open away from the given position.
+    // keepAjarSide: an ajar door keeps opening to the side it's already on (the player's E).
+    // Enemies always open it away from themselves: keeping the side could swing the leaf into the enemy opening
+    // it, which shoved it off its crossing, and it came back and held the door again, over and over
+    void Open(Vector3 openerPosition, bool keepAjarSide = true)
     {
         float direction = OpenDirection(openerPosition);
-        // Already ajar towards the other side: keep that side so the leaf doesn't swing through the opener
-        if (currentAngle != 0f)
+        if (keepAjarSide && currentAngle != 0f)
         {
             direction = Mathf.Sign(currentAngle);
         }
         targetAngle = openAngle * direction;
         fullyOpen = true;
+        closePending = false;
         closeTimer = closeDelay;
     }
 
@@ -370,6 +518,7 @@ public class Door : Passage, IBashable, IInteractable
     {
         targetAngle = Mathf.Min(peekAngle, openAngle) * OpenDirection(openerPosition);
         fullyOpen = false;
+        closePending = false;
         closeTimer = closeDelay;
     }
 
@@ -377,6 +526,7 @@ public class Door : Passage, IBashable, IInteractable
     {
         targetAngle = 0f;
         fullyOpen = false;
+        closePending = true;
         openedByEnemy = false;
         currentHealth = maxHealth;
     }
@@ -395,21 +545,26 @@ public class Door : Passage, IBashable, IInteractable
 
         Quaternion closedWorld = hinge.parent.rotation * closedRotation;
         Vector3 axis = closedWorld * Vector3.up;
+        Vector3 closedDir = closedWorld * Vector3.right;
         Vector3 toPlayer = Vector3.ProjectOnPlane(player.position - hinge.position, axis);
-        float distance = toPlayer.magnitude;
-        float radius = playerBody != null ? playerBody.radius : 0.4f;
+        float radius = (playerBody != null ? playerBody.radius : 0.4f) + leafHalfThickness;
 
-        if (distance > leafLength + radius)
+        if (toPlayer.magnitude > leafLength + radius)
         {
             return false;
         }
 
-        // Angle of the player around the hinge, measured like the leaf angle (0 = closed)
-        float playerAngle = Vector3.SignedAngle(closedWorld * Vector3.right, toPlayer, axis);
-        float margin = distance > radius ? Mathf.Asin(radius / distance) * Mathf.Rad2Deg : 180f;
-        float from = Mathf.Min(0f, currentAngle) - margin;
-        float to = Mathf.Max(0f, currentAngle) + margin;
-        return playerAngle > from && playerAngle < to;
+        // Center inside the wedge the leaf sweeps while closing (between the closed line and the leaf now)
+        float playerAngle = Vector3.SignedAngle(closedDir, toPlayer, axis);
+        if (playerAngle >= Mathf.Min(0f, currentAngle) && playerAngle <= Mathf.Max(0f, currentAngle))
+        {
+            return true;
+        }
+
+        // Outside it, only the leaf's final (closed) position can still reach the body.
+        // Behind the open leaf doesn't count: closing moves the leaf away from there
+        float along = Mathf.Clamp(Vector3.Dot(toPlayer, closedDir), 0f, leafLength);
+        return (toPlayer - closedDir * along).magnitude < radius;
     }
 
     // Farthest horizontal point of the leaf colliders from the hinge
@@ -499,14 +654,9 @@ public class Door : Passage, IBashable, IInteractable
     // Interact button: closed → opens a crack, ajar → opens fully, fully open (or opening) → closes
     public void Interact()
     {
-        if (!playerCanOpen || player == null || occupants.Count == 0)
-        {
-            return;
-        }
-
-        Vector3 offset = player.position - transform.position;
-        offset.y = 0f;
-        if (offset.magnitude > interactDistance)
+        // The PlayerInteractor only calls this when the player aims at the door within reach. No trigger check:
+        // from the room the door swung into, the open leaf sits beside the doorway, outside the trigger
+        if (!playerCanOpen || player == null || DistanceToPlayer() > interactDistance)
         {
             return;
         }
@@ -528,6 +678,28 @@ public class Door : Passage, IBashable, IInteractable
         }
     }
 
+    // Flat distance from the player to the door center or to the leaf, whichever is closer
+    float DistanceToPlayer()
+    {
+        Vector3 position = player.position;
+        Vector3 closest = transform.position;
+        float best = FlatDistance(position, closest);
+        foreach (Collider leaf in hinge.GetComponentsInChildren<Collider>())
+        {
+            if (!leaf.isTrigger && leaf.enabled)
+            {
+                best = Mathf.Min(best, FlatDistance(position, leaf.ClosestPoint(position)));
+            }
+        }
+        return best;
+    }
+
+    static float FlatDistance(Vector3 a, Vector3 b)
+    {
+        a.y = b.y = 0f;
+        return Vector3.Distance(a, b);
+    }
+
     // Moves the leaf ahead of a player walking into it. The leaf angle is computed straight from the
     // player's position every frame, so it never lags behind and never touches them.
     // It opens only as far as the player pushes
@@ -539,19 +711,7 @@ public class Door : Passage, IBashable, IInteractable
             return;
         }
 
-        // Keep the player slowed down while still in the way of a door they pushed open
-        if (pushedByPlayer)
-        {
-            if (PlayerInSwingPath())
-            {
-                SlowPlayer();
-            }
-            else
-            {
-                pushedByPlayer = false;
-            }
-        }
-
+        // Slowed only while actually pushing the leaf: an open door doesn't slow anyone
         if (fullyOpen)
         {
             return;
@@ -571,6 +731,14 @@ public class Door : Passage, IBashable, IInteractable
         // Magnet zone: the limit plus pushClearance, fading out near the hinge so the leaf
         // can still get out of the way there instead of giving up
         float contact = PlayerContactDistance();
+
+        // Closing on a player near the tip: no magnet, the leaf keeps going and SweepBodies slides them off the tip
+        bool closing = Mathf.Abs(targetAngle) < Mathf.Abs(currentAngle);
+        if (closing && leafLength + contact - distance <= closePushTolerance)
+        {
+            return;
+        }
+
         float fade = Mathf.Clamp01((distance - contact) / (pushClearance + ClearanceFade));
         float magnet = contact + pushClearance * fade;
         if (distance > leafLength + magnet)
@@ -603,21 +771,33 @@ public class Door : Passage, IBashable, IInteractable
         }
 
         float needed = Mathf.Min(Mathf.Max(hardAngle, eased), openAngle);
+        // Not pushing it further. Don't touch the velocity: the leaf may be closing or opening by itself
+        // (zeroing it here every frame made it crawl whenever the player was near). Update already stops
+        // the leaf on the frame a push ends
         if (needed <= leafAngle + 0.001f)
         {
-            angularVelocity = 0f;
             return;
         }
 
         // Opens only as far as it's pushed. Pushed all the way it counts as fully open
         beingPushed = true;
-        pushedByPlayer = true;
         openedByEnemy = false;
         currentAngle = needed * direction;
-        targetAngle = currentAngle;
         angularVelocity = (needed - leafAngle) / Time.deltaTime * direction;
         fullyOpen = needed >= openAngle - 0.5f;
         closeTimer = closeDelay;
+        // Pushed all the way open: the player won, forget the close
+        if (fullyOpen)
+        {
+            closePending = false;
+        }
+
+        if (closePending)
+        {
+            // The leaf is only held off the player: target stays shut, no slowdown for standing in the way
+            return;
+        }
+        targetAngle = currentAngle;
         SlowPlayer();
     }
 
@@ -665,7 +845,7 @@ public class Door : Passage, IBashable, IInteractable
         {
             currentBasher = null;
             Vector3 from = basher is Component component ? component.transform.position : transform.position + transform.forward;
-            Open(from);
+            Open(from, keepAjarSide: false);
             openedByEnemy = true;
         }
     }
@@ -690,21 +870,13 @@ public class Door : Passage, IBashable, IInteractable
     // PLAYER DETECTION
     // ========================================================
 
+    // Only finds the player if Start missed it (spawned later)
     void OnTriggerEnter(Collider other)
     {
         PlayerController controller = other.GetComponentInParent<PlayerController>();
         if (controller != null)
         {
-            occupants.Add(other);
             SetPlayer(controller);
-        }
-    }
-
-    void OnTriggerExit(Collider other)
-    {
-        if (other.GetComponentInParent<PlayerController>() != null)
-        {
-            occupants.Remove(other);
         }
     }
 }

@@ -120,7 +120,7 @@ public class EnemyMotor : MonoBehaviour
         speed = Mathf.MoveTowards(speed, goalSpeed, acceleration * dt);
         if (speed > 0.001f)
         {
-            agent.Move(transform.forward * (speed * dt));
+            agent.Move(AvoidDoorLeaves(transform.forward * (speed * dt)));
         }
 
         ConsumeRequests();
@@ -161,6 +161,50 @@ public class EnemyMotor : MonoBehaviour
         float step = Mathf.Max(speed, flat.magnitude < StepAlignDistance ? agent.speed * 0.5f : 0f) * dt;
         transform.position = Vector3.MoveTowards(transform.position, target, step);
         return (transform.position - target).sqrMagnitude <= 0.0025f;
+    }
+
+    // ==== DOOR LEAVES ====
+
+    const float LeafCastHeight = 1f;
+    const float LeafCastSkin = 0.05f;
+    readonly RaycastHit[] leafHits = new RaycastHit[8];
+
+    // The NavMesh doesn't always know where a door leaf is (it's only cut out while the leaf stands still
+    // with no enemy next to it). Walking into a leaf slides along it instead of going through
+    Vector3 AvoidDoorLeaves(Vector3 motion)
+    {
+        float distance = motion.magnitude;
+        if (distance < 0.0001f)
+        {
+            return motion;
+        }
+        Vector3 direction = motion / distance;
+        Vector3 origin = transform.position + Vector3.up * (LeafCastHeight - agent.baseOffset);
+        int count = Physics.SphereCastNonAlloc(origin, agent.radius * 0.8f, direction, leafHits, distance + LeafCastSkin,
+            ~0, QueryTriggerInteraction.Ignore);
+
+        float nearest = float.MaxValue;
+        Vector3 normal = Vector3.zero;
+        for (int i = 0; i < count; i++)
+        {
+            RaycastHit hit = leafHits[i];
+            if (hit.distance <= 0f || hit.distance >= nearest || hit.collider.GetComponentInParent<Door>() == null)
+            {
+                continue;
+            }
+            nearest = hit.distance;
+            normal = hit.normal;
+        }
+        if (nearest == float.MaxValue)
+        {
+            return motion;
+        }
+
+        // Up to the leaf, then the rest slides along it
+        float free = Mathf.Max(0f, nearest - LeafCastSkin);
+        Vector3 flatNormal = new Vector3(normal.x, 0f, normal.z).normalized;
+        Vector3 slide = Vector3.ProjectOnPlane(direction * (distance - free), flatNormal);
+        return direction * free + slide;
     }
 
     // After a teleport (door push, warp): no leftover momentum
