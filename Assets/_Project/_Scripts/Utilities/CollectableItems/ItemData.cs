@@ -8,7 +8,9 @@ public enum ItemType
     Weapon,
     Consumable,
     // Material whose purpose is to be combined with other items
-    Craftable
+    Craftable,
+    // Ammunition used by a weapon when reloading
+    Ammo
 }
 [CreateAssetMenu(fileName = "NewItem", menuName = "Inventory/ItemData")]
 public class ItemData : ScriptableObject
@@ -24,6 +26,12 @@ public class ItemData : ScriptableObject
     [SerializeField] bool stackable;
     [SerializeField, Min(2)] int maxStack = 10;
     [SerializeField] GameObject inspectModel;
+
+    [Header("World")]
+    [Tooltip("Spawned when the item is discarded. If empty, the ItemDropper's default prefab is used")]
+    [SerializeField] GameObject worldPrefab;
+    [Tooltip("Turn off for key items that must never leave the inventory")]
+    [SerializeField] bool discardable = true;
 
     [Header("Combination")]
     // Recipes only need to be listed on one of the two items
@@ -42,6 +50,8 @@ public class ItemData : ScriptableObject
 
     public ItemEffect UseEffect => useEffect;
     public GameObject InspectModel => inspectModel;
+    public GameObject WorldPrefab => worldPrefab;
+    public bool Discardable => discardable;
 
     public List<ItemAction> GetActions()
     {
@@ -58,6 +68,11 @@ public class ItemData : ScriptableObject
         // Always available: items without a recipe just show the "can't be combined" message
         actions.Add(ItemAction.Combine);
         actions.Add(ItemAction.Inspect);
+        // Last, so the destructive option is never the one selected by default
+        if (discardable)
+        {
+            actions.Add(ItemAction.Discard);
+        }
         return actions;
     }
 

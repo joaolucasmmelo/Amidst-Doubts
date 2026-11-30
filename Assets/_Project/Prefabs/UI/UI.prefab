@@ -1,5 +1,113 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
+--- !u!1 &184595032214947014
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2863151149538267807}
+  - component: {fileID: 8829496271799032055}
+  m_Layer: 0
+  m_Name: AmmoHUDManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2863151149538267807
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 184595032214947014}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: -334.17474, y: 0.74001, z: -67.13786}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 3145723641671566122}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &8829496271799032055
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 184595032214947014}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e8378e3e9917be74090720a28672c31c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AmmoHUD
+  shooting: {fileID: 0}
+  ammoText: {fileID: 0}
+  fontSize: 40
+  magazineScale: 1.4
+  margin: {x: 60, y: 50}
+  textColor: {r: 1, g: 1, b: 1, a: 1}
+  emptyColor: {r: 1, g: 0.35, b: 0.35, a: 1}
+--- !u!1 &337497994542145233
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6880685519968929009}
+  - component: {fileID: 1763989247677482711}
+  m_Layer: 0
+  m_Name: InteractionTextManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6880685519968929009
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 337497994542145233}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: -331.3846, y: 0.74001, z: -64.812096}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 3145723641671566122}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1763989247677482711
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 337497994542145233}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5474c1b52a97433458984cff0988ae06, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::InteractionPromptUI
+  root: {fileID: 0}
+  keyText: {fileID: 0}
+  labelText: {fileID: 0}
+  keyDistance: 4
+  labelDistance: 2.5
+  keySize: 44
+  arrowWidth: 18
+  arrowHeight: 12
+  arrowGap: 4
+  labelGap: 12
+  keyBackground: {r: 0, g: 0, b: 0, a: 0.6}
+  keyBorder: {r: 1, g: 1, b: 1, a: 1}
+  textColor: {r: 1, g: 1, b: 1, a: 1}
 --- !u!1 &3635283431962708727
 GameObject:
   m_ObjectHideFlags: 0
@@ -33,6 +141,8 @@ Transform:
   - {fileID: 3176074835594827763}
   - {fileID: 2402984668467597370}
   - {fileID: 892518658397893447}
+  - {fileID: 6880685519968929009}
+  - {fileID: 2863151149538267807}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &485312455345171933
@@ -163,6 +273,17 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 536679368481949626, guid: 9d96411467d095f488c165d006a95b41, type: 3}
   m_PrefabInstance: {fileID: 3125784248746381385}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &8683671768264527989 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 6044848029951115324, guid: 9d96411467d095f488c165d006a95b41, type: 3}
+  m_PrefabInstance: {fileID: 3125784248746381385}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 86dbd03ff35df404e9a3de6410b04939, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ItemInspector
 --- !u!1001 &4462221268822777138
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -327,6 +448,10 @@ PrefabInstance:
       propertyPath: m_AnchoredPosition.y
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 5641700623414235997, guid: 5f003f336acd3fb48900273634cf6055, type: 3}
+      propertyPath: inspector
+      value: 
+      objectReference: {fileID: 8683671768264527989}
     - target: {fileID: 7017792592408782564, guid: 5f003f336acd3fb48900273634cf6055, type: 3}
       propertyPath: m_AnchorMax.y
       value: 0

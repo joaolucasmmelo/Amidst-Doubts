@@ -1,6 +1,6 @@
 using UnityEngine;
 
-public class PlayerHealth : MonoBehaviour, IDamageable
+public class PlayerHealth : MonoBehaviour, IDamageable, IHealable
 {
     [SerializeField] float maxHealth = 100f;
 
@@ -9,9 +9,35 @@ public class PlayerHealth : MonoBehaviour, IDamageable
     public float Health => currentHealth;
     public float MaxHealth => maxHealth;
 
+    // Full health in the first scene; afterwards, the health the player had when leaving the last one
     void Start()
     {
-        currentHealth = maxHealth;
+        PlayerSave save = GameSession.Player;
+        currentHealth = save.hasHealth ? Mathf.Clamp(save.health, 0f, maxHealth) : maxHealth;
+    }
+
+    void OnDestroy()
+    {
+        if (!GameSession.IsSceneUnloading(gameObject))
+        {
+            return;
+        }
+        GameSession.Player.hasHealth = true;
+        GameSession.Player.health = currentHealth;
+    }
+
+    // Heals up to the max health; fails when dead or already at full health, so the item is kept
+    public bool TryHeal(float amount)
+    {
+        if (currentHealth <= 0f || currentHealth >= maxHealth)
+        {
+            return false;
+        }
+
+        float before = currentHealth;
+        currentHealth = Mathf.Min(currentHealth + amount, maxHealth);
+        Debug.Log($"Player healed {currentHealth - before} ({currentHealth}/{maxHealth})");
+        return true;
     }
 
     public void TakeDamage(float amount)
