@@ -114,28 +114,7 @@ public class TestItem : MonoBehaviour, IInteractable, IInteractionPrompt
     }
 
     // Just above the visible top of the object, recalculated every frame because dropped items roll
-    public Vector3 PromptAnchor
-    {
-        get
-        {
-            Bounds bounds;
-            Renderer visual = GetComponentInChildren<Renderer>();
-            Collider body = GetComponentInChildren<Collider>();
-            if (visual != null)
-            {
-                bounds = visual.bounds;
-            }
-            else if (body != null)
-            {
-                bounds = body.bounds;
-            }
-            else
-            {
-                return transform.position + Vector3.up * promptHeight;
-            }
-            return new Vector3(bounds.center.x, bounds.max.y + promptHeight, bounds.center.z);
-        }
-    }
+    public Vector3 PromptAnchor => PromptAnchors.Above(this, promptHeight);
 
     // Used when an item is discarded from the inventory: keeps the same Item instance (and its quantity)
     public void Initialize(Item existing)

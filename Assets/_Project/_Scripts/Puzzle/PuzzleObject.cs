@@ -16,7 +16,7 @@ public enum PuzzleUseResult
 // World object that opens the inventory in puzzle mode and is solved by using the required items on it.
 // Its UniqueId lets the session remember the progress, so a solved puzzle stays solved when the scene is loaded again
 [RequireComponent(typeof(UniqueId))]
-public class PuzzleObject : MonoBehaviour, IInteractable
+public class PuzzleObject : MonoBehaviour, IInteractable, IInteractionPrompt
 {
     [Serializable]
     class Requirement
@@ -31,6 +31,12 @@ public class PuzzleObject : MonoBehaviour, IInteractable
 
     [Tooltip("Where the puzzle camera goes. If empty, a point in front of the object is used")]
     [SerializeField] Transform cameraPoint;
+
+    [Header("Interaction prompt")]
+    [Tooltip("Optional: where the prompt's arrowhead points. If empty, just above the top of the object")]
+    [SerializeField] Transform promptPoint;
+    [Tooltip("Height of the arrowhead above the top of the object, in meters (when Prompt Point is empty)")]
+    [SerializeField] float promptHeight = 0.15f;
 
     [Header("Events")]
     [Tooltip("Called every time a required item is used, except the last one")]
@@ -47,6 +53,11 @@ public class PuzzleObject : MonoBehaviour, IInteractable
 
     public bool IsSolved { get; private set; }
     public Transform CameraPoint => cameraPoint;
+
+    // Only the key is shown, without a name; a solved puzzle no longer shows the prompt
+    public string PromptLabel => null;
+    public Vector3 PromptAnchor => promptPoint != null ? promptPoint.position : PromptAnchors.Above(this, promptHeight);
+    public bool PromptVisible => !IsSolved;
 
     void Awake()
     {

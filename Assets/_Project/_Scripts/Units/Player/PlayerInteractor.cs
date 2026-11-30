@@ -94,7 +94,7 @@ public class PlayerInteractor : MonoBehaviour
         {
             return;
         }
-        // Only interactables that describe a prompt show one (items, for now)
+        // Only interactables that describe a prompt show one (items, doors, puzzles)
         string key = interactAction != null ? InventoryUI.GetKeyLabel(interactAction.action) : "E";
         prompt.Show(target as IInteractionPrompt, key);
     }
