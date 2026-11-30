@@ -254,12 +254,17 @@ public class PlayerShooting : MonoBehaviour
     // since the reserve is only taken from the inventory when a reload finishes
     void OnDestroy()
     {
-        if (!GameSession.IsSceneUnloading(gameObject))
+        if (GameSession.SavesOnUnload(gameObject))
         {
-            return;
+            WriteTo(GameSession.Player);
         }
-        GameSession.Player.hasMagazine = true;
-        GameSession.Player.magazineAmmo = currentAmmo;
+    }
+
+    // Also called when saving to a file, while the scene is still running
+    public void WriteTo(PlayerSave save)
+    {
+        save.hasMagazine = true;
+        save.magazineAmmo = currentAmmo;
     }
 
     // Cancels an ongoing reload if the component is disabled (e.g. weapon swap)

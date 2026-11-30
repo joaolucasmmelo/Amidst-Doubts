@@ -22,4 +22,7 @@ MonoBehaviour:
   stackable: 0
   maxStack: 10
   inspectModel: {fileID: 0}
+  worldPrefab: {fileID: 0}
+  discardable: 1
   combinations: []
+  id: c1016d5c73e94ed794fb33fb36f44541

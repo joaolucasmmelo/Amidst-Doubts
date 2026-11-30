@@ -112,7 +112,8 @@ public class PauseMenu : MonoBehaviour
                 return;
             }
             // Opens from normal gameplay and from a puzzle screen, but not over the regular inventory
-            if (inventoryUI == null || !inventoryUI.IsOpen || inventoryUI.InPuzzleMode)
+            // or the save point screen
+            if (!SaveMenu.BlocksInput && (inventoryUI == null || !inventoryUI.IsOpen || inventoryUI.InPuzzleMode))
             {
                 SetPaused(true);
             }

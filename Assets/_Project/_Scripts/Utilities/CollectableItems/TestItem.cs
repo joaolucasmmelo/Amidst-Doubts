@@ -65,6 +65,11 @@ public class TestItem : MonoBehaviour, IInteractable, IInteractionPrompt
             return;
         }
         bool unloading = GameSession.IsSceneUnloading(gameObject);
+        // Leaving the scene to load a save: the file already says what is on the floor
+        if (unloading && GameSession.IsLoadingSave)
+        {
+            return;
+        }
         if (dropped)
         {
             if (unloading)
@@ -89,14 +94,36 @@ public class TestItem : MonoBehaviour, IInteractable, IInteractionPrompt
 
     void RecordDrop()
     {
-        GameSession.RecordDrop(gameObject.scene.name, new DroppedItemSave
+        GameSession.RecordDrop(gameObject.scene.name, CreateDropSave());
+    }
+
+    DroppedItemSave CreateDropSave()
+    {
+        return new DroppedItemSave
         {
             data = data,
             quantity = item != null ? item.quantity : quantity,
             prefab = sourcePrefab,
             position = transform.position,
             rotation = transform.rotation
-        });
+        };
+    }
+
+    // Saving to a file while the scene runs: the same thing this item would save when the scene unloads
+    public void WriteLiveState(SaveFile file)
+    {
+        if (alreadyCollected || data == null)
+        {
+            return;
+        }
+        if (dropped)
+        {
+            GameSession.AddDrop(file, gameObject.scene.name, CreateDropSave());
+        }
+        else if (saveKey != null && item != null)
+        {
+            file.SetRemainingQuantity(saveKey, item.quantity);
+        }
     }
 
     // Name, plus the amount for stacks of more than one (e.g. "Pistol Ammo x18")

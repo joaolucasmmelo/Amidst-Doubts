@@ -27,6 +27,23 @@ public class PlayerCamera : MonoBehaviour
         xRotation = Mathf.DeltaAngle(0f, euler.x);
     }
 
+    // Horizontal and vertical angles of the view, in degrees (stored in save files)
+    public float Yaw => yRotation;
+    public float Pitch => xRotation;
+
+    // Points the view at these angles at once (loading a save). Also sets the transforms,
+    // so it works before Start too, which reads the starting angles from them
+    public void SetView(float yaw, float pitch)
+    {
+        yRotation = yaw;
+        xRotation = Mathf.Clamp(pitch, -90f, 90f);
+        transform.rotation = Quaternion.Euler(xRotation, yRotation, 0f);
+        if (orientation != null)
+        {
+            orientation.rotation = Quaternion.Euler(0f, yRotation, 0f);
+        }
+    }
+
     // Turns the view toward a point (plus an offset) every frame until cleared with null. The mouse
     // takes over again from wherever the view ended up, so there is no snap
     public void SetLookOverride(Transform target, Vector3 offset = default)

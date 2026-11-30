@@ -59,6 +59,11 @@ public class PlayerInteractor : MonoBehaviour
         // Looked up every frame, so the prompt shows what the press would interact with
         SetTarget(FindTarget());
 
+        // No interacting from behind a menu (the save screen keeps the interactor running)
+        if (PauseMenu.BlocksInput || SaveMenu.BlocksInput)
+        {
+            return;
+        }
         if (currentTarget != null && interactAction != null && interactAction.action.WasPressedThisFrame())
         {
             currentTarget.Interact();

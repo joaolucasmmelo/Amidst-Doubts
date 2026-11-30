@@ -210,8 +210,9 @@ public class InventoryUI : MonoBehaviour
     // Toggles the inventory when the inventory action is pressed
     void Update()
     {
-        // The pause menu shares the navigation/confirm/cancel actions, so the inventory ignores input while paused
-        if (PauseMenu.BlocksInput)
+        // The pause menu and the save screen share the navigation/confirm/cancel actions,
+        // so the inventory ignores input while either is open
+        if (PauseMenu.BlocksInput || SaveMenu.BlocksInput)
         {
             return;
         }

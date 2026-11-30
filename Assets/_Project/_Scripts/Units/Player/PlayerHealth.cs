@@ -18,12 +18,17 @@ public class PlayerHealth : MonoBehaviour, IDamageable, IHealable
 
     void OnDestroy()
     {
-        if (!GameSession.IsSceneUnloading(gameObject))
+        if (GameSession.SavesOnUnload(gameObject))
         {
-            return;
+            WriteTo(GameSession.Player);
         }
-        GameSession.Player.hasHealth = true;
-        GameSession.Player.health = currentHealth;
+    }
+
+    // Also called when saving to a file, while the scene is still running
+    public void WriteTo(PlayerSave save)
+    {
+        save.hasHealth = true;
+        save.health = currentHealth;
     }
 
     // Heals up to the max health; fails when dead or already at full health, so the item is kept
