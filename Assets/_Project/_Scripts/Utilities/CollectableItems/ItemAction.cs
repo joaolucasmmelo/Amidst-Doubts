@@ -8,5 +8,7 @@ public enum ItemAction
     Unequip,
     Inspect,
     Combine,
-    Discard
+    Discard,
+    // Only offered while the inventory is opened from an item box
+    Store
 }

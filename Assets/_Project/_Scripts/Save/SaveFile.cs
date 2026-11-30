@@ -26,6 +26,8 @@ public class SaveFile
     public float cameraPitch;
 
     public SavedPlayer player = new SavedPlayer();
+    // Contents of the item box shared by the safe rooms
+    public List<SavedBoxEntry> itemBox = new List<SavedBoxEntry>();
     public List<SavedDrop> droppedItems = new List<SavedDrop>();
     public List<string> collectedItems = new List<string>();
     public List<SavedQuantity> remainingQuantities = new List<SavedQuantity>();
@@ -63,6 +65,13 @@ public class SavedItemEntry
     public int x;
     public int y;
     public bool rotated;
+}
+
+[Serializable]
+public class SavedBoxEntry
+{
+    public string itemId;
+    public int quantity;
 }
 
 [Serializable]

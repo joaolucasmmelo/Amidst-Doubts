@@ -10,6 +10,23 @@ public class Room : MonoBehaviour
     [SerializeField] Transform seed;
 
     Zone zone;
+    bool safeRoomChecked;
+    bool isSafeRoom;
+
+    // Has a SafeRoom component: no enemy may ever enter it
+    public bool IsSafeRoom
+    {
+        get
+        {
+            // Components can be added while editing, so only cache in Play mode
+            if (!Application.isPlaying || !safeRoomChecked)
+            {
+                isSafeRoom = GetComponent<SafeRoom>() != null;
+                safeRoomChecked = Application.isPlaying;
+            }
+            return isSafeRoom;
+        }
+    }
 
     public Zone Zone
     {

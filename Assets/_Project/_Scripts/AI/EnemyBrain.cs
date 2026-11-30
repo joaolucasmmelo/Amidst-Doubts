@@ -97,6 +97,9 @@ public class EnemyBrain : MonoBehaviour
     Vector3 blockedSidePoint;
     bool blockedArrived;
     float blockedUntil;
+    // Player inside a safe room and the door they went in through is unknown: waits where it is until
+    // this time, then goes home. -1 = not waiting
+    float safeRoomWaitUntil = -1f;
     float nextBashTime;
 
     // Search state: spot being checked, room the next guess starts from and rooms already checked
@@ -338,6 +341,33 @@ public class EnemyBrain : MonoBehaviour
             FaceTowards(player.transform.position);
             return;
         }
+
+        // Player made it into a safe room: never followed. Waits at the door they went in through
+        // (Blocked), or right here if that door is unknown, for borderWaitTime, then goes home
+        if (PlayerInSafeRoom())
+        {
+            if (TryStartBlocked())
+            {
+                safeRoomWaitUntil = -1f;
+                return;
+            }
+            if (safeRoomWaitUntil < 0f)
+            {
+                safeRoomWaitUntil = Time.time + data.borderWaitTime;
+            }
+            StopMoving();
+            if (seesPlayer)
+            {
+                FaceTowards(player.transform.position);
+            }
+            if (Time.time >= safeRoomWaitUntil)
+            {
+                safeRoomWaitUntil = -1f;
+                GoHome();
+            }
+            return;
+        }
+        safeRoomWaitUntil = -1f;
 
         if (TooFar() || !CanChase())
         {
@@ -639,8 +669,11 @@ public class EnemyBrain : MonoBehaviour
     // Never crosses. Goes home after borderWaitTime, chases again if the player comes back in
     void UpdateBlocked(bool seesPlayer)
     {
+        // In a safe room the player's real position decides: the last spot it saw them may be the doorway,
+        // which belongs to no room, and would send it back to chasing every frame (never giving up)
+        bool safeRoom = PlayerInSafeRoom();
         Room playerRoom = RoomAt(lastKnownPosition);
-        if (playerRoom == null || CanEnter(playerRoom))
+        if (!safeRoom && (playerRoom == null || CanEnter(playerRoom)))
         {
             EndBlocked();
             StartChase();
@@ -677,6 +710,12 @@ public class EnemyBrain : MonoBehaviour
         }
 
         FaceTowards(seesPlayer ? player.transform.position : blockedPassage.transform.position);
+
+        // A safe room's door is never bashed: the enemy only stands there watching until it gives up
+        if (safeRoom || LeadsToSafeRoom(blockedPassage))
+        {
+            return;
+        }
 
         if (blockedPassage is Door door && !door.IsOpen && Time.time >= nextBashTime && door.TryStartBashing(this))
         {
@@ -940,8 +979,15 @@ public class EnemyBrain : MonoBehaviour
         return seed;
     }
 
+    // Never true while the player stands in a safe room, even right past its door: no attack starts
+    // there, so the chase falls back to waiting at the passage (Blocked)
     bool InAttackRange()
     {
+        Room playerRoom = RoomAt(player.transform.position);
+        if (playerRoom != null && playerRoom.IsSafeRoom)
+        {
+            return false;
+        }
         Vector3 offset = player.transform.position - transform.position;
         offset.y = 0f;
         return offset.magnitude <= AttackRange;
@@ -1083,9 +1129,37 @@ public class EnemyBrain : MonoBehaviour
         return passage.Allows(data);
     }
 
+    // The passage connects to a safe room (on either side): enemies never go through it nor bash it
+    static bool LeadsToSafeRoom(Passage passage)
+    {
+        if (passage == null || Map.Instance == null)
+        {
+            return false;
+        }
+        RoomConnection connection = Map.Instance.GetConnection(passage);
+        return connection != null
+            && ((connection.roomA != null && connection.roomA.IsSafeRoom) || (connection.roomB != null && connection.roomB.IsSafeRoom));
+    }
+
+    // The player is standing inside a safe room right now (the doorway doesn't count: no room there)
+    bool PlayerInSafeRoom()
+    {
+        if (player == null)
+        {
+            return false;
+        }
+        Room room = RoomAt(player.transform.position);
+        return room != null && room.IsSafeRoom;
+    }
+
+    // Never a player in a safe room (so going home it doesn't start over on seeing them in there).
     // Outside its territory it only chases a player that is in its territory or in its own room
     bool CanChase()
     {
+        if (PlayerInSafeRoom())
+        {
+            return false;
+        }
         if (insideTerritory)
         {
             return true;
@@ -1303,6 +1377,17 @@ public class EnemyBrain : MonoBehaviour
         Component owner = link.owner as Component;
         Passage passage = owner != null ? owner.GetComponent<Passage>() : null;
         Door door = passage as Door;
+
+        // A passage into a safe room: stays on this side without bashing. Checked on the passage itself,
+        // because the link's end point can fall in the doorway, which belongs to no room
+        if (LeadsToSafeRoom(passage))
+        {
+            agent.Warp(transform.position);
+            StopMoving();
+            traversingLink = false;
+            RefuseCrossing();
+            yield break;
+        }
 
         // A passage this enemy type may not use: bashes it if it's a closed door (no damage), never crosses
         if (passage != null && !CanUse(passage))

@@ -1799,6 +1799,35 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 2f7b9c4d1e8a4b6f8d2c5a9e3b1f7d40, type: 3}
+--- !u!1001 &1937465111
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 4420000000000000001, guid: 5c9a2e7d4b1f4e3a8d6c0b9f2a7e1d63, type: 3}
+      propertyPath: m_Name
+      value: ItemBox
+      objectReference: {fileID: 0}
+    - target: {fileID: 4420000000000000002, guid: 5c9a2e7d4b1f4e3a8d6c0b9f2a7e1d63, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 4.8
+      objectReference: {fileID: 0}
+    - target: {fileID: 4420000000000000002, guid: 5c9a2e7d4b1f4e3a8d6c0b9f2a7e1d63, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 1.04
+      objectReference: {fileID: 0}
+    - target: {fileID: 4420000000000000002, guid: 5c9a2e7d4b1f4e3a8d6c0b9f2a7e1d63, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 6.1
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 5c9a2e7d4b1f4e3a8d6c0b9f2a7e1d63, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -1821,3 +1850,4 @@ SceneRoots:
   - {fileID: 1428763688}
   - {fileID: 395468029}
   - {fileID: 1937465101}
+  - {fileID: 1937465111}

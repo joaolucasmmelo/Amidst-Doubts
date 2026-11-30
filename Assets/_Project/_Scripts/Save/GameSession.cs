@@ -48,6 +48,10 @@ public static class GameSession
 {
     public static PlayerSave Player { get; private set; } = new PlayerSave();
 
+    // The item box shared by every safe room. Always live (no scene owns it), so nothing has to
+    // write it back when a scene unloads
+    public static ItemBoxContents ItemBox { get; } = new ItemBoxContents();
+
     static readonly Dictionary<string, List<DroppedItemSave>> droppedItems = new Dictionary<string, List<DroppedItemSave>>();
 
     // Keyed by UniqueId.KeyOf ("SceneName/id") of objects placed in the scenes
@@ -84,6 +88,7 @@ public static class GameSession
         playTimeBase = 0f;
         playTimeStart = Time.time;
         Player = new PlayerSave();
+        ItemBox.Clear();
         droppedItems.Clear();
         collectedItems.Clear();
         remainingQuantities.Clear();
@@ -192,6 +197,14 @@ public static class GameSession
         player.hasMagazine = Player.hasMagazine;
         player.magazineAmmo = Player.magazineAmmo;
 
+        foreach (ItemBoxEntry entry in ItemBox.Entries)
+        {
+            if (entry.data != null && !string.IsNullOrEmpty(entry.data.Id))
+            {
+                file.itemBox.Add(new SavedBoxEntry { itemId = entry.data.Id, quantity = entry.quantity });
+            }
+        }
+
         foreach (KeyValuePair<string, List<DroppedItemSave>> scene in droppedItems)
         {
             foreach (DroppedItemSave drop in scene.Value)
@@ -254,6 +267,19 @@ public static class GameSession
         Player.health = player.health;
         Player.hasMagazine = player.hasMagazine;
         Player.magazineAmmo = player.magazineAmmo;
+
+        // Files saved before the item box existed have no list: the box just starts empty
+        if (file.itemBox != null)
+        {
+            foreach (SavedBoxEntry entry in file.itemBox)
+            {
+                ItemData data = Lookup(database, entry.itemId);
+                if (data != null)
+                {
+                    ItemBox.Add(data, entry.quantity);
+                }
+            }
+        }
 
         foreach (SavedDrop drop in file.droppedItems)
         {
