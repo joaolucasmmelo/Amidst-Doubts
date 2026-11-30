@@ -110,6 +110,38 @@ public static class SaveSystem
         return true;
     }
 
+    // ---------- Delete ----------
+
+    // Removes the slot's file, freeing the slot. Damaged files can be deleted too
+    public static bool Delete(int slot, out string error)
+    {
+        error = null;
+        string path = PathFor(slot);
+        try
+        {
+            if (!File.Exists(path))
+            {
+                error = "This slot is empty.";
+                return false;
+            }
+            File.Delete(path);
+            // Leftover of a save interrupted mid-write, if any
+            string temp = path + ".tmp";
+            if (File.Exists(temp))
+            {
+                File.Delete(temp);
+            }
+            Debug.Log($"Deleted save {path}");
+            return true;
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+            Debug.LogError($"Couldn't delete slot {slot + 1}: {exception}");
+            return false;
+        }
+    }
+
     // ---------- Slots ----------
 
     public static SaveSlotInfo GetSlotInfo(int slot)

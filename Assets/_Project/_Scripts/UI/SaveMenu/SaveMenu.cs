@@ -6,9 +6,10 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 // Save point screen, in the style of the pause menu: dark overlay, text options on the left.
-//   Save point -> Save game / Load game / Leave
-//   Save game  -> 5 slots -> (occupied) "Overwrite?" Yes/No
-//   Load game  -> 5 slots -> "Load?" Yes/No
+//   Save point  -> Save game / Load game / Delete save / Leave
+//   Save game   -> 5 slots -> (occupied) "Overwrite?" Yes/No
+//   Load game   -> 5 slots -> "Load?" Yes/No
+//   Delete save -> 5 slots -> (occupied) "Delete?" Yes/No
 // Built at runtime the first time a save point opens it, so it needs no scene setup
 public class SaveMenu : MonoBehaviour
 {
@@ -17,9 +18,16 @@ public class SaveMenu : MonoBehaviour
         Main,
         SaveSlots,
         LoadSlots,
+        DeleteSlots,
         ConfirmOverwrite,
-        ConfirmLoad
+        ConfirmLoad,
+        ConfirmDelete
     }
+
+    // Order of the options on the main page
+    const int MainSave = 0;
+    const int MainLoad = 1;
+    const int MainDelete = 2;
 
     [Header("Input (optional: the project-wide Inventory actions are used if empty)")]
     [SerializeField] InputActionReference navigateAction;
@@ -179,31 +187,40 @@ public class SaveMenu : MonoBehaviour
         SetPage(Page.Main, "SAVE POINT", select,
             ("Save game", "Save your progress in one of the slots."),
             ("Load game", "Load a saved game. Progress since your last save will be lost."),
+            ("Delete save", "Erase a save and free its slot."),
             ("Leave", "Step away."));
     }
 
-    void ShowSlots(bool saving, int select)
+    // slotsPage: SaveSlots, LoadSlots or DeleteSlots
+    void ShowSlots(Page slotsPage, int select)
     {
         var entries = new (string, string)[SaveSystem.SlotCount];
         for (int i = 0; i < SaveSystem.SlotCount; i++)
         {
             slots[i] = SaveSystem.GetSlotInfo(i);
-            string description;
-            if (!slots[i].exists)
-            {
-                description = saving ? "Save in this empty slot." : "This slot is empty.";
-            }
-            else if (slots[i].unreadable)
-            {
-                description = saving ? "This save can't be read. Saving here replaces it." : "This save can't be read.";
-            }
-            else
-            {
-                description = saving ? "Overwrite this save." : "Load this save.";
-            }
-            entries[i] = (SlotLabel(slots[i]), description);
+            entries[i] = (SlotLabel(slots[i]), SlotDescription(slotsPage, slots[i]));
         }
-        SetPage(saving ? Page.SaveSlots : Page.LoadSlots, saving ? "SAVE GAME" : "LOAD GAME", select, entries);
+        string title = slotsPage == Page.SaveSlots ? "SAVE GAME" : slotsPage == Page.LoadSlots ? "LOAD GAME" : "DELETE SAVE";
+        SetPage(slotsPage, title, select, entries);
+    }
+
+    static string SlotDescription(Page slotsPage, SaveSlotInfo slot)
+    {
+        switch (slotsPage)
+        {
+            case Page.SaveSlots:
+                return !slot.exists ? "Save in this empty slot."
+                    : slot.unreadable ? "This save can't be read. Saving here replaces it."
+                    : "Overwrite this save.";
+            case Page.LoadSlots:
+                return !slot.exists ? "This slot is empty."
+                    : slot.unreadable ? "This save can't be read."
+                    : "Load this save.";
+            default:
+                return !slot.exists ? "This slot is already empty."
+                    : slot.unreadable ? "This save can't be read. Delete it to free the slot."
+                    : "Delete this save.";
+        }
     }
 
     void ShowConfirm(Page confirmPage, string question, string description)
@@ -217,13 +234,17 @@ public class SaveMenu : MonoBehaviour
         switch (page)
         {
             case Page.Main:
-                if (selected == 0)
+                if (selected == MainSave)
                 {
-                    ShowSlots(true, 0);
+                    ShowSlots(Page.SaveSlots, 0);
                 }
-                else if (selected == 1)
+                else if (selected == MainLoad)
                 {
-                    ShowSlots(false, 0);
+                    ShowSlots(Page.LoadSlots, 0);
+                }
+                else if (selected == MainDelete)
+                {
+                    ShowSlots(Page.DeleteSlots, 0);
                 }
                 else
                 {
@@ -259,6 +280,18 @@ public class SaveMenu : MonoBehaviour
                 }
                 break;
 
+            case Page.DeleteSlots:
+                if (!slots[selected].exists)
+                {
+                    SetStatus("This slot is already empty.", errorColor);
+                }
+                else
+                {
+                    pendingSlot = selected;
+                    ShowConfirm(Page.ConfirmDelete, $"DELETE SLOT {selected + 1}?", "This save will be erased for good.");
+                }
+                break;
+
             case Page.ConfirmOverwrite:
                 if (selected == 0)
                 {
@@ -266,7 +299,7 @@ public class SaveMenu : MonoBehaviour
                 }
                 else
                 {
-                    ShowSlots(true, pendingSlot);
+                    ShowSlots(Page.SaveSlots, pendingSlot);
                 }
                 break;
 
@@ -277,7 +310,18 @@ public class SaveMenu : MonoBehaviour
                 }
                 else
                 {
-                    ShowSlots(false, pendingSlot);
+                    ShowSlots(Page.LoadSlots, pendingSlot);
+                }
+                break;
+
+            case Page.ConfirmDelete:
+                if (selected == 0)
+                {
+                    DoDelete(pendingSlot);
+                }
+                else
+                {
+                    ShowSlots(Page.DeleteSlots, pendingSlot);
                 }
                 break;
         }
@@ -291,24 +335,44 @@ public class SaveMenu : MonoBehaviour
                 Close();
                 break;
             case Page.SaveSlots:
-                ShowMain(0);
+                ShowMain(MainSave);
                 break;
             case Page.LoadSlots:
-                ShowMain(1);
+                ShowMain(MainLoad);
+                break;
+            case Page.DeleteSlots:
+                ShowMain(MainDelete);
                 break;
             case Page.ConfirmOverwrite:
-                ShowSlots(true, pendingSlot);
+                ShowSlots(Page.SaveSlots, pendingSlot);
                 break;
             case Page.ConfirmLoad:
-                ShowSlots(false, pendingSlot);
+                ShowSlots(Page.LoadSlots, pendingSlot);
                 break;
+            case Page.ConfirmDelete:
+                ShowSlots(Page.DeleteSlots, pendingSlot);
+                break;
+        }
+    }
+
+    void DoDelete(int slot)
+    {
+        bool deleted = SaveSystem.Delete(slot, out string error);
+        ShowSlots(Page.DeleteSlots, slot);
+        if (deleted)
+        {
+            SetStatus($"Slot {slot + 1} deleted.", successColor);
+        }
+        else
+        {
+            SetStatus($"Couldn't delete: {error}", errorColor);
         }
     }
 
     void DoSave(int slot)
     {
         bool saved = SaveSystem.Save(slot, out string error);
-        ShowSlots(true, slot);
+        ShowSlots(Page.SaveSlots, slot);
         if (saved)
         {
             SetStatus($"Game saved in slot {slot + 1}.", successColor);
@@ -329,7 +393,7 @@ public class SaveMenu : MonoBehaviour
             panel.SetActive(false);
             return;
         }
-        ShowSlots(false, slot);
+        ShowSlots(Page.LoadSlots, slot);
         SetStatus($"Couldn't load: {error}", errorColor);
     }
 
