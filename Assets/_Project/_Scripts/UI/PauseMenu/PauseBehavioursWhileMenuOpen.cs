@@ -1,6 +1,7 @@
 using UnityEngine;
 
-// Disables gameplay behaviours (camera, controller, interactor...) while the inventory or the pause menu is open
+// Disables gameplay behaviours (camera, controller, interactor...) while the inventory or the pause menu is open,
+// and for good once the player dies
 public class PauseBehavioursWhileMenuOpen : MonoBehaviour
 {
     [SerializeField] InventoryUI inventoryUI;
@@ -9,6 +10,7 @@ public class PauseBehavioursWhileMenuOpen : MonoBehaviour
 
     bool inventoryOpen;
     bool paused;
+    bool dead;
 
     void Awake()
     {
@@ -25,6 +27,7 @@ public class PauseBehavioursWhileMenuOpen : MonoBehaviour
             inventoryUI.OnOpenChanged += OnInventoryChanged;
         }
         PauseMenu.PauseChanged += OnPauseChanged;
+        PlayerHealth.PlayerDied += OnPlayerDied;
     }
 
     void OnDisable()
@@ -34,6 +37,7 @@ public class PauseBehavioursWhileMenuOpen : MonoBehaviour
             inventoryUI.OnOpenChanged -= OnInventoryChanged;
         }
         PauseMenu.PauseChanged -= OnPauseChanged;
+        PlayerHealth.PlayerDied -= OnPlayerDied;
     }
 
     void OnInventoryChanged(bool open)
@@ -48,10 +52,16 @@ public class PauseBehavioursWhileMenuOpen : MonoBehaviour
         Apply();
     }
 
+    void OnPlayerDied(PlayerHealth player)
+    {
+        dead = true;
+        Apply();
+    }
+
     // Behaviours stay disabled while any menu is open
     void Apply()
     {
-        bool enable = !inventoryOpen && !paused;
+        bool enable = !inventoryOpen && !paused && !dead;
         foreach (Behaviour behaviour in behavioursToPause)
         {
             if (behaviour != null)

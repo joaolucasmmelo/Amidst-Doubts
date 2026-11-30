@@ -36,7 +36,8 @@ public class PauseMenu : MonoBehaviour
 
     // True while paused and also on the frame the game resumes, so the key that closed the pause menu
     // (Confirm on "Continue", Cancel) is not read again by the inventory in that same frame
-    public static bool BlocksInput => IsPaused || Time.frameCount == resumeFrame;
+    // Also true after the player dies, while the game over screen owns the input
+    public static bool BlocksInput => IsPaused || Time.frameCount == resumeFrame || PlayerHealth.PlayerIsDead;
     static int resumeFrame = -1;
 
     // Static so scene objects (player, camera...) can react without referencing the prefab instance
@@ -94,7 +95,8 @@ public class PauseMenu : MonoBehaviour
 
     void Update()
     {
-        if (leaving)
+        // The game over screen takes over once the player is dead
+        if (leaving || PlayerHealth.PlayerIsDead)
         {
             return;
         }

@@ -125,7 +125,7 @@ public class MenuAtmosphere : MonoBehaviour
     }
 
     // Transparent center fading to black at the edges
-    static Texture2D CreateVignette(int size, float strength)
+    public static Texture2D CreateVignette(int size, float strength)
     {
         Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
         {

@@ -10,9 +10,9 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 4b765ed78e3768b4d928bc32094c928e, type: 3}
-  m_Name: HealEffect_25
+  m_Name: HealEffect_1Life
   m_EditorClassIdentifier: Assembly-CSharp::HealEffect
-  successMessage: Recovered 25 health.
-  failMessage: Health is already full.
+  successMessage: Recovered 1 life.
+  failMessage: Lives are already full.
   healToFull: 0
-  amount: 25
+  amount: 1

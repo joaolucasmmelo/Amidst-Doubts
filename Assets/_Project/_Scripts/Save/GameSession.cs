@@ -23,8 +23,9 @@ public class PlayerSave
     // Index in 'items' of the equipped item, -1 for none
     public int equippedIndex = -1;
 
-    public bool hasHealth;
-    public float health;
+    // Whole lives (see PlayerHealth)
+    public bool hasLives;
+    public int lives;
 
     public bool hasMagazine;
     public int magazineAmmo;
@@ -50,11 +51,14 @@ public static class GameSession
 
     static readonly Dictionary<string, List<DroppedItemSave>> droppedItems = new Dictionary<string, List<DroppedItemSave>>();
 
+    static bool clearOnNextLoad;
+
     // Fresh state on every play session, also with domain reload disabled
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void Init()
     {
         Clear();
+        clearOnNextLoad = false;
         SceneManager.sceneLoaded -= OnSceneLoaded;
         SceneManager.sceneLoaded += OnSceneLoaded;
     }
@@ -64,6 +68,13 @@ public static class GameSession
     {
         Player = new PlayerSave();
         droppedItems.Clear();
+    }
+
+    // Starts fresh in the next scene (new game, retry after game over). Clearing right away would not be
+    // enough: the scene being left saves its state again while it unloads, so the reset happens on load
+    public static void ClearOnNextLoad()
+    {
+        clearOnNextLoad = true;
     }
 
     // True inside OnDestroy when the object is going away because its scene is unloading,
@@ -88,6 +99,12 @@ public static class GameSession
     // Respawns the items discarded in this scene. They save themselves again when the scene unloads
     static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
+        // Runs after the old scene saved itself and before Start, where every system reads its state back
+        if (clearOnNextLoad)
+        {
+            clearOnNextLoad = false;
+            Clear();
+        }
         if (!droppedItems.TryGetValue(scene.name, out List<DroppedItemSave> list))
         {
             return;

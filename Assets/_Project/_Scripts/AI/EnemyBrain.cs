@@ -522,8 +522,12 @@ public class EnemyBrain : MonoBehaviour
                 BeginAttackPhase(AttackPhase.Grab);
                 return;
             }
-            // Useless arms hit weaker
-            playerDamageable?.TakeDamage(data.attackDamage * health.AttackScale);
+            // The player is already being bitten by another enemy: that grab is the only thing that hurts them
+            if (playerGrab == null || !playerGrab.IsGrabbed)
+            {
+                // Useless arms hit weaker
+                playerDamageable?.TakeDamage(data.attackDamage * health.AttackScale);
+            }
         }
 
         if (t >= 1f)

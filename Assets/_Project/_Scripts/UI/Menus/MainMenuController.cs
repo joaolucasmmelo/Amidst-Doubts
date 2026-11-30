@@ -78,6 +78,8 @@ public class MainMenuController : MonoBehaviour
         switch (id)
         {
             case NewGameId:
+                // Forgets inventory/lives from a game left through the pause menu
+                GameSession.ClearOnNextLoad();
                 Load(() => fader.FadeOutAndLoad(gameSceneName));
                 break;
             case SelectSceneId:

@@ -1,12 +1,13 @@
 using UnityEngine;
 
-// Restores the user's health: a fixed amount, or all of it
+// Gives the user lives back (PlayerHealth works in whole lives): a fixed amount, or all of them
 [CreateAssetMenu(fileName = "HealEffect", menuName = "Inventory/Effects/Heal")]
 public class HealEffect : ItemEffect
 {
-    [Tooltip("Restores all missing health and ignores Amount")]
+    [Tooltip("Restores all missing lives and ignores Amount")]
     [SerializeField] bool healToFull;
-    [SerializeField, Min(1)] int amount = 25;
+    [Tooltip("Lives restored")]
+    [SerializeField, Min(1)] int amount = 1;
 
     public override bool Apply(GameObject user)
     {

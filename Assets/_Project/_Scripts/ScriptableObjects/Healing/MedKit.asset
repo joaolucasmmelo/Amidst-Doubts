@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ItemData
   itemType: 2
   itemName: Med Kit
-  description: A complete first aid kit. Fully restores health.
+  description: A complete first aid kit. Restores all lives.
   icon: {fileID: 21300000, guid: 170577bce7cbda144b82578f81308d23, type: 3}
   width: 1
   height: 1

@@ -28,6 +28,8 @@ public class PlayerGrab : MonoBehaviour
     float pushLeft;
 
     public bool IsGrabbed => held;
+    // Goes up by one on every new hold, so others can tell two grabs apart (PlayerHealth: one life per grab)
+    public int GrabCount { get; private set; }
     // Interact was pressed during this hold; the holder lets go
     public bool BrokeFree { get; private set; }
 
@@ -52,6 +54,7 @@ public class PlayerGrab : MonoBehaviour
             return false;
         }
         held = true;
+        GrabCount++;
         holder = by;
         holderTransform = byTransform;
         face = byFace != null ? byFace : byTransform;
