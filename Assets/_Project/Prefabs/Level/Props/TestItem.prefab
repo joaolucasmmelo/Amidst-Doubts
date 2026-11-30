@@ -13,6 +13,7 @@ GameObject:
   - component: {fileID: 8422687162831670996}
   - component: {fileID: 1725272152868032640}
   - component: {fileID: 4266297419867878138}
+  - component: {fileID: 317393418114854080}
   m_Layer: 0
   m_Name: TestItem
   m_TagString: Untagged
@@ -128,3 +129,16 @@ MonoBehaviour:
   icon: {fileID: 21300000, guid: 170577bce7cbda144b82578f81308d23, type: 3}
   data: {fileID: 11400000, guid: 66fefdd7c20046f28c0b5d6628fa14fa, type: 2}
   quantity: 1
+--- !u!114 &317393418114854080
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5238926469145028049}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3892ccbd287613c45ae56542aec4fbb4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::UniqueId
+  id: 

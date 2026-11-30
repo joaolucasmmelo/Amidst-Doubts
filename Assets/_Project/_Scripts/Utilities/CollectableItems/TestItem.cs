@@ -1,6 +1,8 @@
 using UnityEngine;
 
-// Item lying in the world: shows the pickup prompt and starts the pickup into the inventory
+// Item lying in the world: shows the pickup prompt and starts the pickup into the inventory.
+// Items placed in the scene have a UniqueId, so once picked up they don't come back with the scene
+[RequireComponent(typeof(UniqueId))]
 public class TestItem : MonoBehaviour, IInteractable, IInteractionPrompt
 {
     public Sprite icon;
@@ -11,24 +13,82 @@ public class TestItem : MonoBehaviour, IInteractable, IInteractionPrompt
     [Tooltip("Height of the prompt's arrowhead above the top of the object, in meters")]
     [SerializeField] float promptHeight = 0.15f;
 
-    // Set for items the player discarded; only those are remembered between scenes for now
+    // Set for items the player discarded: they are created at runtime and saved by position instead of id
     bool dropped;
     GameObject sourcePrefab;
+    // "SceneName/id", null for items without an id (created at runtime)
+    string saveKey;
+    // Removed on load because it was already picked up: nothing to save when it is destroyed
+    bool alreadyCollected;
+
+    // Runs before the item can be seen or interacted with: an item already picked up in this session
+    // disappears, and a stack the player only took part of comes back with what was left
+    void Awake()
+    {
+        saveKey = UniqueId.KeyOf(this);
+        if (GameSession.IsItemCollected(saveKey))
+        {
+            alreadyCollected = true;
+            gameObject.SetActive(false);
+            Destroy(gameObject);
+            return;
+        }
+        if (GameSession.TryGetRemainingQuantity(saveKey, out int remaining))
+        {
+            quantity = remaining;
+        }
+    }
+
+#if UNITY_EDITOR
+    // Adds the UniqueId to items that were placed in the scenes before it existed
+    void OnValidate()
+    {
+        UniqueId.EnsureOn(this);
+    }
+#endif
 
     public void MarkAsDropped(GameObject prefab)
     {
         dropped = true;
         sourcePrefab = prefab;
+        // A discarded copy is never the original scene item, even if its prefab had an id
+        saveKey = null;
     }
 
-    // When the scene unloads with this discarded item still on the floor, it is saved for that scene.
-    // Being picked up also destroys it, but then the scene is still loaded and nothing is saved
+    // An item is only destroyed during play when it is picked up (every pickup path in InventoryUI ends
+    // with Destroy), so that is where it is marked as collected. When the scene unloads instead:
+    // a discarded item is saved with its position, and a scene item keeps the units left in it
     void OnDestroy()
     {
-        if (!dropped || data == null || !GameSession.IsSceneUnloading(gameObject))
+        if (alreadyCollected || data == null)
         {
             return;
         }
+        bool unloading = GameSession.IsSceneUnloading(gameObject);
+        if (dropped)
+        {
+            if (unloading)
+            {
+                RecordDrop();
+            }
+            return;
+        }
+        if (saveKey == null)
+        {
+            return;
+        }
+        if (!unloading)
+        {
+            GameSession.MarkItemCollected(saveKey);
+        }
+        else if (item != null)
+        {
+            GameSession.SetRemainingQuantity(saveKey, item.quantity);
+        }
+    }
+
+    void RecordDrop()
+    {
         GameSession.RecordDrop(gameObject.scene.name, new DroppedItemSave
         {
             data = data,

@@ -13,7 +13,9 @@ public enum PuzzleUseResult
     Solved
 }
 
-// World object that opens the inventory in puzzle mode and is solved by using the required items on it
+// World object that opens the inventory in puzzle mode and is solved by using the required items on it.
+// Its UniqueId lets the session remember the progress, so a solved puzzle stays solved when the scene is loaded again
+[RequireComponent(typeof(UniqueId))]
 public class PuzzleObject : MonoBehaviour, IInteractable
 {
     [Serializable]
@@ -35,8 +37,13 @@ public class PuzzleObject : MonoBehaviour, IInteractable
     [SerializeField] UnityEvent onItemAccepted;
     [Tooltip("Called once when the last required item is used")]
     [SerializeField] UnityEvent onSolved;
+    [Tooltip("Called when the scene loads with this puzzle already solved earlier in the session. " +
+             "Use it only to put the scene in its final state (door open, object moved), without sounds or rewards")]
+    [SerializeField] UnityEvent onRestoredSolved;
 
     bool[] fulfilled;
+    // "SceneName/id", null if the object has no id (then the progress is not remembered)
+    string saveKey;
 
     public bool IsSolved { get; private set; }
     public Transform CameraPoint => cameraPoint;
@@ -52,7 +59,32 @@ public class PuzzleObject : MonoBehaviour, IInteractable
         {
             cameraPoint = CreateDefaultCameraPoint();
         }
+
+        // Also restores a partial progress: items already used here were consumed and must not be asked again
+        saveKey = UniqueId.KeyOf(this);
+        if (GameSession.TryGetPuzzleProgress(saveKey, out bool[] saved) && saved.Length == fulfilled.Length)
+        {
+            fulfilled = saved;
+            IsSolved = fulfilled.Length > 0 && AllFulfilled();
+        }
     }
+
+    // In Start, so the objects the event points to have already run their own Awake
+    void Start()
+    {
+        if (IsSolved)
+        {
+            onRestoredSolved.Invoke();
+        }
+    }
+
+#if UNITY_EDITOR
+    // Adds the UniqueId to puzzles that were placed in the scenes before it existed
+    void OnValidate()
+    {
+        UniqueId.EnsureOn(this);
+    }
+#endif
 
     // Called by the PlayerInteractor; a solved puzzle no longer reacts
     public void Interact()
@@ -87,6 +119,8 @@ public class PuzzleObject : MonoBehaviour, IInteractable
 
             fulfilled[i] = true;
             consume = requiredItems[i].consume;
+            // Saved right away: the item is consumed now, so the progress can't wait for the scene to unload
+            GameSession.SetPuzzleProgress(saveKey, fulfilled);
 
             if (AllFulfilled())
             {

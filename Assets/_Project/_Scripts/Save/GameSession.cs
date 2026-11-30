@@ -50,6 +50,13 @@ public static class GameSession
 
     static readonly Dictionary<string, List<DroppedItemSave>> droppedItems = new Dictionary<string, List<DroppedItemSave>>();
 
+    // Keyed by UniqueId.KeyOf ("SceneName/id") of objects placed in the scenes
+    static readonly HashSet<string> collectedItems = new HashSet<string>();
+    // Units left in a world stack the player only took part of
+    static readonly Dictionary<string, int> remainingQuantities = new Dictionary<string, int>();
+    // Which requirements of each puzzle were already fulfilled (all true = solved)
+    static readonly Dictionary<string, bool[]> puzzleProgress = new Dictionary<string, bool[]>();
+
     // Fresh state on every play session, also with domain reload disabled
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void Init()
@@ -64,6 +71,62 @@ public static class GameSession
     {
         Player = new PlayerSave();
         droppedItems.Clear();
+        collectedItems.Clear();
+        remainingQuantities.Clear();
+        puzzleProgress.Clear();
+    }
+
+    // ---------- World items placed in the scenes ----------
+
+    public static bool IsItemCollected(string key)
+    {
+        return key != null && collectedItems.Contains(key);
+    }
+
+    public static void MarkItemCollected(string key)
+    {
+        if (key == null)
+        {
+            return;
+        }
+        collectedItems.Add(key);
+        remainingQuantities.Remove(key);
+    }
+
+    public static bool TryGetRemainingQuantity(string key, out int quantity)
+    {
+        quantity = 0;
+        return key != null && remainingQuantities.TryGetValue(key, out quantity);
+    }
+
+    public static void SetRemainingQuantity(string key, int quantity)
+    {
+        if (key != null)
+        {
+            remainingQuantities[key] = quantity;
+        }
+    }
+
+    // ---------- Puzzles ----------
+
+    // Copies, so the puzzle and the session never share the same array
+    public static bool TryGetPuzzleProgress(string key, out bool[] fulfilled)
+    {
+        fulfilled = null;
+        if (key == null || !puzzleProgress.TryGetValue(key, out bool[] saved))
+        {
+            return false;
+        }
+        fulfilled = (bool[])saved.Clone();
+        return true;
+    }
+
+    public static void SetPuzzleProgress(string key, bool[] fulfilled)
+    {
+        if (key != null)
+        {
+            puzzleProgress[key] = (bool[])fulfilled.Clone();
+        }
     }
 
     // True inside OnDestroy when the object is going away because its scene is unloading,
