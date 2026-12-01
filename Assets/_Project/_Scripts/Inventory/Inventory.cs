@@ -5,14 +5,27 @@ using UnityEngine;
 // Owns the inventory data: which items the player has and where they are in the grid
 public class Inventory : MonoBehaviour
 {
+    [Serializable]
+    public class StartingItem
+    {
+        public ItemData item;
+        [Min(1)] public int quantity = 1;
+    }
+
     [SerializeField] int width = 6;
     [SerializeField] int height = 5;
+    [Tooltip("Items the player starts with; large quantities are split into several stacks")]
+    [SerializeField] List<StartingItem> startingItems = new List<StartingItem>();
 
     InventoryGrid grid;
     readonly List<Item> items = new List<Item>();
     public Item EquippedItem { get; private set; }
+    public IReadOnlyList<StartingItem> StartingItems => startingItems;
 
     public event Action<Item> EquippedChanged;
+    // Raised by Consume, so the UI can follow changes made while it is closed (e.g. reloading)
+    public event Action<Item> ItemQuantityChanged;
+    public event Action<Item> ItemRemoved;
 
     public int Width => grid.Width;
     public int Height => grid.Height;
@@ -22,6 +35,39 @@ public class Inventory : MonoBehaviour
     void Awake()
     {
         grid = new InventoryGrid(width, height);
+    }
+
+    // Leaving the scene: writes every item (and which one is equipped) to the session.
+    // Restoring happens in InventoryUI, because each item also needs its icon in the grid
+    void OnDestroy()
+    {
+        if (GameSession.SavesOnUnload(gameObject))
+        {
+            WriteTo(GameSession.Player);
+        }
+    }
+
+    // Also called when saving to a file, while the scene is still running
+    public void WriteTo(PlayerSave save)
+    {
+        save.hasInventory = true;
+        save.items.Clear();
+        save.equippedIndex = -1;
+        foreach (Item item in items)
+        {
+            if (item == EquippedItem)
+            {
+                save.equippedIndex = save.items.Count;
+            }
+            save.items.Add(new SavedItem
+            {
+                data = item.ItemData,
+                quantity = item.quantity,
+                x = item.gridX,
+                y = item.gridY,
+                rotated = item.isRotated
+            });
+        }
     }
 
     // Checks if the item fits at the grid coordinates (x, y)
@@ -155,6 +201,51 @@ public class Inventory : MonoBehaviour
         target.quantity += moved;
         item.quantity -= moved;
         return moved;
+    }
+
+    // Total units of this item across every stack in the inventory
+    public int CountOf(ItemData data)
+    {
+        int total = 0;
+        foreach (Item item in items)
+        {
+            if (item.ItemData == data)
+            {
+                total += item.quantity;
+            }
+        }
+        return total;
+    }
+
+    // Removes up to 'amount' units of the item, emptying the smallest stacks first to free grid space.
+    // Returns how many units were actually removed
+    public int Consume(ItemData data, int amount)
+    {
+        List<Item> stacks = items.FindAll(item => item.ItemData == data);
+        stacks.Sort((a, b) => a.quantity.CompareTo(b.quantity));
+
+        int taken = 0;
+        foreach (Item stack in stacks)
+        {
+            if (taken >= amount)
+            {
+                break;
+            }
+            int take = Mathf.Min(stack.quantity, amount - taken);
+            stack.quantity -= take;
+            taken += take;
+
+            if (stack.quantity <= 0)
+            {
+                Remove(stack);
+                ItemRemoved?.Invoke(stack);
+            }
+            else
+            {
+                ItemQuantityChanged?.Invoke(stack);
+            }
+        }
+        return taken;
     }
     
 }

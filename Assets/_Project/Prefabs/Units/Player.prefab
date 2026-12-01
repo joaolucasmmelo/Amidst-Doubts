@@ -51,6 +51,7 @@ GameObject:
   - component: {fileID: 6479883017158651293}
   - component: {fileID: 7707642102299238637}
   - component: {fileID: 160777864045613310}
+  - component: {fileID: 5918273645091827364}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -296,6 +297,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Inventory
   width: 6
   height: 5
+  startingItems:
+  - item: {fileID: 11400000, guid: f3e8e7f4d0094fce8c47c0a72f7b732d, type: 2}
+    quantity: 24
 --- !u!114 &1824564043719888851
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -311,6 +315,7 @@ MonoBehaviour:
   interactorSource: {fileID: 4570764967460593899}
   interactRange: 10
   interactAction: {fileID: 1781555164194001046, guid: 052faaac586de48259a63d0c4782560b, type: 3}
+  prompt: {fileID: 0}
 --- !u!114 &2887887643608530987
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -323,7 +328,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5bcddee663abc1722b163162a9b15f66, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerHealth
-  maxHealth: 100
+  maxLives: 5
 --- !u!114 &7556777276933992577
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -345,7 +350,8 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 4294967295
   magazineSize: 12
-  reserveAmmo: 1000
+  ammoItem: {fileID: 11400000, guid: f3e8e7f4d0094fce8c47c0a72f7b732d, type: 2}
+  inventory: {fileID: 4307346993275627912}
   reloadDuration: 2.33
   autoReload: 1
   viewmodel: {fileID: 0}
@@ -393,6 +399,26 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PassageHistory
   capacity: 16
   logCrossings: 1
+--- !u!114 &5918273645091827364
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 112734115373780076}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 83748525ca8194544b9c5d20c4247c9e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ItemDropper
+  dropOrigin: {fileID: 0}
+  defaultWorldPrefab: {fileID: 5238926469145028049, guid: 1f1c7b2ec827d4d438f0bb5e14ea39e7, type: 3}
+  dropDistance: 0.8
+  throwForce: 2.5
+  upwardForce: 1
+  obstacleLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
 --- !u!1 &2206270387977074501
 GameObject:
   m_ObjectHideFlags: 0
@@ -407,7 +433,7 @@ GameObject:
   - component: {fileID: 7130403968655020868}
   m_Layer: 0
   m_Name: MainCamera
-  m_TagString: Untagged
+  m_TagString: MainCamera
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
@@ -663,6 +689,7 @@ GameObject:
   - component: {fileID: 169871232731941305}
   - component: {fileID: 7822041229728378496}
   - component: {fileID: 7667752823438171684}
+  - component: {fileID: 6871815623688439636}
   m_Layer: 5
   m_Name: Crosshair
   m_TagString: Untagged
@@ -727,6 +754,18 @@ MonoBehaviour:
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
+--- !u!114 &6871815623688439636
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6816427587051158715}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b97fa23f7ea4ee86c97045f49534fc2a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HideDuringMenus
 --- !u!1 &7583575843779550958
 GameObject:
   m_ObjectHideFlags: 0
@@ -876,6 +915,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PlayerCamera
   sensX: 0.25
   sensY: 0.25
+  forcedTurnSpeed: 360
   orientation: {fileID: 6716322135435176962}
 --- !u!1001 &1249796908538574774
 PrefabInstance:

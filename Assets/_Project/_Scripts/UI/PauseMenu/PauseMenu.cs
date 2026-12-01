@@ -3,21 +3,13 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using TMPro;
 
-// Pause menu: dark translucent overlay with text-only options on the left, navigated like the inventory menus
+// Pause menu: dark translucent overlay with text-only options on the left (Continue / Main Menu / Quit Game).
+// Navigation, mouse and selection feedback are handled by the TextMenu on the options list.
 public class PauseMenu : MonoBehaviour
 {
-    enum PauseAction
-    {
-        Continue, Quit
-    }
-
-    [Serializable]
-    class PauseOption
-    {
-        public PauseAction action;
-        public TextMeshProUGUI label;
-        [TextArea] public string description;
-    }
+    public const string ContinueId = "continue";
+    public const string MainMenuId = "main_menu";
+    public const string QuitId = "quit";
 
     [Header("Input")]
     [SerializeField] InputActionReference pauseAction;
@@ -27,28 +19,26 @@ public class PauseMenu : MonoBehaviour
 
     [Header("References")]
     [SerializeField] GameObject pausePanel;
-    [SerializeField] TextMeshProUGUI descriptionText;
+    [SerializeField] TextMenu menu;
     [SerializeField] TextMeshProUGUI controlHintsText;
+    // Optional: fades to black before going back to the main menu
+    [SerializeField] ScreenFader fader;
 
-    [Header("Options")]
-    [SerializeField] PauseOption[] options =
-    {
-        new PauseOption { action = PauseAction.Continue, description = "Close this menu and return to the game." },
-        new PauseOption { action = PauseAction.Quit, description = "Leave the game and return to the main menu." },
-    };
-
-    [Header("Selection feedback")]
-    [SerializeField] float selectedOffset = 24f;
-    [SerializeField] float slideSpeed = 14f;
-    [SerializeField] Color normalColor = new Color(1f, 1f, 1f, 0.55f);
-    [SerializeField] Color selectedColor = Color.white;
+    [Header("Scenes")]
+    [SerializeField] string mainMenuSceneName = "MainMenu";
 
     [Header("Control hints")]
     [SerializeField] string navigateLabel = "W/S";
-    [SerializeField] Color hintKeyColor = new Color(1f, 0.84f, 0.3f, 1f);
+    [SerializeField] Color hintKeyColor = new Color(0.75f, 0.12f, 0.1f, 1f);
 
     // Lets other systems (like the inventory) ignore their input while the game is paused
     public static bool IsPaused { get; private set; }
+
+    // True while paused and also on the frame the game resumes, so the key that closed the pause menu
+    // (Confirm on "Continue", Cancel) is not read again by the inventory in that same frame
+    // Also true after the player dies, while the game over screen owns the input
+    public static bool BlocksInput => IsPaused || Time.frameCount == resumeFrame || PlayerHealth.PlayerIsDead;
+    static int resumeFrame = -1;
 
     // Static so scene objects (player, camera...) can react without referencing the prefab instance
     public static event Action<bool> PauseChanged;
@@ -59,13 +49,14 @@ public class PauseMenu : MonoBehaviour
     {
         IsPaused = false;
         PauseChanged = null;
+        resumeFrame = -1;
     }
 
     // Found at runtime, so the prefab works in any scene with an inventory
     InventoryUI inventoryUI;
-    int selectedIndex;
-    int lastDirection;
-    float[] offsets;
+    bool leaving;
+    // The puzzle inventory keeps the game frozen, so resuming restores the previous time scale instead of 1
+    float timeScaleBeforePause = 1f;
 
     void OnEnable()
     {
@@ -73,11 +64,21 @@ public class PauseMenu : MonoBehaviour
         navigateAction.action.Enable();
         confirmAction.action.Enable();
         cancelAction.action.Enable();
+        if (menu == null)
+        {
+            Debug.LogError("PauseMenu: the TextMenu is not assigned. Run Tools > Amidst Doubts > Menus > Upgrade Pause Menu Prefab.", this);
+            return;
+        }
+        menu.Confirmed += OnConfirmed;
     }
 
     // Only the pause action is disabled here, the others are shared with the inventory
     void OnDisable()
     {
+        if (menu != null)
+        {
+            menu.Confirmed -= OnConfirmed;
+        }
         pauseAction.action.Disable();
         if (IsPaused)
         {
@@ -88,134 +89,108 @@ public class PauseMenu : MonoBehaviour
     void Start()
     {
         inventoryUI = FindFirstObjectByType<InventoryUI>(FindObjectsInactive.Include);
-        offsets = new float[options.Length];
         RefreshControlHints();
         SetPaused(false);
     }
 
     void Update()
     {
-        if (pauseAction.action.WasPressedThisFrame())
-        {
-            // The inventory already pauses the game, so the pause menu only opens from normal gameplay
-            if (IsPaused)
-            {
-                SetPaused(false);
-                return;
-            }
-            if (inventoryUI == null || !inventoryUI.IsOpen)
-            {
-                SetPaused(true);
-            }
-        }
-        if (!IsPaused)
+        // The game over screen takes over once the player is dead
+        if (leaving || PlayerHealth.PlayerIsDead)
         {
             return;
         }
-
-        int step = ReadNavStep();
-        if (step != 0)
+        if (pauseAction.action.WasPressedThisFrame())
         {
-            Select(Mathf.Clamp(selectedIndex + step, 0, options.Length - 1));
+            if (IsPaused)
+            {
+                SetPaused(false);
+            }
+            // Opens from normal gameplay and from a puzzle screen, but not over the regular inventory
+            // or the save point screen
+            else if (!SaveMenu.BlocksInput && (inventoryUI == null || !inventoryUI.IsOpen || inventoryUI.InPuzzleMode))
+            {
+                SetPaused(true);
+            }
+            return;
         }
-        if (confirmAction.action.WasPressedThisFrame())
-        {
-            Execute(options[selectedIndex].action);
-        }
-        else if (cancelAction.action.WasPressedThisFrame())
+        if (IsPaused && cancelAction.action.WasPressedThisFrame())
         {
             SetPaused(false);
         }
-
-        AnimateOptions(Time.unscaledDeltaTime);
     }
 
     // Opens or closes the pause menu and freezes the game; player behaviours react through PauseChanged
     public void SetPaused(bool paused)
     {
+        if (paused && !IsPaused)
+        {
+            timeScaleBeforePause = Time.timeScale;
+        }
+        else if (!paused && IsPaused)
+        {
+            resumeFrame = Time.frameCount;
+        }
         IsPaused = paused;
         pausePanel.SetActive(paused);
-        Time.timeScale = paused ? 0f : 1f;
-        Cursor.lockState = CursorLockMode.Locked;
-        Cursor.visible = false;
+        Time.timeScale = paused ? 0f : timeScaleBeforePause;
+        // Free cursor while paused so the options can be clicked
+        Cursor.lockState = paused ? CursorLockMode.None : CursorLockMode.Locked;
+        Cursor.visible = paused;
 
-        if (paused)
+        if (paused && menu != null)
         {
-            // Consumes a direction already held (e.g. walking) so it does not count as a menu step
-            ReadNavStep();
-            Select(0);
-            SnapOptions();
+            menu.ResetSelection();
         }
         PauseChanged?.Invoke(paused);
     }
 
-    void Execute(PauseAction action)
+    void OnConfirmed(string id)
     {
-        switch (action)
+        switch (id)
         {
-            case PauseAction.Continue:
+            case ContinueId:
                 SetPaused(false);
                 break;
-            case PauseAction.Quit:
-                // TODO: load the main menu once it exists
-                Debug.Log("Quit selected - main menu not implemented yet.");
+            case MainMenuId:
+                Leave(LoadMainMenu);
+                break;
+            case QuitId:
+                Leave(Quit);
                 break;
         }
     }
 
-    // Changes the selected option, updating the colors and the description at the bottom of the screen
-    void Select(int index)
+    // Keeps the game frozen while fading out, then runs the action
+    void Leave(Action action)
     {
-        selectedIndex = index;
-        for (int i = 0; i < options.Length; i++)
+        leaving = true;
+        menu.Interactable = false;
+        if (fader != null)
         {
-            options[i].label.color = i == selectedIndex ? selectedColor : normalColor;
+            fader.FadeOut(action);
         }
-        descriptionText.text = options[selectedIndex].description;
-    }
-
-    // Smoothly pushes the selected label to the right and brings the others back, independent of the time scale
-    void AnimateOptions(float deltaTime)
-    {
-        float t = 1f - Mathf.Exp(-slideSpeed * deltaTime);
-        for (int i = 0; i < options.Length; i++)
+        else
         {
-            float target = i == selectedIndex ? selectedOffset : 0f;
-            offsets[i] = Mathf.Lerp(offsets[i], target, t);
-            ApplyOffset(i);
+            action();
         }
     }
 
-    // Places every label at its final position, so the menu never opens mid-animation
-    void SnapOptions()
+    void LoadMainMenu()
     {
-        for (int i = 0; i < options.Length; i++)
-        {
-            offsets[i] = i == selectedIndex ? selectedOffset : 0f;
-            ApplyOffset(i);
-        }
+        // Leaves the static state clean for the next time a game scene is loaded
+        IsPaused = false;
+        Time.timeScale = 1f;
+        UnityEngine.SceneManagement.SceneManager.LoadScene(mainMenuSceneName);
     }
 
-    // The offset goes into the text margin so it also works when the labels are inside a layout group
-    void ApplyOffset(int i)
+    static void Quit()
     {
-        Vector4 margin = options[i].label.margin;
-        margin.x = offsets[i];
-        options[i].label.margin = margin;
-    }
-
-    // Reads vertical navigation, returning one step per press (-1 up, 1 down)
-    int ReadNavStep()
-    {
-        float y = navigateAction.action.ReadValue<Vector2>().y;
-        int direction = y > 0.5f ? -1 : y < -0.5f ? 1 : 0;
-
-        if (direction == lastDirection)
-        {
-            return 0;
-        }
-        lastDirection = direction;
-        return direction;
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
     }
 
     void RefreshControlHints()

@@ -8,7 +8,9 @@ public enum ItemType
     Weapon,
     Consumable,
     // Material whose purpose is to be combined with other items
-    Craftable
+    Craftable,
+    // Ammunition used by a weapon when reloading
+    Ammo
 }
 [CreateAssetMenu(fileName = "NewItem", menuName = "Inventory/ItemData")]
 public class ItemData : ScriptableObject
@@ -25,10 +27,21 @@ public class ItemData : ScriptableObject
     [SerializeField, Min(2)] int maxStack = 10;
     [SerializeField] GameObject inspectModel;
 
+    [Header("World")]
+    [Tooltip("Spawned when the item is discarded. If empty, the ItemDropper's default prefab is used")]
+    [SerializeField] GameObject worldPrefab;
+    [Tooltip("Turn off for key items that must never leave the inventory")]
+    [SerializeField] bool discardable = true;
+
     [Header("Combination")]
     // Recipes only need to be listed on one of the two items
     [SerializeField] List<ItemCombination> combinations = new List<ItemCombination>();
 
+    [Header("Save")]
+    [Tooltip("Generated automatically (the asset's GUID). Save files store items by this id")]
+    [SerializeField] string id;
+
+    public string Id => id;
     public bool Stackable => stackable;
 
     public int MaxStack => stackable ? maxStack : 1;
@@ -42,6 +55,8 @@ public class ItemData : ScriptableObject
 
     public ItemEffect UseEffect => useEffect;
     public GameObject InspectModel => inspectModel;
+    public GameObject WorldPrefab => worldPrefab;
+    public bool Discardable => discardable;
 
     public List<ItemAction> GetActions()
     {
@@ -58,6 +73,11 @@ public class ItemData : ScriptableObject
         // Always available: items without a recipe just show the "can't be combined" message
         actions.Add(ItemAction.Combine);
         actions.Add(ItemAction.Inspect);
+        // Last, so the destructive option is never the one selected by default
+        if (discardable)
+        {
+            actions.Add(ItemAction.Discard);
+        }
         return actions;
     }
 
@@ -67,6 +87,29 @@ public class ItemData : ScriptableObject
         combination = a.FindCombination(b) ?? b.FindCombination(a);
         return combination != null;
     }
+
+#if UNITY_EDITOR
+    // Keeps the id equal to the asset's GUID: a duplicated asset gets a new GUID, so a new id
+    void OnValidate()
+    {
+        string path = UnityEditor.AssetDatabase.GetAssetPath(this);
+        if (!string.IsNullOrEmpty(path) && EditorAssignId(UnityEditor.AssetDatabase.AssetPathToGUID(path)))
+        {
+            UnityEditor.EditorUtility.SetDirty(this);
+        }
+    }
+
+    // Returns true when the id changed (the caller marks the asset dirty)
+    public bool EditorAssignId(string guid)
+    {
+        if (string.IsNullOrEmpty(guid) || id == guid)
+        {
+            return false;
+        }
+        id = guid;
+        return true;
+    }
+#endif
 
     ItemCombination FindCombination(ItemData other)
     {

@@ -18,6 +18,8 @@ public class EnemyHealth : MonoBehaviour, IDamageable
     public event Action<BodyPart, float, Vector3, Vector3> Damaged;
     // An arm or leg just stopped working
     public event Action<BodyPart> Crippled;
+    // Health reached 0; raised right before the enemy is destroyed
+    public event Action Died;
 
     public float Health => currentHealth;
     public float MaxHealth => maxHealth;
@@ -40,6 +42,30 @@ public class EnemyHealth : MonoBehaviour, IDamageable
         currentHealth = maxHealth;
         limbHealth[0] = limbHealth[1] = data.armHealth;
         limbHealth[2] = limbHealth[3] = data.legHealth;
+    }
+
+    // ---------- Save ----------
+
+    public void WriteTo(SavedEnemy save)
+    {
+        save.health = currentHealth;
+        save.limbHealth = (float[])limbHealth.Clone();
+        save.crippled = (bool[])crippled.Clone();
+    }
+
+    // Brings back the saved wounds (after Setup). Doesn't raise Crippled: the brain puts a crippled leg
+    // straight on the floor instead of playing the fall again
+    public void Restore(SavedEnemy save)
+    {
+        currentHealth = Mathf.Min(save.health, maxHealth);
+        if (save.limbHealth != null && save.limbHealth.Length == limbHealth.Length)
+        {
+            save.limbHealth.CopyTo(limbHealth, 0);
+        }
+        if (save.crippled != null && save.crippled.Length == crippled.Length)
+        {
+            save.crippled.CopyTo(crippled, 0);
+        }
     }
 
     public bool IsCrippled(BodyPart part)
@@ -72,6 +98,7 @@ public class EnemyHealth : MonoBehaviour, IDamageable
 
         if (currentHealth <= 0f)
         {
+            Died?.Invoke();
             Destroy(gameObject);
             return;
         }

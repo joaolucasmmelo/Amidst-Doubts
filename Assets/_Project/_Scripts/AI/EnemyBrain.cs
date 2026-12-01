@@ -97,6 +97,9 @@ public class EnemyBrain : MonoBehaviour
     Vector3 blockedSidePoint;
     bool blockedArrived;
     float blockedUntil;
+    // Player inside a safe room and the door they went in through is unknown: waits where it is until
+    // this time, then goes home. -1 = not waiting
+    float safeRoomWaitUntil = -1f;
     float nextBashTime;
 
     // Search state: spot being checked, room the next guess starts from and rooms already checked
@@ -129,6 +132,13 @@ public class EnemyBrain : MonoBehaviour
     // Running coroutine walking across a link, so a door can cancel it
     Coroutine traversal;
 
+    // Save: UniqueId key ("Scene/id"), null for enemies without one (not remembered)
+    string saveKey;
+    // Wounds and position this enemy had when the scene was left or the game saved (applied in Start)
+    SavedEnemy restoredState;
+    // Already killed: removed on load, so it has nothing to save
+    bool removedOnLoad;
+
     static readonly List<EnemyBrain> all = new();
 
     // Every active enemy (doors use it to stop at or push enemies in the doorway)
@@ -153,12 +163,26 @@ public class EnemyBrain : MonoBehaviour
     void OnDisable()
     {
         all.Remove(this);
+        if (removedOnLoad)
+        {
+            return;
+        }
         // Never leaves the player stuck if it dies or is turned off mid-grab
         ReleaseGrab(Vector3.zero);
     }
 
     void Awake()
     {
+        // Killed earlier in this session (or in the loaded save): gone before anything sees it
+        saveKey = UniqueId.KeyOf(this);
+        if (GameSession.IsEnemyDead(saveKey))
+        {
+            removedOnLoad = true;
+            gameObject.SetActive(false);
+            Destroy(gameObject);
+            return;
+        }
+
         if (data == null)
         {
             Debug.LogError($"{name} has no EnemyData assigned", this);
@@ -171,8 +195,14 @@ public class EnemyBrain : MonoBehaviour
         vision.Setup(data);
         health = GetComponent<EnemyHealth>();
         health.Setup(data);
+        // Wounds never heal: the saved health replaces the full health Setup gave
+        if (GameSession.TryGetEnemyState(saveKey, out restoredState))
+        {
+            health.Restore(restoredState);
+        }
         health.Crippled += OnCrippled;
         health.Damaged += OnDamaged;
+        health.Died += OnDied;
         enemyAnimator = GetComponent<EnemyAnimator>();
 
         // Enemies placed before territories existed don't have the component yet
@@ -211,6 +241,15 @@ public class EnemyBrain : MonoBehaviour
             && NavMesh.SamplePosition(home.GetSeedPoint(), out NavMeshHit hit, 2f, NavMesh.AllAreas))
         {
             homePosition = hit.position;
+        }
+
+        // Home stays where it was placed in the scene (read above); the enemy itself goes back to where it
+        // was left. Done here and not in Awake: its gait is drawn from its scene position in EnemyLegs.Awake,
+        // so it keeps walking the same way
+        if (restoredState != null)
+        {
+            ApplyRestoredState();
+            spawnRoom = RoomAt(transform.position);
         }
 
         fullAreaMask = agent.areaMask;
@@ -338,6 +377,33 @@ public class EnemyBrain : MonoBehaviour
             FaceTowards(player.transform.position);
             return;
         }
+
+        // Player made it into a safe room: never followed. Waits at the door they went in through
+        // (Blocked), or right here if that door is unknown, for borderWaitTime, then goes home
+        if (PlayerInSafeRoom())
+        {
+            if (TryStartBlocked())
+            {
+                safeRoomWaitUntil = -1f;
+                return;
+            }
+            if (safeRoomWaitUntil < 0f)
+            {
+                safeRoomWaitUntil = Time.time + data.borderWaitTime;
+            }
+            StopMoving();
+            if (seesPlayer)
+            {
+                FaceTowards(player.transform.position);
+            }
+            if (Time.time >= safeRoomWaitUntil)
+            {
+                safeRoomWaitUntil = -1f;
+                GoHome();
+            }
+            return;
+        }
+        safeRoomWaitUntil = -1f;
 
         if (TooFar() || !CanChase())
         {
@@ -522,8 +588,12 @@ public class EnemyBrain : MonoBehaviour
                 BeginAttackPhase(AttackPhase.Grab);
                 return;
             }
-            // Useless arms hit weaker
-            playerDamageable?.TakeDamage(data.attackDamage * health.AttackScale);
+            // The player is already being bitten by another enemy: that grab is the only thing that hurts them
+            if (playerGrab == null || !playerGrab.IsGrabbed)
+            {
+                // Useless arms hit weaker
+                playerDamageable?.TakeDamage(data.attackDamage * health.AttackScale);
+            }
         }
 
         if (t >= 1f)
@@ -639,8 +709,11 @@ public class EnemyBrain : MonoBehaviour
     // Never crosses. Goes home after borderWaitTime, chases again if the player comes back in
     void UpdateBlocked(bool seesPlayer)
     {
+        // In a safe room the player's real position decides: the last spot it saw them may be the doorway,
+        // which belongs to no room, and would send it back to chasing every frame (never giving up)
+        bool safeRoom = PlayerInSafeRoom();
         Room playerRoom = RoomAt(lastKnownPosition);
-        if (playerRoom == null || CanEnter(playerRoom))
+        if (!safeRoom && (playerRoom == null || CanEnter(playerRoom)))
         {
             EndBlocked();
             StartChase();
@@ -677,6 +750,12 @@ public class EnemyBrain : MonoBehaviour
         }
 
         FaceTowards(seesPlayer ? player.transform.position : blockedPassage.transform.position);
+
+        // A safe room's door is never bashed: the enemy only stands there watching until it gives up
+        if (safeRoom || LeadsToSafeRoom(blockedPassage))
+        {
+            return;
+        }
 
         if (blockedPassage is Door door && !door.IsOpen && Time.time >= nextBashTime && door.TryStartBashing(this))
         {
@@ -940,8 +1019,15 @@ public class EnemyBrain : MonoBehaviour
         return seed;
     }
 
+    // Never true while the player stands in a safe room, even right past its door: no attack starts
+    // there, so the chase falls back to waiting at the passage (Blocked)
     bool InAttackRange()
     {
+        Room playerRoom = RoomAt(player.transform.position);
+        if (playerRoom != null && playerRoom.IsSafeRoom)
+        {
+            return false;
+        }
         Vector3 offset = player.transform.position - transform.position;
         offset.y = 0f;
         return offset.magnitude <= AttackRange;
@@ -964,7 +1050,17 @@ public class EnemyBrain : MonoBehaviour
     // then on crawls: slower, sees from the floor, shorter reach, low movement capsule
     void OnCrippled(BodyPart part)
     {
-        if (crawling || (part != BodyPart.LeftLeg && part != BodyPart.RightLeg))
+        if (part != BodyPart.LeftLeg && part != BodyPart.RightLeg)
+        {
+            return;
+        }
+        StartCrawling(true);
+    }
+
+    // playFall false: restored from a save already on the floor, so it starts in the crawl clip
+    void StartCrawling(bool playFall)
+    {
+        if (crawling)
         {
             return;
         }
@@ -1008,9 +1104,85 @@ public class EnemyBrain : MonoBehaviour
 
         if (enemyAnimator != null)
         {
-            enemyAnimator.Fall();
+            if (playFall)
+            {
+                enemyAnimator.Fall();
+            }
+            else
+            {
+                enemyAnimator.StartOnFloor();
+            }
         }
     }
+
+    // ========================================================
+    // SAVE
+    // ========================================================
+
+    // Back where it was left, facing the same way, with its crippled limbs as they were
+    void ApplyRestoredState()
+    {
+        agent.Warp(restoredState.position);
+        transform.rotation = restoredState.rotation;
+
+        EnemyBody body = GetComponent<EnemyBody>();
+        if (body != null)
+        {
+            body.SnapDeadArms();
+        }
+        if (health.LegCrippled)
+        {
+            StartCrawling(false);
+        }
+    }
+
+    void OnDied()
+    {
+        GameSession.MarkEnemyDead(saveKey);
+    }
+
+    // Leaving the scene alive: its state goes to the session (not while a save is being loaded)
+    void OnDestroy()
+    {
+        if (IsTracked() && GameSession.SavesOnUnload(gameObject))
+        {
+            GameSession.SetEnemyState(CaptureState());
+        }
+    }
+
+    // Saving to a file while the scene runs
+    public void WriteLiveState(SaveFile file)
+    {
+        if (IsTracked())
+        {
+            file.SetEnemy(CaptureState());
+        }
+    }
+
+    bool IsTracked()
+    {
+        return saveKey != null && !removedOnLoad && health != null && health.Health > 0f;
+    }
+
+    SavedEnemy CaptureState()
+    {
+        SavedEnemy state = new SavedEnemy
+        {
+            key = saveKey,
+            position = transform.position,
+            rotation = transform.rotation
+        };
+        health.WriteTo(state);
+        return state;
+    }
+
+#if UNITY_EDITOR
+    // Adds the UniqueId to enemies placed in the scenes before it existed (save the scene afterwards)
+    void OnValidate()
+    {
+        UniqueId.EnsureOn(this);
+    }
+#endif
 
     bool TooFar()
     {
@@ -1083,9 +1255,37 @@ public class EnemyBrain : MonoBehaviour
         return passage.Allows(data);
     }
 
+    // The passage connects to a safe room (on either side): enemies never go through it nor bash it
+    static bool LeadsToSafeRoom(Passage passage)
+    {
+        if (passage == null || Map.Instance == null)
+        {
+            return false;
+        }
+        RoomConnection connection = Map.Instance.GetConnection(passage);
+        return connection != null
+            && ((connection.roomA != null && connection.roomA.IsSafeRoom) || (connection.roomB != null && connection.roomB.IsSafeRoom));
+    }
+
+    // The player is standing inside a safe room right now (the doorway doesn't count: no room there)
+    bool PlayerInSafeRoom()
+    {
+        if (player == null)
+        {
+            return false;
+        }
+        Room room = RoomAt(player.transform.position);
+        return room != null && room.IsSafeRoom;
+    }
+
+    // Never a player in a safe room (so going home it doesn't start over on seeing them in there).
     // Outside its territory it only chases a player that is in its territory or in its own room
     bool CanChase()
     {
+        if (PlayerInSafeRoom())
+        {
+            return false;
+        }
         if (insideTerritory)
         {
             return true;
@@ -1303,6 +1503,17 @@ public class EnemyBrain : MonoBehaviour
         Component owner = link.owner as Component;
         Passage passage = owner != null ? owner.GetComponent<Passage>() : null;
         Door door = passage as Door;
+
+        // A passage into a safe room: stays on this side without bashing. Checked on the passage itself,
+        // because the link's end point can fall in the doorway, which belongs to no room
+        if (LeadsToSafeRoom(passage))
+        {
+            agent.Warp(transform.position);
+            StopMoving();
+            traversingLink = false;
+            RefuseCrossing();
+            yield break;
+        }
 
         // A passage this enemy type may not use: bashes it if it's a closed door (no damage), never crosses
         if (passage != null && !CanUse(passage))
