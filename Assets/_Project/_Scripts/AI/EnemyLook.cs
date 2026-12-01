@@ -12,15 +12,16 @@ public class EnemyLook : MonoBehaviour
     [Tooltip("Point the aims follow")]
     [SerializeField] Transform lookTarget;
     [SerializeField] Transform head;
-    [Tooltip("Player farther than this angle from where the body faces is not followed with the head")]
-    [Range(0f, 180f)]
-    [SerializeField] float maxAngle = 80f;
-    [Tooltip("Seconds to turn the head on or off")]
-    [SerializeField] float blendTime = 0.4f;
-    [Tooltip("How fast the gaze follows a moving player. Lower = slower, heavier head")]
-    [SerializeField] float followSpeed = 6f;
     [Tooltip("Distance in front of the head where the gaze rests when not looking at anything")]
     [SerializeField] float restDistance = 2f;
+
+    // Angle, blend and follow speed live in the GaitProfile (EnemyLegs.Gait), read every frame
+    static GaitProfile defaults;
+    EnemyLegs legs;
+    GaitProfile Gait => legs != null ? legs.Gait : defaults ??= ScriptableObject.CreateInstance<GaitProfile>();
+    float maxAngle => Gait.lookMaxAngle;
+    float blendTime => Gait.lookBlendTime;
+    float followSpeed => Gait.lookFollowSpeed;
 
     EnemyBrain brain;
     Transform playerEyes;
@@ -29,6 +30,7 @@ public class EnemyLook : MonoBehaviour
     void Awake()
     {
         brain = GetComponent<EnemyBrain>();
+        legs = GetComponent<EnemyLegs>();
     }
 
     void Start()

@@ -229,8 +229,8 @@ public class InventoryUI : MonoBehaviour
         {
             return;
         }
-        // Hands are busy while drinking
-        if (inventoryAction.action.WasPressedThisFrame() && (IsOpen || !DrinkAnimation.IsPlaying))
+        // Can't be opened while drinking or held by an enemy (closing still works)
+        if (inventoryAction.action.WasPressedThisFrame() && (IsOpen || (!DrinkAnimation.IsPlaying && !PlayerGrab.PlayerHeld)))
         {
             SetOpen(!IsOpen);
         }

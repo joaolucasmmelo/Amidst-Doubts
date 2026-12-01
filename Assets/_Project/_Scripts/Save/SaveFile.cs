@@ -63,6 +63,9 @@ public class SavedEnemy
     // Left arm, right arm, left leg, right leg
     public float[] limbHealth;
     public bool[] crippled;
+    // Head health (-1 in saves from before heads had their own) and the limbs that came off
+    public float headHealth = -1f;
+    public bool[] severed;
     public Vector3 position;
     public Quaternion rotation;
 }

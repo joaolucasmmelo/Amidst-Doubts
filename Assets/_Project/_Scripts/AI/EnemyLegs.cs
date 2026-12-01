@@ -48,11 +48,13 @@ public class EnemyLegs : MonoBehaviour
     [SerializeField] int seed = 0;
     [Tooltip("Ignore the seed and draw a new individual every run (to look at many variations)")]
     [SerializeField] bool newIndividualEachRun = false;
+    [Tooltip("Tuning: walks with the profile asset itself (no individual variation), so editing it in Play " +
+             "changes the walk on the spot, and the edits stay after Play. Turn off when done")]
+    [SerializeField] bool liveTuning = false;
     [Tooltip("Ankle to ball of the foot, in meters. The heel lifts around that point on push off")]
     [SerializeField] float footLength = 0.12f;
     [Tooltip("A planted foot farther than this (m) from the body snaps back (the body was moved some other way)")]
     [SerializeField] float maxReach = 1f;
-
     [Header("Ground")]
     [SerializeField] LayerMask groundMask = ~0;
     [Tooltip("How far above the body's floor the ground is searched (step up)")]
@@ -73,6 +75,9 @@ public class EnemyLegs : MonoBehaviour
         public Transform target;
         public Vector3 rest;
         public float side;
+        // Thigh bone (the IK's root) and thigh + shin length, for the extension limit
+        public Transform hip;
+        public float length;
 
         // Planted: where the ankle is. Swinging: where it is now in the arc
         public Vector3 ankle;
@@ -113,6 +118,10 @@ public class EnemyLegs : MonoBehaviour
     Transform leftHint, rightHint;
     Vector3 leftHintBase, rightHintBase;
     Vector3 lastPosition;
+    // A step that starts from the back limit is this much shorter (quicker), to catch up with the body
+    const float CatchUpStepScale = 0.6f;
+    // Treadmill (EnemyTreadmill): walks in place at this speed, the ground sliding back under the feet. 0 = off
+    float treadmill;
     Vector3 velocity;
     float lastYaw;
     float turnRate;
@@ -179,6 +188,15 @@ public class EnemyLegs : MonoBehaviour
         }
         foreach (TwoBoneIKConstraint ik in legRig.GetComponentsInChildren<TwoBoneIKConstraint>(true))
         {
+            // Leg length from the bind pose, for the extension limit
+            Foot foot = ik.data.target == leftTarget ? left : ik.data.target == rightTarget ? right : null;
+            if (foot != null && ik.data.root != null && ik.data.mid != null && ik.data.tip != null)
+            {
+                foot.hip = ik.data.root;
+                foot.length = Vector3.Distance(ik.data.root.position, ik.data.mid.position)
+                    + Vector3.Distance(ik.data.mid.position, ik.data.tip.position);
+            }
+
             Transform hint = ik.data.hint;
             if (hint == null)
             {
@@ -242,11 +260,20 @@ public class EnemyLegs : MonoBehaviour
             : seed != 0 ? seed : PositionSeed(transform.position);
 
         System.Random individual = new System.Random(individualSeed);
-        GaitProfile source = profile != null ? profile : ScriptableObject.CreateInstance<GaitProfile>();
-        gait = source.CreateIndividual(individual);
-        if (source != profile)
+        if (liveTuning && profile != null)
         {
-            Destroy(source);
+            // The asset itself: every field read each frame follows the Inspector
+            gait = profile;
+            Debug.Log($"{name}: live tuning on {profile.name} (no individual variation; edits to the asset apply now and stay)", this);
+        }
+        else
+        {
+            GaitProfile source = profile != null ? profile : ScriptableObject.CreateInstance<GaitProfile>();
+            gait = source.CreateIndividual(individual);
+            if (source != profile)
+            {
+                Destroy(source);
+            }
         }
         NoiseOffset = (float)individual.NextDouble() * 100f;
         random = new System.Random(unchecked(individualSeed * 31 + 7));
@@ -296,10 +323,13 @@ public class EnemyLegs : MonoBehaviour
             SnapFeet();
         }
         stumble = Mathf.MoveTowards(stumble, 0f, Time.deltaTime / StumbleTime);
+        MoveBelt();
 
         UpdateSwing(left);
         UpdateSwing(right);
         TryStep();
+        DragTrailingFoot(left);
+        DragTrailingFoot(right);
         UpdateRoll(left);
         UpdateRoll(right);
 
@@ -315,9 +345,10 @@ public class EnemyLegs : MonoBehaviour
         SetTarget(right);
     }
 
+    // Feet are built in Awake: after a script reload in Play mode they're gone until the next Play
     bool IsReady()
     {
-        return legRig != null && model != null && leftTarget != null && rightTarget != null;
+        return legRig != null && model != null && leftTarget != null && rightTarget != null && left != null && right != null;
     }
 
     // -1..1
@@ -339,9 +370,51 @@ public class EnemyLegs : MonoBehaviour
 
     // ==== BODY ====
 
+    // Walk in place at this speed (m/s) as if on a treadmill, to look at the walk without the body going anywhere.
+    // 0 turns it off. Used by EnemyTreadmill
+    public void SetTreadmill(float speed)
+    {
+        treadmill = Mathf.Max(0f, speed);
+    }
+
+    // On the treadmill the ground runs back under the feet: planted feet (and where a swinging foot left from)
+    // slide back with it, so they fall behind the body and it steps like it was walking forward
+    void MoveBelt()
+    {
+        if (treadmill <= 0f)
+        {
+            return;
+        }
+        Vector3 belt = -velocity * Time.deltaTime;
+        foreach (Foot foot in new[] { left, right })
+        {
+            if (foot.swinging)
+            {
+                foot.fromAnkle += belt;
+                foot.fromGround += belt;
+            }
+            else
+            {
+                foot.ankle += belt;
+                foot.ground += belt;
+            }
+        }
+    }
+
     // false when the body teleported this frame
     bool UpdateVelocity()
     {
+        if (treadmill > 0f)
+        {
+            float blend = 1f - Mathf.Exp(-velocitySmoothing * Time.deltaTime);
+            velocity = Vector3.Lerp(velocity, BodyYaw() * Vector3.forward * treadmill, blend);
+            turnRate = 0f;
+            stoppedTime = 0f;
+            lastPosition = transform.position;
+            lastYaw = transform.eulerAngles.y;
+            return true;
+        }
+
         Vector3 delta = transform.position - lastPosition;
         delta.y = 0f;
         lastPosition = transform.position;
@@ -426,6 +499,10 @@ public class EnemyLegs : MonoBehaviour
         stride = Mathf.Max(0.01f, stride);
 
         float need = Mathf.Max(distance / stride, turn / Mathf.Max(1f, gait.stepAngle));
+        if (PastLimit(foot))
+        {
+            need = Mathf.Max(need, 2f);
+        }
         if (need >= 1f)
         {
             return need;
@@ -449,6 +526,12 @@ public class EnemyLegs : MonoBehaviour
         duration *= 1f + 0.25f * irregular * Spread();
         foot.heightScale = 1f + 0.4f * irregular * Spread();
         foot.leadScale = 1f;
+
+        // Left behind at the back limit (the body got ahead, e.g. a lunge): a quick step to catch up
+        if (AlongBody(foot, foot.ankle) < -gait.maxFootBack * 0.85f)
+        {
+            duration *= CatchUpStepScale;
+        }
 
         float drag = DragOf(foot);
         duration *= 1f + 0.4f * drag;
@@ -514,6 +597,8 @@ public class EnemyLegs : MonoBehaviour
             foot.yaw = toYaw;
             foot.landedTime = 0f;
             foot.strideScale = 1f + 0.25f * gait.irregularity * Spread();
+            // Louder walking than shuffling in place
+            SoundBank.Play(Sounds.HollowStep, foot.ground, Mathf.Lerp(0.35f, 0.9f, velocity.magnitude / 1.2f));
         }
     }
 
@@ -627,7 +712,67 @@ public class EnemyLegs : MonoBehaviour
     {
         Quaternion rotation = Quaternion.FromToRotation(Vector3.up, foot.normal) * foot.yaw * Quaternion.AngleAxis(foot.pitch, Vector3.right);
         float heelLift = foot.pitch > 0f ? footLength * Mathf.Sin(foot.pitch * Mathf.Deg2Rad) : 0f;
-        foot.target.SetPositionAndRotation(foot.ankle + foot.normal * heelLift, rotation);
+        foot.target.SetPositionAndRotation(LimitTarget(foot, foot.ankle + foot.normal * heelLift), rotation);
+    }
+
+    // ==== LEG LIMITS ====
+
+    // Where the foot rests under the hip (its home without the walking lead or the step's own variation)
+    Vector3 RestSpot(Foot foot)
+    {
+        Vector3 flat = new Vector3(foot.rest.x + gait.stanceWidth * foot.side, 0f, foot.rest.z + gait.stanceForward);
+        return FloorPoint() + BodyYaw() * flat;
+    }
+
+    // How far the ankle is in front of (+) or behind (-) its rest spot, along the body
+    float AlongBody(Foot foot, Vector3 point)
+    {
+        return Vector3.Dot(point - RestSpot(foot), BodyYaw() * Vector3.forward);
+    }
+
+    // Keeps the IK target within the forward/back limits and short of a fully straight leg
+    // (the foot itself keeps its spot: only where the IK reaches for is held in)
+    Vector3 LimitTarget(Foot foot, Vector3 point)
+    {
+        float along = AlongBody(foot, point);
+        float limited = Mathf.Clamp(along, -gait.maxFootBack, gait.maxFootForward);
+        point += BodyYaw() * Vector3.forward * (limited - along);
+
+        if (foot.hip != null && foot.length > 0f)
+        {
+            Vector3 fromHip = point - foot.hip.position;
+            float reach = foot.length * gait.maxExtension;
+            if (fromHip.magnitude > reach)
+            {
+                point = foot.hip.position + fromHip.normalized * reach;
+            }
+        }
+        return point;
+    }
+
+    // A planted foot never trails farther than maxFootBack: it slides along behind the body instead, so the legs
+    // stay under it (no leaning like a plank over feet left behind) until the foot gets to step
+    void DragTrailingFoot(Foot foot)
+    {
+        if (foot.swinging)
+        {
+            return;
+        }
+        float along = AlongBody(foot, foot.ankle);
+        if (along >= -gait.maxFootBack)
+        {
+            return;
+        }
+        Vector3 shift = BodyYaw() * Vector3.forward * (-gait.maxFootBack - along);
+        foot.ankle += shift;
+        foot.ground += shift;
+    }
+
+    // A planted foot left behind at the back limit: it has to step now instead of stretching on.
+    // (Not the front one: a foot that just landed far ahead would keep stepping again and again)
+    bool PastLimit(Foot foot)
+    {
+        return AlongBody(foot, foot.ankle) < -gait.maxFootBack * 0.9f;
     }
 
     void OnDrawGizmosSelected()

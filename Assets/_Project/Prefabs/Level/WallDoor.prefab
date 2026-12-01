@@ -243,21 +243,25 @@ MonoBehaviour:
   access: 0
   enemies: []
   hinge: {fileID: 5734750513570855012}
-  openAngle: 100
-  openSpeed: 240
-  openAcceleration: 600
-  closeSpeed: 180
+  openAngle: 105
+  openSpeed: 200
+  openAcceleration: 550
+  closeSpeed: 120
   closeAcceleration: 400
   closeDelay: 1.5
   autoClose: 0
   playerCanOpen: 1
-  interactDistance: 1
+  interactDistance: 1.7
   peekAngle: 25
   pushSlowdown: 40
   pushClearance: 0.07
   pushSoftness: 0.05
   pushSlowdownRecovery: 0
+  closePushTolerance: 0.3
   maxHealth: 30
+  enemyClearance: 0.1
+  carveLeaf: 1
+  carveDelay: 0.2
 --- !u!65 &985099831609670719
 BoxCollider:
   m_ObjectHideFlags: 0
