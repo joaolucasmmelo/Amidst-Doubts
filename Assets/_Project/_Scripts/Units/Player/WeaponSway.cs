@@ -48,6 +48,9 @@ public class WeaponSway : MonoBehaviour
     [Tooltip("Seconds the look lag takes to build up and let go (softens the way back when the mouse stops)")]
     [SerializeField] float lookEaseTime = 0.08f;
 
+    // Longest step the springs take at once (they become unstable on long frames)
+    const float MaxSpringStep = 1f / 120f;
+
     Vector3 baseLocalPosition;
     Quaternion baseLocalRotation;
     Quaternion lastViewRotation;
@@ -108,14 +111,25 @@ public class WeaponSway : MonoBehaviour
         angleGoal = Vector3.SmoothDamp(angleGoal, rawAngle, ref angleGoalVelocity, lookEaseTime, Mathf.Infinity, dt);
         shiftGoal = Vector2.SmoothDamp(shiftGoal, rawShift, ref shiftGoalVelocity, lookEaseTime, Mathf.Infinity, dt);
 
-        // Damped spring toward it (springy catch-up rather than a plain ease)
+        // Damped spring toward it (springy catch-up rather than a plain ease). Small fixed steps: one long
+        // frame (a hitch, the frame after a menu) made the spring blow up to infinity and the arms vanish
         float omega = 2f * Mathf.PI * frequency;
-        angleVelocity += (omega * omega * (angleGoal - angles) - 2f * damping * omega * angleVelocity) * dt;
-        angles += angleVelocity * dt;
-        shiftVelocity += (omega * omega * (shiftGoal - shift) - 2f * damping * omega * shiftVelocity) * dt;
-        shift += shiftVelocity * dt;
+        int steps = Mathf.CeilToInt(dt / MaxSpringStep);
+        float h = dt / steps;
+        for (int i = 0; i < steps; i++)
+        {
+            angleVelocity += (omega * omega * (angleGoal - angles) - 2f * damping * omega * angleVelocity) * h;
+            angles += angleVelocity * h;
+            shiftVelocity += (omega * omega * (shiftGoal - shift) - 2f * damping * omega * shiftVelocity) * h;
+            shift += shiftVelocity * h;
+        }
 
         UpdateTrail(dt, view);
+        // Never hand a broken value to the transform: start over from rest instead
+        if (!IsFinite(angles) || !IsFinite(trail) || !float.IsFinite(shift.x) || !float.IsFinite(shift.y))
+        {
+            ResetMotion();
+        }
         transform.localRotation = baseLocalRotation * Quaternion.Euler(angles.x, angles.y, angles.z + trail.z);
         transform.localPosition = baseLocalPosition + new Vector3(shift.x + trail.x, shift.y, trail.y);
     }
@@ -151,7 +165,29 @@ public class WeaponSway : MonoBehaviour
         trailGoal = Vector3.SmoothDamp(trailGoal, goal, ref trailGoalVelocity, moveEaseTime, Mathf.Infinity, dt);
 
         float omega = 2f * Mathf.PI * moveFrequency;
-        trailVelocity += (omega * omega * (trailGoal - trail) - 2f * moveDamping * omega * trailVelocity) * dt;
-        trail += trailVelocity * dt;
+        int steps = Mathf.CeilToInt(dt / MaxSpringStep);
+        float h = dt / steps;
+        for (int i = 0; i < steps; i++)
+        {
+            trailVelocity += (omega * omega * (trailGoal - trail) - 2f * moveDamping * omega * trailVelocity) * h;
+            trail += trailVelocity * h;
+        }
+    }
+
+    static bool IsFinite(Vector3 v) => float.IsFinite(v.x) && float.IsFinite(v.y) && float.IsFinite(v.z);
+
+    // Back to the rest pose with every spring still
+    void ResetMotion()
+    {
+        angles = angleVelocity = angleGoal = angleGoalVelocity = Vector3.zero;
+        shift = shiftVelocity = shiftGoal = shiftGoalVelocity = Vector2.zero;
+        trail = trailVelocity = trailGoal = trailGoalVelocity = Vector3.zero;
+        hasLastView = false;
+        hasBodyPosition = false;
+    }
+
+    void OnEnable()
+    {
+        ResetMotion();
     }
 }

@@ -109,6 +109,10 @@ public class DiaryView : MonoBehaviour
             return;
         }
         onReturned = onDone;
+        // Arms and gun come back right away, and the writing goes: it's only the book flying back now
+        ShowViewmodel();
+        if (LeftPage != null) LeftPage.gameObject.SetActive(false);
+        if (RightPage != null) RightPage.gameObject.SetActive(false);
         // Flies back from wherever it is (it may still be on its way)
         startPosition = diaryTransform.position;
         startRotation = diaryTransform.rotation;
@@ -148,15 +152,20 @@ public class DiaryView : MonoBehaviour
         if (LeftPage != null) Destroy(LeftPage.gameObject);
         if (RightPage != null) Destroy(RightPage.gameObject);
         if (dimCanvas != null) Destroy(dimCanvas.gameObject);
+        ShowViewmodel();
+        diary = null;
+        diaryTransform = null;
+        LeftPage = RightPage = null;
+        state = State.Idle;
+    }
+
+    void ShowViewmodel()
+    {
         foreach (Renderer renderer in viewmodelRenderers)
         {
             if (renderer != null) renderer.enabled = true;
         }
         viewmodelRenderers = Array.Empty<Renderer>();
-        diary = null;
-        diaryTransform = null;
-        LeftPage = RightPage = null;
-        state = State.Idle;
     }
 
     void OnDestroy()
