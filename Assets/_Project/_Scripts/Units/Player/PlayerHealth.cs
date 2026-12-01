@@ -7,7 +7,7 @@ using UnityEngine;
 // Healing items give lives back.
 public class PlayerHealth : MonoBehaviour, IDamageable, IHealable
 {
-    [SerializeField, Min(1)] int maxLives = 3;
+    [SerializeField, Min(1)] int maxLives = 5;
 
     int lives;
     PlayerGrab grab;
