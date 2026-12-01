@@ -70,7 +70,9 @@ public class DrinkAnimation : MonoBehaviour
         applied = false;
         IsPlaying = true;
 
-        GameObject copy = Instantiate(model, transform);
+        // Not parented to the camera: it hangs from the arms rig, whose scale would shrink the bottle to
+        // millimeters. Its pose is set from the camera every frame instead (real size, in meters)
+        GameObject copy = Instantiate(model);
         copy.name = "DrinkBottle";
         // A prop held in the hand: no physics, no shadows cast on the world
         foreach (Collider collider in copy.GetComponentsInChildren<Collider>(true))
@@ -88,7 +90,8 @@ public class DrinkAnimation : MonoBehaviour
         enabled = true;
     }
 
-    void Update()
+    // After the camera moved this frame, so the bottle stays glued to the view
+    void LateUpdate()
     {
         if (bottle == null)
         {
@@ -122,8 +125,9 @@ public class DrinkAnimation : MonoBehaviour
         Pose a = Poses[next - 1];
         Pose b = Poses[next];
         float k = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(a.time, b.time, t));
-        bottle.localPosition = Vector3.Lerp(a.position, b.position, k);
-        bottle.localRotation = Quaternion.Slerp(Quaternion.Euler(a.euler), Quaternion.Euler(b.euler), k);
+        Vector3 offset = Vector3.Lerp(a.position, b.position, k);
+        Quaternion turn = Quaternion.Slerp(Quaternion.Euler(a.euler), Quaternion.Euler(b.euler), k);
+        bottle.SetPositionAndRotation(transform.position + transform.rotation * offset, transform.rotation * turn);
 
     }
 

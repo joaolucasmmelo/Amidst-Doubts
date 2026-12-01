@@ -1593,7 +1593,7 @@ PrefabInstance:
       objectReference: {fileID: 902523848}
     - target: {fileID: 1916179079473475623, guid: c15efd7a9f396fef282e1279a29b0bad, type: 3}
       propertyPath: m_VersionIndex
-      value: 137
+      value: 140
       objectReference: {fileID: 0}
     - target: {fileID: 1916179079473475623, guid: c15efd7a9f396fef282e1279a29b0bad, type: 3}
       propertyPath: m_SelectedEdges.Array.size
@@ -2803,7 +2803,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6083534359924484711, guid: f78f9548207411b028e00eef691f4dd4, type: 3}
       propertyPath: m_LocalRotation.w
-      value: -0.7071068
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 6083534359924484711, guid: f78f9548207411b028e00eef691f4dd4, type: 3}
       propertyPath: m_LocalRotation.x
@@ -2811,11 +2811,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6083534359924484711, guid: f78f9548207411b028e00eef691f4dd4, type: 3}
       propertyPath: m_LocalRotation.y
-      value: 0.7071068
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 6083534359924484711, guid: f78f9548207411b028e00eef691f4dd4, type: 3}
       propertyPath: m_LocalRotation.z
-      value: -0
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 6083534359924484711, guid: f78f9548207411b028e00eef691f4dd4, type: 3}
       propertyPath: m_LocalEulerAnglesHint.x
@@ -2823,7 +2823,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6083534359924484711, guid: f78f9548207411b028e00eef691f4dd4, type: 3}
       propertyPath: m_LocalEulerAnglesHint.y
-      value: 270
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 6083534359924484711, guid: f78f9548207411b028e00eef691f4dd4, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
@@ -5014,7 +5014,7 @@ PrefabInstance:
       objectReference: {fileID: 885106739}
     - target: {fileID: 1916179079473475623, guid: c15efd7a9f396fef282e1279a29b0bad, type: 3}
       propertyPath: m_VersionIndex
-      value: 137
+      value: 140
       objectReference: {fileID: 0}
     - target: {fileID: 1916179079473475623, guid: c15efd7a9f396fef282e1279a29b0bad, type: 3}
       propertyPath: m_SelectedEdges.Array.size
@@ -8051,7 +8051,7 @@ PrefabInstance:
       objectReference: {fileID: 879206070}
     - target: {fileID: 1916179079473475623, guid: c15efd7a9f396fef282e1279a29b0bad, type: 3}
       propertyPath: m_VersionIndex
-      value: 137
+      value: 140
       objectReference: {fileID: 0}
     - target: {fileID: 1916179079473475623, guid: c15efd7a9f396fef282e1279a29b0bad, type: 3}
       propertyPath: m_SelectedEdges.Array.size
@@ -14173,7 +14173,7 @@ PrefabInstance:
       objectReference: {fileID: 1012597536}
     - target: {fileID: 1916179079473475623, guid: c15efd7a9f396fef282e1279a29b0bad, type: 3}
       propertyPath: m_VersionIndex
-      value: 137
+      value: 140
       objectReference: {fileID: 0}
     - target: {fileID: 1916179079473475623, guid: c15efd7a9f396fef282e1279a29b0bad, type: 3}
       propertyPath: m_SelectedEdges.Array.size
@@ -15483,6 +15483,40 @@ Mesh:
       - serializedVersion: 1
         m_IndexStart: 0
         m_IndexCount: 0
+--- !u!1 &639917815 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 2023632702580509265, guid: 2f7b9c4d1e8a4b6f8d2c5a9e3b1f7d40, type: 3}
+  m_PrefabInstance: {fileID: 1937465101}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &639917817
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 639917815}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
+  m_UsePipelineSettings: 1
+  m_AdditionalLightsShadowResolutionTier: 2
+  m_CustomShadowLayers: 0
+  m_LightCookieSize: {x: 1, y: 1}
+  m_LightCookieOffset: {x: 0, y: 0}
+  m_SoftShadowQuality: 0
+  m_RenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_ShadowRenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_Version: 4
+  m_LightLayerMask: 1
+  m_ShadowLayerMask: 1
+  m_RenderingLayers: 1
+  m_ShadowRenderingLayers: 1
 --- !u!43 &643263389
 Mesh:
   m_ObjectHideFlags: 0
@@ -22298,7 +22332,7 @@ PrefabInstance:
       objectReference: {fileID: 1315214194}
     - target: {fileID: 1916179079473475623, guid: c15efd7a9f396fef282e1279a29b0bad, type: 3}
       propertyPath: m_VersionIndex
-      value: 137
+      value: 140
       objectReference: {fileID: 0}
     - target: {fileID: 1916179079473475623, guid: c15efd7a9f396fef282e1279a29b0bad, type: 3}
       propertyPath: m_SelectedEdges.Array.size
@@ -27234,7 +27268,7 @@ PrefabInstance:
       objectReference: {fileID: 1729376706}
     - target: {fileID: 1916179079473475623, guid: c15efd7a9f396fef282e1279a29b0bad, type: 3}
       propertyPath: m_VersionIndex
-      value: 137
+      value: 140
       objectReference: {fileID: 0}
     - target: {fileID: 1916179079473475623, guid: c15efd7a9f396fef282e1279a29b0bad, type: 3}
       propertyPath: m_SelectedEdges.Array.size
@@ -28853,7 +28887,7 @@ PrefabInstance:
       objectReference: {fileID: 627132937}
     - target: {fileID: 1916179079473475623, guid: c15efd7a9f396fef282e1279a29b0bad, type: 3}
       propertyPath: m_VersionIndex
-      value: 137
+      value: 140
       objectReference: {fileID: 0}
     - target: {fileID: 1916179079473475623, guid: c15efd7a9f396fef282e1279a29b0bad, type: 3}
       propertyPath: m_SelectedEdges.Array.size
@@ -30907,7 +30941,7 @@ PrefabInstance:
       objectReference: {fileID: 1332974944}
     - target: {fileID: 1916179079473475623, guid: c15efd7a9f396fef282e1279a29b0bad, type: 3}
       propertyPath: m_VersionIndex
-      value: 137
+      value: 140
       objectReference: {fileID: 0}
     - target: {fileID: 1916179079473475623, guid: c15efd7a9f396fef282e1279a29b0bad, type: 3}
       propertyPath: m_SelectedEdges.Array.size
@@ -32610,7 +32644,7 @@ PrefabInstance:
       objectReference: {fileID: 922009900}
     - target: {fileID: 1916179079473475623, guid: c15efd7a9f396fef282e1279a29b0bad, type: 3}
       propertyPath: m_VersionIndex
-      value: 137
+      value: 140
       objectReference: {fileID: 0}
     - target: {fileID: 1916179079473475623, guid: c15efd7a9f396fef282e1279a29b0bad, type: 3}
       propertyPath: m_SelectedEdges.Array.size
@@ -35721,7 +35755,7 @@ PrefabInstance:
       objectReference: {fileID: 1635428789}
     - target: {fileID: 1916179079473475623, guid: c15efd7a9f396fef282e1279a29b0bad, type: 3}
       propertyPath: m_VersionIndex
-      value: 137
+      value: 140
       objectReference: {fileID: 0}
     - target: {fileID: 1916179079473475623, guid: c15efd7a9f396fef282e1279a29b0bad, type: 3}
       propertyPath: m_SelectedEdges.Array.size
@@ -43109,6 +43143,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 472977696857488056, guid: 2f7b9c4d1e8a4b6f8d2c5a9e3b1f7d40, type: 3}
+      propertyPath: id
+      value: 1a05070586e0466897dd7294abaf208d
+      objectReference: {fileID: 0}
     - target: {fileID: 1458820063944411868, guid: 2f7b9c4d1e8a4b6f8d2c5a9e3b1f7d40, type: 3}
       propertyPath: id
       value: dd2cf402372b4264832867149889ef3d
@@ -43269,6 +43307,10 @@ PrefabInstance:
       propertyPath: id
       value: d461ffaac952436991c61dd66961045c
       objectReference: {fileID: 0}
+    - target: {fileID: 8644214368632385896, guid: 2f7b9c4d1e8a4b6f8d2c5a9e3b1f7d40, type: 3}
+      propertyPath: id
+      value: f88d73a474124aaabfc21028bd1a577e
+      objectReference: {fileID: 0}
     - target: {fileID: 9132114128845640183, guid: 2f7b9c4d1e8a4b6f8d2c5a9e3b1f7d40, type: 3}
       propertyPath: id
       value: 31c42bf227f24cb0b32bfa8a87d1638d
@@ -43277,44 +43319,10 @@ PrefabInstance:
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents:
-    - targetCorrespondingSourceObject: {fileID: 7594844692530419231, guid: 2f7b9c4d1e8a4b6f8d2c5a9e3b1f7d40, type: 3}
+    - targetCorrespondingSourceObject: {fileID: 2023632702580509265, guid: 2f7b9c4d1e8a4b6f8d2c5a9e3b1f7d40, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 1937465103}
+      addedObject: {fileID: 639917817}
   m_SourcePrefab: {fileID: 100100000, guid: 2f7b9c4d1e8a4b6f8d2c5a9e3b1f7d40, type: 3}
---- !u!1 &1937465102 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 7594844692530419231, guid: 2f7b9c4d1e8a4b6f8d2c5a9e3b1f7d40, type: 3}
-  m_PrefabInstance: {fileID: 1937465101}
-  m_PrefabAsset: {fileID: 0}
---- !u!114 &1937465103
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1937465102}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
-  m_UsePipelineSettings: 1
-  m_AdditionalLightsShadowResolutionTier: 2
-  m_CustomShadowLayers: 0
-  m_LightCookieSize: {x: 1, y: 1}
-  m_LightCookieOffset: {x: 0, y: 0}
-  m_SoftShadowQuality: 0
-  m_RenderingLayersMask:
-    serializedVersion: 0
-    m_Bits: 1
-  m_ShadowRenderingLayersMask:
-    serializedVersion: 0
-    m_Bits: 1
-  m_Version: 4
-  m_LightLayerMask: 1
-  m_ShadowLayerMask: 1
-  m_RenderingLayers: 1
-  m_ShadowRenderingLayers: 1
 --- !u!1001 &1937465111
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -45284,7 +45292,7 @@ PrefabInstance:
       objectReference: {fileID: 1891514045}
     - target: {fileID: 1916179079473475623, guid: c15efd7a9f396fef282e1279a29b0bad, type: 3}
       propertyPath: m_VersionIndex
-      value: 137
+      value: 140
       objectReference: {fileID: 0}
     - target: {fileID: 1916179079473475623, guid: c15efd7a9f396fef282e1279a29b0bad, type: 3}
       propertyPath: m_SelectedEdges.Array.size
@@ -46207,6 +46215,10 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6074459051627936971, guid: 37044b91179bc5847b16100c66c4ff8c, type: 3}
       propertyPath: m_SizeDelta.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6074459051627936971, guid: 37044b91179bc5847b16100c66c4ff8c, type: 3}
+      propertyPath: m_SizeDelta.y
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 6473048890397653035, guid: 37044b91179bc5847b16100c66c4ff8c, type: 3}
