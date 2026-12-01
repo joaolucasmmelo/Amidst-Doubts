@@ -93,6 +93,8 @@ public static class Sounds
     public const string HollowBodyFall = "SFX_Hollow_BodyFall";
     public const string DoorBash = "SFX_Door_Bash";
     public const string DoorSlam = "SFX_Door_Slam";
+    public const string DoorLocked = "SFX_Door_Locked";
+    public const string DoorUnlock = "SFX_Door_Unlock";
     public const string FleshHit = "SFX_Gore_FleshHit";
     public const string GoreSplat = "SFX_Gore_Splat";
     public const string PistolCasing = "SFX_Pistol_Casing";

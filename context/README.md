@@ -6,7 +6,9 @@ Documentos de design e status dos sistemas do Amidst Doubts: o que já foi feito
 
 Cada documento tem uma seção **Status** com um bloco **Onde paramos** no topo, listando o que falta testar e o próximo passo.
 
-**Última sessão (Hollow novo e combate):**
+**Última sessão (mapa: casa antiga):** ([MAP_DESIGN.md](MAP_DESIGN.md)) design da casa estilo RE2/RE3 (2 andares, ~30 min, fluxo de chaves e atalhos) e planta na grade de 2 m. **Tools > Amidst Doubts > Build House** gera a cena `House.unity` inteira em greybox ProBuilder (zonas, salas, portas, escadas, tetos) e roda o Bake Map: testado, sem erros. **Portas trancadas** na `Door` (chave do inventário usada sozinha, ferrolho de um lado) e `WorldMessage` (texto no rodapé): testado. Próximo: salvar estado das trancas (save do Raphael), gaveta com combinação, cofre, gatilho do Ato 4, saída.
+
+**Sessão anterior (Hollow novo e combate):**
 - **Hollow novo, desmembrável** ([ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md), "Onde paramos"): modelo low-poly limpo e cortado em 6 peças por script (`SourceArt/Hollow/build_hollow.py`), Humanoid por **Setup Hollow Model** (que roda os outros setups). Testado: andar, olhar (eixo da mira corrigido), ajuste ao vivo (`Live Tuning`, esteira `EnemyTreadmill`), limites da perna, Body Rock, investida mais longa, reação por parte (slow, empurrão e coluna para trás na cabeça/perna). Feito e em teste: braços e pernas saindo direto (vida por parte: cabeça, tronco, braços, pernas), sangue no tiro, cabeça explodindo, morte em **ragdoll**, queda nova (camada Stand com gravidade), rastejar mais lento por membro perdido, **ataque rastejando** (clip feito no Blender, `build_crawl_attack.py`) que agarra e faz o player olhar para baixo, player travado durante agarrão (sem reload, sem inventário).
 - **IA** ([ENEMY_SYSTEM.md](ENEMY_SYSTEM.md)): portas sem bugs com o Hollow (porta não inverte, travessia confere a porta, porta fechada na cara = ele bate até arrombar, folha recortada do NavMesh, motor desliza na folha); **audição e memória** (passos e tiro só no mesmo cômodo, memória de 1.5 s, reação a tiro); **andar estilo RE2** (anda reto enquanto vira, `turnSlowdown`).
 - **Arma** ([WEAPON_SYSTEM.md](WEAPON_SYSTEM.md)): **mira com zoom** (botão direito) e **espalhamento** dos tiros com **crosshair** que abre e fecha; tiro instantâneo (clip começa no pico do coice); **weapon sway** e inércia do movimento no `SK_FP_Arms_Pistol`.
@@ -16,13 +18,14 @@ Cada documento tem uma seção **Status** com um bloco **Onde paramos** no topo,
 
 **Ainda pendente**: 4d e Search sem teste completo (ENEMY_SYSTEM); E4 (agarrada em pé) confirmar; P5 (variação por seed). O modelo antigo do Mixamo virou `Hollow Model Old.fbx` (LFS) e ainda é o Avatar de origem dos clips do Mixamo: não apagar.
 
-**Próximos:** sons bons (baixar à mão: voz do Hollow, tiro, reload, gore, portas); coice e balanço procedurais da câmera; kit modular do mapa ([MAP_ASSETS.md](MAP_ASSETS.md)); Build Test House.
+**Próximos:** sons bons (baixar à mão: voz do Hollow, tiro, reload, gore, portas); coice e balanço procedurais da câmera; kit modular do mapa ([MAP_ASSETS.md](MAP_ASSETS.md)).
 
 ## Documentos
 
 - [ENEMY_SYSTEM.md](ENEMY_SYSTEM.md) — inimigos, zonas, salas e map bake.
 - [WEAPON_SYSTEM.md](WEAPON_SYSTEM.md) — arma em primeira pessoa, pipeline Blender → Unity, reload e animators.
 - [ANIMATION_SYSTEM.md](ANIMATION_SYSTEM.md) — animação procedural dos inimigos: camadas, variação por seed, pipeline de modelo (em andamento).
+- [MAP_DESIGN.md](MAP_DESIGN.md) — design do mapa da casa: fluxo, planta, zonas, gerador Build House e trancas.
 - [MAP_ASSETS.md](MAP_ASSETS.md) — kit modular do mapa gerado por script no Blender: regras da grade, texturas e processo (não começado).
 
 ## Áudio

@@ -61,6 +61,21 @@ public static class LevelObjectsMenu
         Finish(root);
     }
 
+    // Open passage placed by code (House builder). The passage crosses along the rotation's forward
+    public static Passage BuildOpenPassage(string name, Transform parent, Vector3 position, Quaternion rotation)
+    {
+        GameObject root = new GameObject(name);
+        root.transform.SetParent(parent, false);
+        root.transform.SetPositionAndRotation(position, rotation);
+        AddPassageParts(root);
+        Passage passage = root.AddComponent<Passage>();
+
+        SerializedObject serialized = new SerializedObject(passage);
+        AssignSides(serialized, root.transform);
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+        return passage;
+    }
+
     // Root with the side points, the NavMeshLink and the volume that cuts the floor
     static GameObject CreatePassageRoot(string name, MenuCommand command)
     {
@@ -71,7 +86,12 @@ public static class LevelObjectsMenu
             root.transform.position = SceneView.lastActiveSceneView.pivot;
         }
         root.transform.localRotation = DefaultRotation;
+        AddPassageParts(root);
+        return root;
+    }
 
+    static void AddPassageParts(GameObject root)
+    {
         Transform sideA = new GameObject("SideA").transform;
         sideA.SetParent(root.transform, false);
         sideA.localPosition = new Vector3(0f, 0f, -SideDistance);
@@ -90,8 +110,6 @@ public static class LevelObjectsMenu
         link.endTransform = sideB;
         link.width = DefaultWidth;
         link.bidirectional = true;
-
-        return root;
     }
 
     static void AssignSides(SerializedObject serialized, Transform root)

@@ -468,10 +468,13 @@ public static class MapBaker
         return culprits.Count;
     }
 
-    // Moving things standing in the level are not walls
+    // Moving things standing in the level are not walls, nor surfaces walked on (stairs, landings),
+    // nor items lying on the floor to be picked up
     static bool IsWallCandidate(Collider collider)
     {
-        return collider.GetComponentInParent<NavMeshAgent>() == null
+        return collider.GetComponent<WalkableSurface>() == null
+            && collider.GetComponentInParent<TestItem>() == null
+            && collider.GetComponentInParent<NavMeshAgent>() == null
             && collider.GetComponentInParent<CharacterController>() == null
             && collider.GetComponentInParent<PlayerController>() == null
             && collider.GetComponentInParent<Door>() == null

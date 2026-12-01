@@ -40,7 +40,7 @@ public class Passage : MonoBehaviour
     public bool IsRestricted => requiredCapabilities != EnemyCapabilities.None || access != PassageAccess.Everyone;
 
     // Whether this enemy type may go through. Without permission it bashes doors for no damage
-    public bool Allows(EnemyData enemy)
+    public virtual bool Allows(EnemyData enemy)
     {
         if (enemy == null)
         {

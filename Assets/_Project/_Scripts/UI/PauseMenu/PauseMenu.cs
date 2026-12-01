@@ -96,7 +96,8 @@ public class PauseMenu : MonoBehaviour
     void Update()
     {
         // The game over screen takes over once the player is dead
-        if (leaving || PlayerHealth.PlayerIsDead)
+        // Code screen and escape screen handle their own input (unpausing would restart time under them)
+        if (leaving || PlayerHealth.PlayerIsDead || ModalScreens.BlocksInput)
         {
             return;
         }
