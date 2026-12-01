@@ -3,7 +3,8 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // Survival horror style condition screen shown inside the inventory: a heart monitor whose color, rhythm and
-// label follow the player's lives (green "Fine" when full, yellow "Caution" in between, red "Danger" on the last one).
+// label follow the player's lives. Colors go from green (full) through yellow-green, yellow and orange to red
+// (last life); the label reads "Fine", "Caution" or "Danger".
 // Everything is generated at runtime (trace mesh, grid and scanline textures), so there are no sprites to maintain.
 public class HealthMonitor : MonoBehaviour
 {
@@ -20,9 +21,17 @@ public class HealthMonitor : MonoBehaviour
     [SerializeField] GameObject[] hideWhileActive;
 
     [Header("Colors")]
-    [SerializeField] Color fineColor = new Color(0.35f, 1f, 0.45f, 1f);
-    [SerializeField] Color cautionColor = new Color(1f, 0.8f, 0.2f, 1f);
-    [SerializeField] Color dangerColor = new Color(1f, 0.22f, 0.15f, 1f);
+    [Tooltip("From full lives to the last one. Spread over the lives, so it works with any max")]
+    [SerializeField] Color[] lifeColors =
+    {
+        new Color(0.35f, 1f, 0.45f, 1f),   // green
+        new Color(0.72f, 1f, 0.3f, 1f),    // yellow-green
+        new Color(1f, 0.85f, 0.2f, 1f),    // yellow
+        new Color(1f, 0.5f, 0.12f, 1f),    // orange
+        new Color(1f, 0.2f, 0.14f, 1f),    // red
+    };
+    [Tooltip("Lives left (as a fraction of the max) below which the label says Caution")]
+    [SerializeField, Range(0f, 1f)] float cautionBelow = 0.7f;
 
     [Header("Rhythm (beats per minute)")]
     [SerializeField] float fineBpm = 62f;
@@ -37,6 +46,8 @@ public class HealthMonitor : MonoBehaviour
     Texture2D gridTexture;
     Texture2D scanlineTexture;
     Condition condition;
+    // 1 = full lives, 0 = last life
+    float healthRatio = 1f;
     float beatPhase;
     float beatLength = 1f;
     float beatAmplitude = 1f;
@@ -120,7 +131,7 @@ public class HealthMonitor : MonoBehaviour
 
     bool IsCovered()
     {
-        if (inventoryUI != null && inventoryUI.InPuzzleMode)
+        if (ItemBoxPanel.IsShowing || (inventoryUI != null && inventoryUI.InPuzzleMode))
         {
             return true;
         }
@@ -140,13 +151,15 @@ public class HealthMonitor : MonoBehaviour
     void RefreshCondition()
     {
         Condition next = Condition.Fine;
+        healthRatio = 1f;
         if (player != null)
         {
+            healthRatio = player.MaxLives > 1 ? Mathf.Clamp01((player.Lives - 1f) / (player.MaxLives - 1f)) : 1f;
             if (player.Lives <= 1)
             {
                 next = Condition.Danger;
             }
-            else if (player.Lives < player.MaxLives)
+            else if (healthRatio < cautionBelow)
             {
                 next = Condition.Caution;
             }
@@ -172,22 +185,20 @@ public class HealthMonitor : MonoBehaviour
 
     Color ConditionColor()
     {
-        switch (condition)
+        if (lifeColors == null || lifeColors.Length == 0)
         {
-            case Condition.Danger: return dangerColor;
-            case Condition.Caution: return cautionColor;
-            default: return fineColor;
+            return Color.green;
         }
+        int index = Mathf.RoundToInt((1f - healthRatio) * (lifeColors.Length - 1));
+        return lifeColors[Mathf.Clamp(index, 0, lifeColors.Length - 1)];
     }
 
+    // Faster as lives go down: fine -> caution over the upper half, caution -> danger over the lower half
     float Bpm()
     {
-        switch (condition)
-        {
-            case Condition.Danger: return dangerBpm;
-            case Condition.Caution: return cautionBpm;
-            default: return fineBpm;
-        }
+        return healthRatio >= 0.5f
+            ? Mathf.Lerp(cautionBpm, fineBpm, (healthRatio - 0.5f) * 2f)
+            : Mathf.Lerp(dangerBpm, cautionBpm, healthRatio * 2f);
     }
 
     // Advances the heartbeat by dt seconds and returns the line height at that moment
@@ -198,7 +209,7 @@ public class HealthMonitor : MonoBehaviour
         {
             beatPhase -= 1f;
             // Each beat gets its own length/strength; the worse the condition, the more irregular
-            float irregularity = condition == Condition.Danger ? 0.25f : condition == Condition.Caution ? 0.1f : 0.03f;
+            float irregularity = condition == Condition.Danger ? 0.25f : Mathf.Lerp(0.12f, 0.03f, healthRatio);
             beatLength = 60f / Bpm() * (1f + Random.Range(-irregularity, irregularity));
             beatAmplitude = 1f + Random.Range(-irregularity, irregularity) * 1.5f;
         }

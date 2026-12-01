@@ -806,11 +806,71 @@ public static class MenusBuilder
                 so.ApplyModifiedPropertiesWithoutUndo();
             }
 
+            StyleRuntimePieces(root, panel, menuFont, CreateShadowMaterial(menuFont), panelSprite, slot, frame);
+
             PrefabUtility.SaveAsPrefabAsset(root, InventoryPrefabPath);
             HideCrosshairDuringMenus();
             Debug.Log($"Inventory styled ({InventoryPrefabPath}, {CellPrefabPath}, {ItemUIPrefabPath})");
         }
         finally { PrefabUtility.UnloadPrefabContents(root); }
+    }
+
+    // The item box list is built at runtime, so it reads its look from an InventoryStyle on the canvas.
+    // Messages ("Select an item to combine with...") get a framed plate at the top center of the screen
+    static void StyleRuntimePieces(GameObject root, Transform panel, TMP_FontAsset font, Material shadowed,
+        Sprite panelSprite, Sprite slot, Sprite frame)
+    {
+        InventoryStyle style = root.GetComponent<InventoryStyle>();
+        if (style == null) style = root.AddComponent<InventoryStyle>();
+        style.font = font;
+        style.shadowedFontMaterial = shadowed;
+        style.panelSprite = panelSprite;
+        style.slotSprite = slot;
+        style.frameSprite = frame;
+        style.textColor = Bone;
+        style.dimTextColor = Dim;
+        style.accentColor = Blood;
+        style.selectionColor = new Color(0.85f, 0.1f, 0.08f, 1f);
+        EditorUtility.SetDirty(style);
+
+        Transform old = panel.Find("Message");
+        if (old != null) Object.DestroyImmediate(old.gameObject);
+        RectTransform message = CreateRect("Message", panel);
+        message.anchorMin = new Vector2(0.5f, 1f);
+        message.anchorMax = new Vector2(0.5f, 1f);
+        message.pivot = new Vector2(0.5f, 1f);
+        message.anchoredPosition = new Vector2(0f, -4f);
+        message.sizeDelta = new Vector2(1500f, 46f);
+
+        Image plate = CreateRect("Plate", message).gameObject.AddComponent<Image>();
+        SetSprite(plate, panelSprite, new Color(1f, 1f, 1f, 0.95f));
+        plate.raycastTarget = false;
+        plate.rectTransform.anchorMin = new Vector2(0.5f, 0f);
+        plate.rectTransform.anchorMax = new Vector2(0.5f, 1f);
+        plate.rectTransform.sizeDelta = new Vector2(600f, 0f);
+        plate.rectTransform.anchoredPosition = Vector2.zero;
+
+        TextMeshProUGUI text = CreateRect("Text", message).gameObject.AddComponent<TextMeshProUGUI>();
+        Stretch(text.rectTransform);
+        text.font = font;
+        text.fontSharedMaterial = shadowed;
+        text.fontSize = 34f;
+        text.color = Bone;
+        text.alignment = TextAlignmentOptions.Center;
+        text.textWrappingMode = TextWrappingModes.NoWrap;
+        text.raycastTarget = false;
+        text.text = string.Empty;
+        text.gameObject.SetActive(false);
+
+        MessagePlaque plaque = plate.gameObject.AddComponent<MessagePlaque>();
+        SetFields(plaque, ("text", text));
+        message.SetAsLastSibling();
+
+        InventoryUI inventoryUI = root.GetComponent<InventoryUI>();
+        if (inventoryUI != null)
+        {
+            SetFields(inventoryUI, ("messageText", text));
+        }
     }
 
     // Copy of the font material with a soft black drop shadow, saved next to the font

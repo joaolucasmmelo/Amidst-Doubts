@@ -13,11 +13,33 @@ public class ItemBoxPanel : MonoBehaviour
     const float TitleHeight = 0.11f;
     const float BottomMargin = 0.02f;
 
-    static readonly Color BackgroundColor = new Color(0.12f, 0.12f, 0.15f, 0.9f);
-    static readonly Color FocusedRowColor = new Color(1f, 0.84f, 0.3f, 0.3f);
-    static readonly Color UnfocusedRowColor = new Color(1f, 1f, 1f, 0.1f);
-    static readonly Color FocusedTitleColor = new Color(1f, 0.84f, 0.3f, 1f);
-    static readonly Color UnfocusedTitleColor = new Color(0.75f, 0.75f, 0.75f, 1f);
+    // Plain look, replaced by the InventoryStyle of the canvas when there is one
+    Color backgroundColor = new Color(0.12f, 0.12f, 0.15f, 0.9f);
+    Color focusedRowColor = new Color(1f, 0.84f, 0.3f, 0.3f);
+    Color unfocusedRowColor = new Color(1f, 1f, 1f, 0.1f);
+    Color focusedTitleColor = new Color(1f, 0.84f, 0.3f, 1f);
+    Color unfocusedTitleColor = new Color(0.75f, 0.75f, 0.75f, 1f);
+    InventoryStyle style;
+
+    // True while a box list is on screen (the condition monitor hides so it doesn't cover the list)
+    public static bool IsShowing => showing > 0;
+    static int showing;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics()
+    {
+        showing = 0;
+    }
+
+    void OnEnable()
+    {
+        showing++;
+    }
+
+    void OnDisable()
+    {
+        showing = Mathf.Max(0, showing - 1);
+    }
 
     class Row
     {
@@ -55,22 +77,48 @@ public class ItemBoxPanel : MonoBehaviour
 
     void Build()
     {
+        style = GetComponentInParent<InventoryStyle>(true);
+        if (style != null)
+        {
+            backgroundColor = Color.white;
+            focusedRowColor = style.selectionColor;
+            unfocusedRowColor = new Color(style.dimTextColor.r, style.dimTextColor.g, style.dimTextColor.b, 0.3f);
+            focusedTitleColor = style.textColor;
+            unfocusedTitleColor = style.dimTextColor;
+        }
+
         Image background = gameObject.AddComponent<Image>();
-        background.color = BackgroundColor;
+        background.color = backgroundColor;
         background.raycastTarget = false;
+        if (style != null && style.panelSprite != null)
+        {
+            background.sprite = style.panelSprite;
+            background.type = Image.Type.Sliced;
+        }
 
-        title = CreateText("Title", transform, new Vector2(0.04f, 1f - TitleHeight), new Vector2(0.96f, 0.99f), TextAlignmentOptions.MidlineLeft, 34f);
-        title.fontStyle = FontStyles.Bold;
+        title = CreateText("Title", transform, new Vector2(0.05f, 1f - TitleHeight), new Vector2(0.95f, 0.98f), TextAlignmentOptions.MidlineLeft, 40f);
+        if (style == null)
+        {
+            title.fontStyle = FontStyles.Bold;
+        }
+        else
+        {
+            // Thin red line under the title, like the examine screen
+            Image rule = CreateRect("TitleRule", transform, new Vector2(0.05f, 1f - TitleHeight), new Vector2(0.45f, 1f - TitleHeight)).gameObject.AddComponent<Image>();
+            rule.rectTransform.sizeDelta = new Vector2(0f, 3f);
+            rule.color = style.accentColor;
+            rule.raycastTarget = false;
+        }
 
-        emptyText = CreateText("Empty", transform, new Vector2(0.04f, 0.4f), new Vector2(0.96f, 0.6f), TextAlignmentOptions.Center, 28f);
+        emptyText = CreateText("Empty", transform, new Vector2(0.04f, 0.4f), new Vector2(0.96f, 0.6f), TextAlignmentOptions.Center, 34f);
         emptyText.text = "Empty";
-        emptyText.color = UnfocusedTitleColor;
+        emptyText.color = unfocusedTitleColor;
 
         float rowHeight = (1f - TitleHeight - BottomMargin) / VisibleRows;
         for (int i = 0; i < VisibleRows; i++)
         {
             float top = 1f - TitleHeight - i * rowHeight;
-            rows.Add(CreateRow(i, new Vector2(0.03f, top - rowHeight), new Vector2(0.97f, top)));
+            rows.Add(CreateRow(i, new Vector2(0.04f, top - rowHeight), new Vector2(0.96f, top)));
         }
     }
 
@@ -82,14 +130,32 @@ public class ItemBoxPanel : MonoBehaviour
 
         row.highlight = rect.gameObject.AddComponent<Image>();
         row.highlight.raycastTarget = false;
+        if (style != null && style.frameSprite != null)
+        {
+            row.highlight.sprite = style.frameSprite;
+            row.highlight.type = Image.Type.Sliced;
+        }
 
-        RectTransform iconRect = CreateRect("Icon", rect, new Vector2(0.01f, 0.1f), new Vector2(0.13f, 0.9f));
+        if (style != null && style.slotSprite != null)
+        {
+            // Small slot behind the icon, same as the grid cells
+            Image slot = CreateRect("Slot", rect, new Vector2(0.015f, 0.08f), new Vector2(0.135f, 0.92f)).gameObject.AddComponent<Image>();
+            slot.sprite = style.slotSprite;
+            slot.type = Image.Type.Sliced;
+            slot.preserveAspect = false;
+            slot.raycastTarget = false;
+        }
+        RectTransform iconRect = CreateRect("Icon", rect, new Vector2(0.025f, 0.14f), new Vector2(0.125f, 0.86f));
         row.icon = iconRect.gameObject.AddComponent<Image>();
         row.icon.preserveAspect = true;
         row.icon.raycastTarget = false;
 
         row.name = CreateText("Name", rect, new Vector2(0.16f, 0f), new Vector2(0.78f, 1f), TextAlignmentOptions.MidlineLeft, 28f);
         row.quantity = CreateText("Quantity", rect, new Vector2(0.78f, 0f), new Vector2(0.97f, 1f), TextAlignmentOptions.MidlineRight, 28f);
+        if (style != null && style.shadowedFontMaterial != null)
+        {
+            row.quantity.fontSharedMaterial = style.shadowedFontMaterial;
+        }
         return row;
     }
 
@@ -106,7 +172,7 @@ public class ItemBoxPanel : MonoBehaviour
         return rect;
     }
 
-    static TextMeshProUGUI CreateText(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax, TextAlignmentOptions alignment, float maxSize)
+    TextMeshProUGUI CreateText(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax, TextAlignmentOptions alignment, float maxSize)
     {
         TextMeshProUGUI text = CreateRect(name, parent, anchorMin, anchorMax).gameObject.AddComponent<TextMeshProUGUI>();
         text.alignment = alignment;
@@ -117,6 +183,14 @@ public class ItemBoxPanel : MonoBehaviour
         text.textWrappingMode = TextWrappingModes.NoWrap;
         text.overflowMode = TextOverflowModes.Ellipsis;
         text.raycastTarget = false;
+        if (style != null)
+        {
+            if (style.font != null)
+            {
+                text.font = style.font;
+            }
+            text.color = style.textColor;
+        }
         return text;
     }
 
@@ -181,7 +255,7 @@ public class ItemBoxPanel : MonoBehaviour
         scroll = Mathf.Clamp(scroll, 0, Mathf.Max(0, count - VisibleRows));
 
         title.text = count > VisibleRows ? $"ITEM BOX  <size=70%>{selected + 1}/{count}</size>" : "ITEM BOX";
-        title.color = focused ? FocusedTitleColor : UnfocusedTitleColor;
+        title.color = focused ? focusedTitleColor : unfocusedTitleColor;
         emptyText.gameObject.SetActive(count == 0);
 
         for (int i = 0; i < rows.Count; i++)
@@ -201,7 +275,7 @@ public class ItemBoxPanel : MonoBehaviour
             row.quantity.text = entry.quantity > 1 ? $"x{entry.quantity}" : string.Empty;
 
             bool isSelected = index == selected;
-            row.highlight.color = isSelected ? (focused ? FocusedRowColor : UnfocusedRowColor) : Color.clear;
+            row.highlight.color = isSelected ? (focused ? focusedRowColor : unfocusedRowColor) : Color.clear;
         }
     }
 }
