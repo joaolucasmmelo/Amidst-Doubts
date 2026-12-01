@@ -32,8 +32,6 @@ public class EnemyBrain : MonoBehaviour
         Recover
     }
 
-    // The lunge stops this far (center to center) from a player standing on its line
-    const float LungeStopGap = 0.6f;
     const float HomeStoppingDistance = 0.1f;
     // A passage's near side counts as reached at this distance, then the enemy heads across
     const float SideReachDistance = 0.6f;
@@ -48,14 +46,16 @@ public class EnemyBrain : MonoBehaviour
     const float SearchSpotTimeout = 15f;
     // Slack added to the stopping distance when checking arrival
     const float ArriveSlack = 0.3f;
+    // A door shut in its face is bashed, not opened, for this long (seconds)
+    const float ShutOutMemory = 8f;
+    // Most it waits for that door to finish closing before it starts bashing
+    const float ShutOutCloseWait = 1.5f;
     // A door shove never lasts longer than this (seconds): lands where it was going even if not there yet
     const float MaxShoveTime = 1f;
 
     [SerializeField] EnemyData data;
     [Tooltip("In Play, draws the state, room and current path in the Scene view (Gizmos on)")]
     [SerializeField] bool showDebug;
-    [Tooltip("Meters per second a door leaf slides this enemy out of its way (instead of teleporting it)")]
-    [SerializeField] float doorShoveSpeed = 2.5f;
 
     NavMeshAgent agent;
     EnemyMotor motor;
@@ -95,6 +95,10 @@ public class EnemyBrain : MonoBehaviour
     // Being slid out of a door leaf's way, towards a NavMesh point (the brain waits until it gets there)
     bool shoved;
     Vector3 shoveLanding;
+    // Head/leg shot knockback: velocity it started with, how long it lasts and seconds left
+    Vector3 knockbackVelocity;
+    float knockbackDuration;
+    float knockbackLeft;
     float shoveEndTime;
     // The player is past a passage this enemy can't cross: it waits there until the player changes room
     bool heldAtBorder;
@@ -133,6 +137,15 @@ public class EnemyBrain : MonoBehaviour
     bool onFinalLeg;
     // Passage it already reached and is now heading across
     Passage crossing;
+    // Door of the passage being crossed (held open or bashed): let go of it if this enemy dies
+    Door crossingDoor;
+    // The door being crossed was shut before it got past the middle (CrossDoorway)
+    bool doorShut;
+    // Until when it keeps knowing where the player really is without seeing them (memory, hearing, being shot)
+    float trackUntil;
+    // Last door shut in its face and until when it remembers it (bashes it instead of opening it)
+    Door shutOutDoor;
+    float shutOutUntil;
 
     // Running coroutine walking across a link, so a door can cancel it
     Coroutine traversal;
@@ -156,6 +169,22 @@ public class EnemyBrain : MonoBehaviour
     void OnEnable()
     {
         all.Add(this);
+    }
+
+    // Dead (EnemyRagdoll): lets go of everything (door held or bashed, the player) and stops thinking
+    public void Die()
+    {
+        StopAllCoroutines();
+        traversal = null;
+        if (crossingDoor != null)
+        {
+            crossingDoor.Release(this);
+            crossingDoor.StopBashing(this);
+            crossingDoor = null;
+        }
+        traversingLink = false;
+        ReleaseGrab(Vector3.zero);
+        enabled = false;
     }
 
     void OnDisable()
@@ -268,6 +297,7 @@ public class EnemyBrain : MonoBehaviour
             UpdateShove();
             return;
         }
+        UpdateKnockback();
 
         if (traversingLink)
         {
@@ -297,6 +327,13 @@ public class EnemyBrain : MonoBehaviour
                 lastSeenVelocity = Vector3.zero;
             }
             lastKnownPosition = position;
+            lastSeenTime = Time.time;
+            trackUntil = Time.time + data.trackingTime;
+        }
+        // A little cheating: out of sight it still knows where the player is for a while (and while it hears them)
+        else if (Time.time < trackUntil && player != null)
+        {
+            lastKnownPosition = player.transform.position;
             lastSeenTime = Time.time;
         }
         SeesPlayer = seesPlayer;
@@ -342,7 +379,7 @@ public class EnemyBrain : MonoBehaviour
     {
         if (seesPlayer && InAttackRange())
         {
-            if (Time.time >= nextAttackTime && FacesPlayer())
+            if (CanStartAttack && FacesPlayer())
             {
                 StartAttack();
                 return;
@@ -516,9 +553,9 @@ public class EnemyBrain : MonoBehaviour
         Vector3 toPlayer = Flat(player.transform.position - transform.position);
         float along = Vector3.Dot(toPlayer, lungeDirection);
         float aside = (toPlayer - lungeDirection * along).magnitude;
-        if (along > 0f && aside < LungeStopGap)
+        if (along > 0f && aside < data.attackStopGap)
         {
-            step = Mathf.Min(step, Mathf.Max(0f, along - LungeStopGap));
+            step = Mathf.Min(step, Mathf.Max(0f, along - data.attackStopGap));
         }
         // A door leaf (or anything solid) in the way stops it: the NavMesh doesn't know an ajar leaf
         step = Mathf.Min(step, ClearDistance(lungeDirection, step));
@@ -530,9 +567,11 @@ public class EnemyBrain : MonoBehaviour
         if (!attackHit && t >= data.attackHitStart && t <= data.attackHitEnd && PlayerInHitZone())
         {
             attackHit = true;
-            // Standing, it grabs instead of hitting (unless someone already holds the player)
-            if (data.grabOnHit && !crawling && playerGrab != null
-                && playerGrab.TryGrab(this, transform, headBone, data.grabHoldDistance))
+            // It grabs instead of hitting (unless someone already holds the player). On the floor too: the view
+            // turns to its face, down there
+            float holdDistance = crawling ? data.crawlGrabHoldDistance : data.grabHoldDistance;
+            if (data.grabOnHit && playerGrab != null
+                && playerGrab.TryGrab(this, transform, headBone, holdDistance))
             {
                 grabBit = false;
                 BeginAttackPhase(AttackPhase.Grab);
@@ -583,8 +622,10 @@ public class EnemyBrain : MonoBehaviour
             playerDamageable?.TakeDamage(data.grabBiteDamage);
         }
 
-        // Holds on until the bite animation ends (or grabMaxTime without one)
-        bool animationDone = enemyAnimator != null && enemyAnimator.HasBiteAnimation ? enemyAnimator.BiteFinished : elapsed >= data.grabBiteDelay;
+        // Holds on until the bite animation ends (or grabMaxTime without one). Crawling there's no bite clip
+        // (the crawl attack holds its biting pose): a short hold after the teeth land
+        bool animationDone = crawling ? elapsed >= data.grabBiteDelay + data.crawlBiteHoldTime
+            : enemyAnimator != null && enemyAnimator.HasBiteAnimation ? enemyAnimator.BiteFinished : elapsed >= data.grabBiteDelay;
         if ((grabBit && animationDone) || elapsed >= data.grabMaxTime)
         {
             ReleaseGrab(shove);
@@ -717,7 +758,7 @@ public class EnemyBrain : MonoBehaviour
             return;
         }
 
-        if (seesPlayer && InAttackRange() && Time.time >= nextAttackTime && FacesPlayer())
+        if (seesPlayer && InAttackRange() && CanStartAttack && FacesPlayer())
         {
             EndBlocked();
             StartAttack();
@@ -1025,22 +1066,111 @@ public class EnemyBrain : MonoBehaviour
     // ========================================================
 
     // Every hit slows it down for a moment (stacks), walking or crawling
+    // Each part reacts its own way: legs slow it down a lot, the torso a little, arms not at all,
+    // and a head shot throws it back (the spine bends back in EnemyBody)
     void OnDamaged(BodyPart part, float damage, Vector3 point, Vector3 direction)
     {
-        motor.Slow(data.hitSlow, data.hitSlowMax, data.hitSlowRecovery);
+        // Shot: it knows where it came from and goes after the shooter
+        if (direction.sqrMagnitude > 0.0001f && player != null)
+        {
+            Alert(player.transform.position);
+        }
+
+        float slow = part switch
+        {
+            BodyPart.LeftLeg or BodyPart.RightLeg => data.legHitSlow,
+            BodyPart.LeftArm or BodyPart.RightArm => data.armHitSlow,
+            BodyPart.Head => data.headHitSlow,
+            _ => data.torsoHitSlow,
+        };
+        if (slow > 0f)
+        {
+            motor.Slow(slow, data.hitSlowMax, data.hitSlowRecovery);
+        }
+
+        // Head and leg shots throw it back (a stagger): no attack can start until it's over
+        bool head = part == BodyPart.Head;
+        bool leg = part == BodyPart.LeftLeg || part == BodyPart.RightLeg;
+        float knockback = head ? data.headKnockback : leg ? data.legKnockback : 0f;
+        float knockbackTime = head ? data.headKnockbackTime : leg ? data.legKnockbackTime : 0f;
+        if (!crawling && knockback > 0f && knockbackTime > 0f)
+        {
+            Vector3 back = Flat(direction);
+            back = back.sqrMagnitude > 0.0001f ? back.normalized : -Flat(transform.forward).normalized;
+            knockbackVelocity = back * knockback;
+            knockbackDuration = knockbackTime;
+            knockbackLeft = knockbackTime;
+            // Thrown back mid-attack: the attack is lost (a grab holds on)
+            if (state == State.Attack && (attackPhase == AttackPhase.Windup || attackPhase == AttackPhase.Lunge))
+            {
+                StartChase();
+            }
+        }
+    }
+
+    // Cooldown over and not being thrown back by a head or leg shot
+    bool CanStartAttack => Time.time >= nextAttackTime && knockbackLeft <= 0f;
+
+    // Head or leg shot knockback: thrown back along the shot, slowing to a stop. Goes through agent.Move (stays on the
+    // NavMesh) and stops at door leaves; not while crossing a passage or holding the player
+    void UpdateKnockback()
+    {
+        if (knockbackLeft <= 0f)
+        {
+            return;
+        }
+        float dt = Time.deltaTime;
+        float fade = knockbackLeft / knockbackDuration;
+        knockbackLeft -= dt;
+        if (traversingLink || state == State.Attack && attackPhase == AttackPhase.Grab
+            || !agent.isOnNavMesh || agent.isOnOffMeshLink)
+        {
+            return;
+        }
+        float speed = knockbackVelocity.magnitude * fade;
+        if (speed <= 0.001f)
+        {
+            return;
+        }
+        Vector3 direction = knockbackVelocity.normalized;
+        float step = Mathf.Min(speed * dt, ClearDistance(direction, speed * dt));
+        agent.Move(direction * step);
+    }
+
+    // Crawling speed by the limbs it still has: full with three (it lost the leg that dropped it), a third less
+    // for each other one lost, stuck (0) with none
+    void UpdateCrawlSpeed()
+    {
+        int left = 0;
+        foreach (BodyPart limb in new[] { BodyPart.LeftArm, BodyPart.RightArm, BodyPart.LeftLeg, BodyPart.RightLeg })
+        {
+            if (!health.IsSevered(limb))
+            {
+                left++;
+            }
+        }
+        EnemyLegs legs = GetComponent<EnemyLegs>();
+        float scale = legs != null ? legs.Gait.speedScale : 1f;
+        agent.speed = data.crawlSpeed * scale * Mathf.Clamp01(left / 3f);
     }
 
     // A leg gave out: falls (procedural legs and body hand over to the fall and crawl clips) and from
     // then on crawls: slower, sees from the floor, shorter reach, low movement capsule
     void OnCrippled(BodyPart part)
     {
-        if (crawling || (part != BodyPart.LeftLeg && part != BodyPart.RightLeg))
+        // Already on the floor: every limb lost makes it crawl slower
+        if (crawling)
+        {
+            UpdateCrawlSpeed();
+            return;
+        }
+        if (part != BodyPart.LeftLeg && part != BodyPart.RightLeg)
         {
             return;
         }
         crawling = true;
 
-        // A link being crossed finishes after the fall (MoveStraight waits)
+        // A link being crossed finishes after the fall (CrossDoorway waits)
         if (!traversingLink)
         {
             StopMoving();
@@ -1063,7 +1193,7 @@ public class EnemyBrain : MonoBehaviour
             body.Release();
         }
 
-        agent.speed = data.crawlSpeed * (legs != null ? legs.Gait.speedScale : 1f);
+        UpdateCrawlSpeed();
         vision.SetEyeHeight(data.crawlEyeHeight);
 
         CapsuleCollider capsule = GetComponent<CapsuleCollider>();
@@ -1347,6 +1477,11 @@ public class EnemyBrain : MonoBehaviour
         {
             return;
         }
+        // A closing leaf shoving it back: shut in its face
+        if (!door.StaysOpen)
+        {
+            RememberShutOut(door);
+        }
 
         // Nowhere to land (the doorway floor is cut out of the NavMesh): leave it as it is. The leaf stops
         // at its body instead. Stopping a crossing without warping off the link left it stuck in the doorway
@@ -1390,7 +1525,7 @@ public class EnemyBrain : MonoBehaviour
     {
         Vector3 position = transform.position;
         Vector3 flatTarget = new Vector3(shoveLanding.x, position.y, shoveLanding.z);
-        transform.position = Vector3.MoveTowards(position, flatTarget, doorShoveSpeed * Time.deltaTime);
+        transform.position = Vector3.MoveTowards(position, flatTarget, data.doorShoveSpeed * Time.deltaTime);
         if ((transform.position - flatTarget).sqrMagnitude > 0.0001f && Time.time < shoveEndTime)
         {
             return;
@@ -1436,6 +1571,7 @@ public class EnemyBrain : MonoBehaviour
         Component owner = link.owner as Component;
         Passage passage = owner != null ? owner.GetComponent<Passage>() : null;
         Door door = passage as Door;
+        crossingDoor = door;
 
         // A passage this enemy type may not use: bashes it if it's a closed door (no damage), never crosses
         if (passage != null && !CanUse(passage))
@@ -1467,29 +1603,39 @@ public class EnemyBrain : MonoBehaviour
             yield break;
         }
 
-        if (door != null)
-        {
-            yield return OpenDoor(door);
-
-            if (!door.IsOpen)
-            {
-                // Gave up: leave the link and head back
-                agent.Warp(transform.position);
-                hasLeg = false;
-                crossing = null;
-                traversingLink = false;
-                GoHome();
-                yield break;
-            }
-            door.Hold(this);
-        }
-
         // Lines up at the entry first, then walks straight across, both kept inside the clear width
         // of the passage so the body never clips the frame
         Vector3 start = ClampToPassage(passage, link.startPos) + Vector3.up * agent.baseOffset;
         Vector3 end = ClampToPassage(passage, link.endPos) + Vector3.up * agent.baseOffset;
-        yield return MoveStraight(start);
-        yield return MoveStraight(end);
+
+        while (true)
+        {
+            if (door != null)
+            {
+                yield return OpenDoor(door);
+
+                if (!door.IsOpen)
+                {
+                    // Gave up: leave the link and head back
+                    agent.Warp(transform.position);
+                    hasLeg = false;
+                    crossing = null;
+                    traversingLink = false;
+                    GoHome();
+                    yield break;
+                }
+                door.Hold(this);
+            }
+
+            doorShut = false;
+            yield return CrossDoorway(door, start, end);
+            if (!doorShut)
+            {
+                break;
+            }
+            // The door was shut in its face before the middle: let go and deal with it again from this side
+            door.Release(this);
+        }
 
         agent.CompleteOffMeshLink();
         if (door != null)
@@ -1510,7 +1656,18 @@ public class EnemyBrain : MonoBehaviour
     // Stops trying after bashGiveUpTime
     IEnumerator OpenDoor(Door door)
     {
-        if (data.Can(EnemyCapabilities.OpenDoors))
+        // Shut in its face a moment ago: it doesn't open this one, it lets it close and bashes it down
+        bool shutOut = door == shutOutDoor && Time.time < shutOutUntil;
+        if (shutOut)
+        {
+            float waitUntil = Time.time + ShutOutCloseWait;
+            while (!door.IsClosed && Time.time < waitUntil)
+            {
+                yield return null;
+            }
+        }
+
+        if (data.Can(EnemyCapabilities.OpenDoors) && !shutOut)
         {
             door.Hold(this);
             while (!door.IsOpen)
@@ -1550,11 +1707,101 @@ public class EnemyBrain : MonoBehaviour
         door.StopBashing(this);
     }
 
-    IEnumerator MoveStraight(Vector3 target)
+    // ========================================================
+    // HEARING
+    // ========================================================
+
+    // A noise of the player (footsteps, a shot) within this radius of where it was made (Noise.Emit).
+    // Through walls it carries only part of the way; some noises (shots) only within the same room
+    public void Hear(Vector3 position, float radius, bool sameRoomOnly = false)
     {
-        while (IsFalling || !motor.StepStraight(target))
+        if (!enabled || data == null || health.IsDead)
         {
-            yield return null;
+            return;
+        }
+        // Only heard in the room it was made in (both rooms known and different: not heard)
+        if (sameRoomOnly)
+        {
+            Room noiseRoom = RoomAt(position);
+            if (noiseRoom != null && currentRoom != null && noiseRoom != currentRoom)
+            {
+                return;
+            }
+        }
+        float range = radius * data.hearing;
+        Vector3 ears = transform.position + Vector3.up * (1.5f - agent.baseOffset);
+        float distance = Vector3.Distance(ears, position);
+        if (distance > range)
+        {
+            return;
+        }
+        if (distance > range * data.hearingThroughWalls && SolidBetween(ears, position))
+        {
+            return;
+        }
+        if (showDebug)
+        {
+            Debug.Log($"[{name}] heard a noise {distance:F1} m away (range {range:F1} m)", this);
+        }
+        Alert(position);
+    }
+
+    // Knows where the player is (heard, shot): tracks them for a while and goes after them if it may
+    void Alert(Vector3 position)
+    {
+        lastKnownPosition = position;
+        lastSeenTime = Time.time;
+        trackUntil = Mathf.Max(trackUntil, Time.time + data.trackingTime);
+        if ((state == State.Idle || state == State.Return || state == State.Search) && CanChase())
+        {
+            StartChase();
+        }
+    }
+
+    // Something solid between two points (walls, door leaves); bodies don't count
+    bool SolidBetween(Vector3 from, Vector3 to)
+    {
+        Vector3 offset = to - from;
+        int count = Physics.RaycastNonAlloc(from, offset.normalized, obstacleHits, offset.magnitude, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+        {
+            if (!IgnoredObstacle(obstacleHits[i].collider))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // A door shut in its face: for a while it bashes that door instead of opening it (else it opened it again
+    // right away and the door never stayed shut)
+    void RememberShutOut(Door door)
+    {
+        shutOutDoor = door;
+        shutOutUntil = Time.time + ShutOutMemory;
+    }
+
+    // Walks to the entry and then across, checking the door every step: shut on it before the middle, it stops
+    // (doorShut; TraverseLink opens or bashes it again). Past the middle it shoves the door open again and goes on.
+    // (Walking straight without looking let it go right through a door closed before the leaf ever touched it)
+    IEnumerator CrossDoorway(Door door, Vector3 start, Vector3 end)
+    {
+        foreach (Vector3 target in new[] { start, end })
+        {
+            while (IsFalling || !motor.StepStraight(target))
+            {
+                if (door != null && !door.StaysOpen)
+                {
+                    if (!HasCrossedMiddle(door))
+                    {
+                        doorShut = true;
+                        RememberShutOut(door);
+                        yield break;
+                    }
+                    door.Hold(this);
+                }
+                yield return null;
+            }
         }
     }
 

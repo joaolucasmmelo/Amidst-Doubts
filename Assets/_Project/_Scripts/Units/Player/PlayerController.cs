@@ -16,11 +16,20 @@ public class PlayerController : MonoBehaviour
     private Vector2 moveInput;
     private Vector3 velocity;
 
+    [Header("Noise (enemies hear it)")]
+    [Tooltip("Meters a walking step carries")]
+    [SerializeField] private float walkNoise = 4f;
+    [Tooltip("Meters a running step carries")]
+    [SerializeField] private float sprintNoise = 10f;
+    [Tooltip("Meters walked between steps (each step is a noise)")]
+    [SerializeField] private float stepLength = 0.7f;
+
     [Header("Shoving Enemies")]
     [Tooltip("Meters per second an enemy is shoved when the player walks straight into it, so it can't pin them. 0 = off")]
     [SerializeField] private float enemyPushSpeed = 1f;
 
     private InputAction sprintAction;
+    private float stepProgress;
     private float sprintBlockedUntil;
 
     // Slowdown while pushing a door: the door sets it every frame, then it fades out over the door's recovery time
@@ -77,6 +86,7 @@ public class PlayerController : MonoBehaviour
         Vector3 move = (orientation.forward * input.y) + (orientation.right * input.x);
         DesiredVelocity = move * CurrentSpeed;
         controller.Move(DesiredVelocity * Time.deltaTime);
+        MakeStepNoise();
 
         // Gravity and Ground Check Logic
         velocity.y += gravity * Time.deltaTime;
@@ -115,6 +125,24 @@ public class PlayerController : MonoBehaviour
         if (into > 0f)
         {
             enemy.PushedByPlayer(away * (enemyPushSpeed * into * Time.deltaTime));
+        }
+    }
+
+    // Every stepLength walked is a footstep enemies can hear (louder running)
+    private void MakeStepNoise()
+    {
+        if (!IsMoving)
+        {
+            stepProgress = 0f;
+            return;
+        }
+        stepProgress += DesiredVelocity.magnitude * Time.deltaTime;
+        if (stepProgress >= stepLength)
+        {
+            stepProgress = 0f;
+            // Only enemies in the same room hear the steps
+            Noise.Emit(transform.position, IsSprinting ? sprintNoise : walkNoise, true);
+            SoundBank.Play(Sounds.PlayerStep, transform.position, IsSprinting ? 0.7f : 0.45f, 0f);
         }
     }
 

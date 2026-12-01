@@ -51,6 +51,7 @@ GameObject:
   - component: {fileID: 6479883017158651293}
   - component: {fileID: 7707642102299238637}
   - component: {fileID: 160777864045613310}
+  - component: {fileID: 7465436584404547208}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -290,11 +291,15 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d96aa8044ac1cb04dbe08da9410ff137, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerController
-  speed: 2
+  speed: 1.8
   gravity: -9.8
   orientation: {fileID: 6716322135435176962}
-  sprintSpeed: 7
+  sprintSpeed: 2.8
   sprintActionName: Sprint
+  walkNoise: 4
+  sprintNoise: 10
+  stepLength: 0.7
+  enemyPushSpeed: 1
 --- !u!114 &4307346993275627912
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -363,6 +368,18 @@ MonoBehaviour:
   autoReload: 1
   viewmodel: {fileID: 0}
   sprintBlockAfterShot: 0.6
+  shotNoise: 10
+  shotHeardInRoomOnly: 1
+  aimFieldOfView: 50
+  aimTime: 0.15
+  aimActionName: Aim
+  hipSpread: 2.5
+  aimSpread: 0.6
+  moveSpread: 1.5
+  shotSpread: 1.2
+  maxShotSpread: 4
+  shotSpreadRecovery: 5
+  fullMoveSpeed: 4
 --- !u!114 &6479883017158651293
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -409,6 +426,28 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PassageHistory
   capacity: 16
   logCrossings: 1
+--- !u!114 &7465436584404547208
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 112734115373780076}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9d64e246610a96c488c50fb29f557c0d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AmbiencePlayer
+  drone: {fileID: 8300000, guid: 9624d4dc9ba5bea439e763c441ac2014, type: 3}
+  droneVolume: 0.3
+  droneSwell: 0.4
+  droneSwellPeriod: 25
+  stingers:
+  - {fileID: 8300000, guid: 71b210908d13c3e4da5ce45ca0c038b4, type: 3}
+  - {fileID: 8300000, guid: c6b6467cadec7804b9fa682ae4242ca7, type: 3}
+  stingerVolume: 0.6
+  calmTime: 15
+  stingerCooldown: 30
 --- !u!1 &2206270387977074501
 GameObject:
   m_ObjectHideFlags: 0
@@ -596,7 +635,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &169871232731941305
 RectTransform:
   m_ObjectHideFlags: 0
@@ -959,6 +998,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 4b713dc31f6906e4185f93e448be7d6a, type: 3}
       insertIndex: -1
       addedObject: {fileID: 3632686701718946676}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 4b713dc31f6906e4185f93e448be7d6a, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6291524065350204386}
   m_SourcePrefab: {fileID: 100100000, guid: 4b713dc31f6906e4185f93e448be7d6a, type: 3}
 --- !u!4 &8470342237118456263 stripped
 Transform:
@@ -992,3 +1034,30 @@ Animator:
   m_AllowConstantClipSamplingOptimization: 1
   m_KeepAnimatorStateOnDisable: 0
   m_WriteDefaultValuesOnDisable: 0
+--- !u!114 &6291524065350204386
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9135380112334568317}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0e67f27941fe3134c843552dc087a5ca, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WeaponSway
+  swayAmount: 0.02
+  maxSway: 0.2
+  tiltAmount: 0.015
+  shiftAmount: 0.0001
+  maxShift: 0.03
+  moveShift: 0.006
+  moveShiftForward: 0.004
+  maxMoveShift: 0.035
+  moveTilt: 0.8
+  moveFrequency: 2.2
+  moveDamping: 0.7
+  moveEaseTime: 0.25
+  frequency: 1
+  damping: 0.525
+  lookEaseTime: 0.08

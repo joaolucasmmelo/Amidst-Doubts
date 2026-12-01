@@ -10,6 +10,11 @@ public class EnemyAnimator : MonoBehaviour
 
     // A jump bigger than this in one frame is a teleport (Warp, door push), not walking
     const float MaxStepPerFrame = 1f;
+    // After hitting the floor the body rebounds this much of the way back up (standing weight), for this long
+    const float FallBounce = 0.06f;
+    const float FallBounceTime = 0.2f;
+    // Seconds to blend into and out of the crawl attack
+    const float CrawlAttackFadeTime = 0.15f;
 
     [Tooltip("Animator of the model (child of the enemy). Empty = first one found in the children")]
     [SerializeField] Animator animator;
@@ -22,30 +27,34 @@ public class EnemyAnimator : MonoBehaviour
     [Tooltip("Play the walk clip while moving. Off = the model stays on Idle (base pose) and EnemyLegs walks the legs")]
     [SerializeField] bool useWalkClip = false;
 
-    [Header("Fall and crawl")]
-    [Tooltip("Meters per second the crawl clip covers at normal playback. Tune until the hands stop sliding")]
-    [SerializeField] float crawlClipSpeed = 0.4f;
-    [Tooltip("Crawl playback rate while not moving (slow squirming instead of freezing)")]
-    [SerializeField] float crawlIdleRate = 0.15f;
-    [SerializeField] float fallFadeTime = 0.15f;
 
     [Header("Attack (upper body only)")]
-    [Tooltip("Playback speed of the attack clip. Tune so the hands strike during the lunge's hit window")]
-    [SerializeField] float attackClipSpeed = 1f;
     [Tooltip("Seconds to blend the attack in and out over the procedural upper body")]
     [SerializeField] float attackFadeTime = 0.15f;
-    [Tooltip("Playback speed of the bite clip while holding the player. Tune so the bite lands when the damage does (EnemyData.grabBiteDelay)")]
-    [SerializeField] float biteClipSpeed = 1f;
     [SerializeField] float biteFadeTime = 0.2f;
 
-    public const string FallState = "Fall";
+    // Clip speeds live in the EnemyData (Clip speeds), read every frame
+    static EnemyData defaults;
+    EnemyData Data => brain != null && brain.Data != null ? brain.Data : defaults ??= ScriptableObject.CreateInstance<EnemyData>();
+    float crawlClipSpeed => Data.crawlClipSpeed;
+    float crawlIdleRate => Data.crawlIdleRate;
+    float attackClipSpeed => Data.attackClipSpeed;
+    float biteClipSpeed => Data.biteClipSpeed;
+    float crawlAttackClipSpeed => Data.crawlAttackClipSpeed;
+
     public const string CrawlState = "Crawl";
+    public const string CrawlAttackState = "CrawlAttack";
+    // Layer holding the standing pose over everything while it falls (its weight goes from 1 to 0)
+    public const string StandLayer = "Stand";
+    public const string StandState = "Standing";
     public const string AttackLayer = "UpperBody";
     public const string AttackState = "Attack";
     public const string AttackSpeedParam = "AttackSpeed";
     public const string BiteState = "Bite";
     static readonly int BiteHash = Animator.StringToHash(BiteState);
-    static readonly int FallHash = Animator.StringToHash(FallState);
+    static readonly int CrawlHash = Animator.StringToHash(CrawlState);
+    static readonly int CrawlAttackHash = Animator.StringToHash(CrawlAttackState);
+    static readonly int StandHash = Animator.StringToHash(StandState);
     static readonly int AttackHash = Animator.StringToHash(AttackState);
     static readonly int AttackSpeedHash = Animator.StringToHash(AttackSpeedParam);
 
@@ -58,7 +67,11 @@ public class EnemyAnimator : MonoBehaviour
     Vector3 lastPosition;
     float speed;
     bool fallen;
-    float fallTime;
+    float fallStart;
+    bool crawlAttacking;
+    bool fallLanded;
+    int standLayer = -1;
+    float FallTime => Mathf.Max(0.05f, Data.fallTime);
 
     public float WalkBlendSpeed => walkBlendSpeed;
     // How much the attack clip owns the upper body right now (0-1); EnemyBody fades its swing by it
@@ -77,25 +90,8 @@ public class EnemyAnimator : MonoBehaviour
         }
     }
     public bool HasBiteAnimation => animator != null && attackLayer >= 0;
-    // Playing the fall (the controller moves on to the crawl when it ends). The first frames count
-    // too, before the Animator has started the fade
-    public bool IsFalling
-    {
-        get
-        {
-            if (!fallen || animator == null)
-            {
-                return false;
-            }
-            if (Time.time - fallTime < 0.2f)
-            {
-                return true;
-            }
-            AnimatorStateInfo current = animator.GetCurrentAnimatorStateInfo(0);
-            AnimatorStateInfo next = animator.GetNextAnimatorStateInfo(0);
-            return current.shortNameHash == FallHash || (animator.IsInTransition(0) && next.shortNameHash == FallHash);
-        }
-    }
+    // Falling and lying still after hitting the floor, before crawling (the brain waits meanwhile)
+    public bool IsFalling => fallen && Time.time - fallStart < FallTime + Data.fallLieTime;
 
     // While the brain attacks (standing), the attack clip plays from the start on the upper-body layer
     // and fades in over the procedural arms and spine; it fades out when the attack ends. Crawling
@@ -131,7 +127,9 @@ public class EnemyAnimator : MonoBehaviour
         animator.SetLayerWeight(attackLayer, attackWeight);
     }
 
-    // Drops to the floor; afterwards the enemy only crawls
+    // Drops to the floor; afterwards the enemy only crawls. The fall is a blend from the standing pose (Stand layer,
+    // over everything) to the first frame of the crawl, lying down: the blend follows a constant acceleration
+    // (fallen part = t², like gravity), so it starts slow and hits the floor fast, then bounces a little
     public void Fall()
     {
         if (fallen || animator == null)
@@ -139,10 +137,82 @@ public class EnemyAnimator : MonoBehaviour
             return;
         }
         fallen = true;
-        fallTime = Time.time;
-        animator.speed = 1f;
-        animator.CrossFadeInFixedTime(FallHash, fallFadeTime, 0);
+        fallStart = Time.time;
+        animator.Play(CrawlHash, 0, 0f);
+        if (standLayer >= 0)
+        {
+            animator.Play(StandHash, standLayer, 0f);
+            animator.SetLayerWeight(standLayer, 1f);
+            // Both poses held still while blending
+            animator.speed = 0f;
+        }
+        else
+        {
+            // No Stand layer yet (Setup Hollow Animator not run again): plain fade
+            animator.speed = 1f;
+            animator.CrossFadeInFixedTime(CrawlHash, FallTime, 0);
+        }
     }
+
+    // Standing weight while falling: 1 - (t/T)², then a small rebound off the floor
+    void UpdateFall()
+    {
+        float t = Time.time - fallStart;
+        if (standLayer >= 0)
+        {
+            float weight;
+            if (t < FallTime)
+            {
+                float fallen01 = t / FallTime;
+                weight = 1f - fallen01 * fallen01;
+            }
+            else
+            {
+                if (!fallLanded)
+                {
+                    fallLanded = true;
+                    SoundBank.Play(Sounds.HollowBodyFall, transform.position);
+                }
+                float bounce = (t - FallTime) / FallBounceTime;
+                weight = bounce < 1f ? FallBounce * Mathf.Sin(bounce * Mathf.PI) : 0f;
+            }
+            animator.SetLayerWeight(standLayer, weight);
+        }
+
+        if (IsFalling)
+        {
+            animator.speed = standLayer >= 0 ? 0f : 1f;
+            return;
+        }
+
+        // Attacking on the floor: the whole body plays the crawl attack, at the attack's tempo
+        bool attacking = brain != null && brain.IsAttacking;
+        if (attacking != crawlAttacking)
+        {
+            crawlAttacking = attacking;
+            if (attacking)
+            {
+                float timeScale = Mathf.Max(0.1f, brain.AttackTimeScale);
+                animator.SetFloat(AttackSpeedHash, crawlAttackClipSpeed / timeScale);
+                animator.CrossFadeInFixedTime(CrawlAttackHash, CrawlAttackFadeTime, 0, 0f);
+            }
+            else
+            {
+                animator.CrossFadeInFixedTime(CrawlHash, CrawlAttackFadeTime, 0);
+            }
+        }
+        if (crawlAttacking)
+        {
+            // Holding the player: the clip stops where it caught them (the bite), and goes on to the
+            // recovery once it lets go
+            animator.speed = brain.IsGrabbing ? 0f : 1f;
+            return;
+        }
+
+        // The crawl follows the real speed like the walk (squirms slowly when it can't move)
+        animator.speed = Mathf.Max(crawlIdleRate, speed / crawlClipSpeed);
+    }
+
     // Smoothed real speed in m/s (teleports ignored)
     public float Speed => speed;
 
@@ -156,8 +226,9 @@ public class EnemyAnimator : MonoBehaviour
         {
             // The agent moves the enemy, the animation only follows
             animator.applyRootMotion = false;
-            // -1 until Setup Hollow Animator builds the layer
+            // -1 until Setup Hollow Animator builds the layers
             attackLayer = animator.GetLayerIndex(AttackLayer);
+            standLayer = animator.GetLayerIndex(StandLayer);
         }
         brain = GetComponent<EnemyBrain>();
         lastPosition = transform.position;
@@ -180,8 +251,7 @@ public class EnemyAnimator : MonoBehaviour
 
         if (fallen)
         {
-            // The fall plays at its own pace; the crawl follows the real speed like the walk
-            animator.speed = IsFalling ? 1f : Mathf.Max(crawlIdleRate, speed / crawlClipSpeed);
+            UpdateFall();
             return;
         }
 

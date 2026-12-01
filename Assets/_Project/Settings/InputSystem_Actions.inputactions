@@ -57,6 +57,16 @@
                     "priority": 0
                 },
                 {
+                    "name": "Aim",
+                    "type": "Button",
+                    "id": "3b9d7e21-5c4a-4f8e-b6d2-9a1e0c7f4b58",
+                    "expectedControlType": "",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false,
+                    "priority": 0
+                },
+                {
                     "name": "Sprint",
                     "type": "Button",
                     "id": "7c1e5b0a-3f42-4d8e-9a61-2b8f4e6d1c93",
@@ -208,6 +218,28 @@
                     "processors": "",
                     "groups": "",
                     "action": "Reload",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "8e2c4a6f-1b3d-4e5f-a7c9-2d4f6b8a0c13",
+                    "path": "<Mouse>/rightButton",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Aim",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "9f3d5b7a-2c4e-4f6a-b8d1-3e5a7c9b1d24",
+                    "path": "<Gamepad>/leftTrigger",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Gamepad",
+                    "action": "Aim",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },

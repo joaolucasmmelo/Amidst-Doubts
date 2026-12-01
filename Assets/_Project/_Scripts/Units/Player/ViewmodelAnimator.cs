@@ -20,6 +20,9 @@ public class ViewmodelAnimator : MonoBehaviour
     static readonly int AlertIdleState = Animator.StringToHash("Alert_Idle");
     static readonly int AlertWalkState = Animator.StringToHash("Alert_Walk");
     static readonly int ReloadState = Animator.StringToHash("Reload");
+    static readonly int FireStateHash = Animator.StringToHash("Fire");
+    const string FireLayer = "Fire";
+    static readonly int IdleState = Animator.StringToHash("Idle");
 
     [Tooltip("Arms and gun animators; they share the same parameters and play in sync")]
     [SerializeField] Animator[] animators;
@@ -32,6 +35,7 @@ public class ViewmodelAnimator : MonoBehaviour
     [SerializeField] float fireToAlertBlend = 0.06f;
 
     float alertTimer;
+    PlayerShooting shooting;
 
     public bool IsAlert => alertTimer > 0f;
 
@@ -41,6 +45,11 @@ public class ViewmodelAnimator : MonoBehaviour
         {
             player = GetComponentInParent<PlayerController>();
         }
+        shooting = GetComponentInParent<PlayerShooting>();
+        if (shooting == null)
+        {
+            shooting = GetComponentInChildren<PlayerShooting>();
+        }
     }
 
     void Update()
@@ -48,8 +57,12 @@ public class ViewmodelAnimator : MonoBehaviour
         bool moving = player != null && player.IsMoving;
         bool running = player != null && player.IsSprinting;
 
-        // Running lowers the guard right away; otherwise the alert fades after a while
+        // Running lowers the guard right away; aiming keeps it up; otherwise the alert fades after a while
         alertTimer = running ? 0f : Mathf.Max(0f, alertTimer - Time.deltaTime);
+        if (shooting != null && shooting.IsAiming)
+        {
+            alertTimer = alertDuration;
+        }
 
         foreach (Animator animator in animators)
         {
@@ -84,13 +97,36 @@ public class ViewmodelAnimator : MonoBehaviour
             {
                 animator.CrossFadeInFixedTime(target, fireToAlertBlend, BaseLayer);
             }
+
+            // The kick starts on its first frame the moment the shot goes off: no transition, no waiting for a trigger
+            int fireLayer = animator.GetLayerIndex(FireLayer);
+            if (fireLayer >= 0)
+            {
+                animator.ResetTrigger(FireHash);
+                animator.Play(FireStateHash, fireLayer, 0f);
+            }
+            else
+            {
+                animator.ResetTrigger(FireHash);
+                animator.SetTrigger(FireHash);
+            }
         }
-        SetTrigger(FireHash);
     }
 
     public void PlayReload()
     {
         SetTrigger(ReloadHash);
+    }
+
+    // The reload was cut (grabbed): back to holding the gun
+    public void CancelReload()
+    {
+        foreach (Animator animator in animators)
+        {
+            animator.ResetTrigger(ReloadHash);
+            int target = IsAlert ? AlertIdleState : IdleState;
+            animator.CrossFadeInFixedTime(target, 0.15f, BaseLayer);
+        }
     }
 
     void SetTrigger(int hash)

@@ -174,7 +174,8 @@ public class InventoryUI : MonoBehaviour
         {
             return;
         }
-        if (inventoryAction.action.WasPressedThisFrame())
+        // Held by an enemy: it can't be opened (closing still works)
+        if (inventoryAction.action.WasPressedThisFrame() && (IsOpen || !PlayerGrab.PlayerHeld))
         {
             SetOpen(!IsOpen);
         }

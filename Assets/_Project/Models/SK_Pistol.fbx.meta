@@ -98,7 +98,7 @@ ModelImporter:
       name: Pistol_Fire
       takeName: Pistol_Rig|Pistol_Fire
       internalID: 400030459741581750
-      firstFrame: 0
+      firstFrame: 2
       lastFrame: 9
       wrapMode: 0
       orientationOffsetY: 0

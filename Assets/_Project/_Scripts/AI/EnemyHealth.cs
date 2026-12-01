@@ -1,26 +1,50 @@
 using System;
 using UnityEngine;
 
-// Enemy health. Hits come through the Hitboxes on its bones, scaled by the body part's multiplier
-// from EnemyData; damage without a part (no hitboxes, other sources) counts as the torso.
-// Arms and legs also keep their own health: at 0 the limb is crippled (dead arm, fallen on a bad leg)
+// Enemy health, one pool per body part (EnemyData): hits come through the Hitboxes on its bones, scaled by the
+// part's multiplier; damage without a part (no hitboxes, other sources) goes to the torso.
+//   torso: at 0 it dies
+//   head: at 0 the head bursts and it dies on the spot
+//   arms and legs: at 0 the limb comes off (EnemyDismember): Crippled then Severed, in that order (a lost leg drops
+//   it to crawl); only limbDamageToTorso of a limb hit reaches the torso, so shooting limbs kills slowly or never
 public class EnemyHealth : MonoBehaviour, IDamageable
 {
-    float currentHealth;
-    float maxHealth;
+    float torsoHealth;
+    bool dead;
     EnemyData data;
     // Left arm, right arm, left leg, right leg
     readonly float[] limbHealth = new float[4];
     readonly bool[] crippled = new bool[4];
+    readonly bool[] severed = new bool[4];
+    float headHealth;
 
     // Part hit, damage actually taken (after the multiplier), hit point and shot direction
     // (direction zero = unknown, e.g. damage from something that isn't a shot)
     public event Action<BodyPart, float, Vector3, Vector3> Damaged;
     // An arm or leg just stopped working
     public event Action<BodyPart> Crippled;
+    // An arm or leg just came off: part, hit point and shot direction (always after Crippled)
+    public event Action<BodyPart, Vector3, Vector3> Severed;
+    // Dead: part, hit point and direction of the killing blow, and whether the head burst.
+    // Without listeners (no EnemyRagdoll) the enemy is simply removed
+    public event Action<BodyPart, Vector3, Vector3, bool> Died;
 
-    public float Health => currentHealth;
-    public float MaxHealth => maxHealth;
+    // Torso health (what kills it, with the head) and its starting value
+    public float Health => torsoHealth;
+    public float MaxHealth => data != null ? data.torsoHealth : 0f;
+    // Everything left: torso + head + limbs until they come off
+    public float TotalHealth
+    {
+        get
+        {
+            float total = Mathf.Max(0f, torsoHealth) + Mathf.Max(0f, headHealth);
+            for (int i = 0; i < 4; i++)
+            {
+                total += Mathf.Max(0f, limbHealth[i]);
+            }
+            return total;
+        }
+    }
     // With hitboxes, the root capsule is only for movement: shots pass through it to the bones
     public bool HasHitboxes { get; private set; }
     public int CrippledArms => (crippled[0] ? 1 : 0) + (crippled[1] ? 1 : 0);
@@ -36,16 +60,25 @@ public class EnemyHealth : MonoBehaviour, IDamageable
     public void Setup(EnemyData enemyData)
     {
         data = enemyData;
-        maxHealth = data.maxHealth;
-        currentHealth = maxHealth;
+        torsoHealth = data.torsoHealth;
         limbHealth[0] = limbHealth[1] = data.armHealth;
         limbHealth[2] = limbHealth[3] = data.legHealth;
+        headHealth = data.headHealth;
     }
 
     public bool IsCrippled(BodyPart part)
     {
         int limb = LimbIndex(part);
         return limb >= 0 && crippled[limb];
+    }
+
+    public bool IsDead => dead;
+    public bool HeadBurst { get; private set; }
+
+    public bool IsSevered(BodyPart part)
+    {
+        int limb = LimbIndex(part);
+        return limb >= 0 && severed[limb];
     }
 
     public void TakeDamage(float amount)
@@ -60,33 +93,76 @@ public class EnemyHealth : MonoBehaviour, IDamageable
 
     public void TakeHit(float amount, BodyPart part, Vector3 point, Vector3 direction)
     {
-        if (currentHealth <= 0f)
+        if (dead)
         {
             return;
         }
 
         float damage = amount * Multiplier(part);
-        currentHealth -= damage;
-        Debug.Log($"{name} hit in the {part}: {damage} damage ({currentHealth}/{maxHealth})");
         Damaged?.Invoke(part, damage, point, direction);
 
-        if (currentHealth <= 0f)
+        int limb = LimbIndex(part);
+        if (part == BodyPart.Head)
+        {
+            headHealth -= damage;
+            Debug.Log($"{name} hit in the head: {damage} damage (head {headHealth}/{data?.headHealth})");
+            if (headHealth <= 0f)
+            {
+                HeadBurst = true;
+                Debug.Log($"{name}: head burst");
+                Die(part, point, direction);
+            }
+            return;
+        }
+
+        if (limb >= 0)
+        {
+            HitLimb(limb, part, damage, point, direction);
+            damage *= data != null ? data.limbDamageToTorso : 1f;
+            if (damage <= 0f)
+            {
+                return;
+            }
+        }
+
+        torsoHealth -= damage;
+        Debug.Log($"{name} hit in the {part}: {damage} to the torso ({torsoHealth}/{MaxHealth})");
+        if (torsoHealth <= 0f)
+        {
+            Die(part, point, direction);
+        }
+    }
+
+    // The limb's own health: at 0 it's lost and comes off (Crippled first, for what reacts to losing it, then Severed)
+    void HitLimb(int limb, BodyPart part, float damage, Vector3 point, Vector3 direction)
+    {
+        if (severed[limb])
+        {
+            return;
+        }
+        limbHealth[limb] -= damage;
+        Debug.Log($"{name} hit in the {part}: {damage} damage ({part} {limbHealth[limb]})");
+        if (limbHealth[limb] > 0f)
+        {
+            return;
+        }
+        crippled[limb] = true;
+        severed[limb] = true;
+        Debug.Log($"{name}: {part} severed");
+        Crippled?.Invoke(part);
+        Severed?.Invoke(part, point, direction);
+    }
+
+    void Die(BodyPart part, Vector3 point, Vector3 direction)
+    {
+        dead = true;
+        Debug.Log($"{name} died ({part}{(HeadBurst ? ", head burst" : "")})");
+        if (Died == null)
         {
             Destroy(gameObject);
             return;
         }
-
-        int limb = LimbIndex(part);
-        if (limb >= 0 && !crippled[limb])
-        {
-            limbHealth[limb] -= damage;
-            if (limbHealth[limb] <= 0f)
-            {
-                crippled[limb] = true;
-                Debug.Log($"{name}: {part} crippled");
-                Crippled?.Invoke(part);
-            }
-        }
+        Died.Invoke(part, point, direction, HeadBurst);
     }
 
     static int LimbIndex(BodyPart part)

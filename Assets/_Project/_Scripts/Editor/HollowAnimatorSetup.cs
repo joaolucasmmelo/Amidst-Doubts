@@ -4,26 +4,26 @@ using UnityEditor.Animations;
 using UnityEngine;
 
 // Adds "Tools > Amidst Doubts > Setup Hollow Animator": rebuilds AC_Hollow (Idle/Walk blend tree by Speed,
-// Fall that moves on to a looping Crawl, and an upper-body layer with the Attack clip behind an Avatar
+// a looping Crawl (the fall into it is a blend from the Stand layer, see EnemyAnimator.Fall), an upper-body layer with the Attack clip behind an Avatar
 // Mask from the waist up, so the legs stay procedural while it attacks) and wires it into the Hollow
 // prefab with an EnemyAnimator. The clip files are imported as Humanoid and played in place.
-// Run again after changing the clips (to try another fall, change FallPath)
+// Run again after changing the clips
 public static class HollowAnimatorSetup
 {
     const string Folder = "Assets/_Project/Animations/Enemies/Hollow";
     const string ControllerPath = Folder + "/AC_Hollow.controller";
     const string IdlePath = Folder + "/Hollow Idle.fbx";
     const string WalkPath = Folder + "/Hollow Walk.fbx";
-    const string FallPath = Folder + "/zombie walk.fbx";
     const string CrawlPath = Folder + "/Hollow Crawl.fbx";
+    // Made in Blender from the crawl pose (SourceArt/Hollow/build_crawl_attack.py)
+    const string CrawlAttackPath = Folder + "/Hollow Crawl Attack.fbx";
     const string AttackPath = Folder + "/zombie attack.fbx";
     const string BitePath = Folder + "/zombie neck bite.fbx";
     const string UpperBodyMaskPath = Folder + "/Hollow Upper Body.mask";
-    const string ModelPath = "Assets/_Project/Models/Characters/Hollow Model.fbx";
+    // The old Mixamo placeholder: its Avatar is still the source the Mixamo clips are imported with.
+    // Humanoid clips retarget to any Humanoid Avatar, so they play on the new model (Hollow.fbx) too
+    const string ModelPath = "Assets/_Project/Models/Characters/Hollow Model Old.fbx";
     const string PrefabPath = "Assets/_Project/Prefabs/Units/Hollow.prefab";
-    // Part of the fall played before fading into the crawl, and the fade length (seconds)
-    const float FallExitTime = 0.85f;
-    const float FallToCrawlFade = 0.4f;
 
     [MenuItem("Tools/Amidst Doubts/Setup Hollow Animator")]
     static void Setup()
@@ -34,20 +34,20 @@ public static class HollowAnimatorSetup
             EditorUtility.DisplayDialog("Setup Hollow Animator", $"No Avatar found in {ModelPath} (the model is kept out of the repo: see context/ANIMATION_SYSTEM.md).", "OK");
             return;
         }
-        ImportAsHumanoid(FallPath, avatar, false);
         ImportAsHumanoid(CrawlPath, avatar, true);
+        ImportAsHumanoid(CrawlAttackPath, avatar, false);
         ImportAsHumanoid(AttackPath, avatar, false);
         ImportAsHumanoid(BitePath, avatar, false);
 
         AnimationClip idle = FirstClip(IdlePath);
         AnimationClip walk = FirstClip(WalkPath);
-        AnimationClip fall = FirstClip(FallPath);
         AnimationClip crawl = FirstClip(CrawlPath);
+        AnimationClip crawlAttack = FirstClip(CrawlAttackPath);
         AnimationClip attack = FirstClip(AttackPath);
         AnimationClip bite = FirstClip(BitePath);
-        if (idle == null || walk == null || fall == null || crawl == null || attack == null || bite == null)
+        if (idle == null || walk == null || crawl == null || crawlAttack == null || attack == null || bite == null)
         {
-            EditorUtility.DisplayDialog("Setup Hollow Animator", $"Clips not found. Expected:\n{IdlePath}\n{WalkPath}\n{FallPath}\n{CrawlPath}\n{AttackPath}\n{BitePath}", "OK");
+            EditorUtility.DisplayDialog("Setup Hollow Animator", $"Clips not found. Expected:\n{IdlePath}\n{WalkPath}\n{CrawlPath}\n{CrawlAttackPath}\n{AttackPath}\n{BitePath}", "OK");
             return;
         }
 
@@ -61,11 +61,12 @@ public static class HollowAnimatorSetup
         {
             return;
         }
-        BuildController(controller, idle, walk, fall, crawl, walkBlendSpeed);
+        BuildController(controller, idle, walk, crawl, crawlAttack, walkBlendSpeed);
         BuildAttackLayer(controller, attack, bite, UpperBodyMask());
+        BuildStandLayer(controller, idle);
 
         AssetDatabase.SaveAssets();
-        Debug.Log($"Setup Hollow Animator: AC_Hollow rebuilt (Idle 0 m/s, Walk {walkBlendSpeed} m/s, Fall > Crawl, upper-body Attack {attack.length:0.00} s and Bite {bite.length:0.00} s) and wired into the Hollow prefab");
+        Debug.Log($"Setup Hollow Animator: AC_Hollow rebuilt (Idle 0 m/s, Walk {walkBlendSpeed} m/s, Crawl and Crawl Attack, Stand layer for the fall, upper-body Attack {attack.length:0.00} s and Bite {bite.length:0.00} s) and wired into the Hollow prefab");
     }
 
     // Mixamo files come in as Generic: Humanoid with the model's Avatar, everything baked into the pose
@@ -170,7 +171,7 @@ public static class HollowAnimatorSetup
         }
     }
 
-    static void BuildController(AnimatorController controller, AnimationClip idle, AnimationClip walk, AnimationClip fall, AnimationClip crawl, float walkBlendSpeed)
+    static void BuildController(AnimatorController controller, AnimationClip idle, AnimationClip walk, AnimationClip crawl, AnimationClip crawlAttack, float walkBlendSpeed)
     {
         foreach (AnimatorControllerParameter parameter in controller.parameters)
         {
@@ -203,16 +204,15 @@ public static class HollowAnimatorSetup
         tree.AddChild(walk, walkBlendSpeed);
         machine.defaultState = locomotion;
 
-        // EnemyAnimator.Fall cross-fades into Fall; it moves on to Crawl by itself and stays there
-        AnimatorState fallState = machine.AddState(EnemyAnimator.FallState);
-        fallState.motion = fall;
+        // EnemyAnimator.Fall jumps straight here (the fall is the Stand layer fading out over it) and it stays
         AnimatorState crawlState = machine.AddState(EnemyAnimator.CrawlState);
         crawlState.motion = crawl;
-        AnimatorStateTransition toCrawl = fallState.AddTransition(crawlState);
-        toCrawl.hasExitTime = true;
-        toCrawl.exitTime = FallExitTime;
-        toCrawl.hasFixedDuration = true;
-        toCrawl.duration = FallToCrawlFade;
+
+        // Lying on the floor, the whole body is the attack (EnemyAnimator cross-fades in and out of it)
+        AnimatorState crawlAttackState = machine.AddState(EnemyAnimator.CrawlAttackState);
+        crawlAttackState.motion = crawlAttack;
+        crawlAttackState.speedParameterActive = true;
+        crawlAttackState.speedParameter = EnemyAnimator.AttackSpeedParam;
 
         EditorUtility.SetDirty(controller);
     }
@@ -247,6 +247,29 @@ public static class HollowAnimatorSetup
 
     // Second layer, weight driven by EnemyAnimator (0 = off): Empty by default, Attack played from the
     // start each attack, Bite cross-faded in when the lunge grabs the player; speed from AttackSpeed
+    // Last layer, over everything, full body: the standing Idle pose. Weight 0 except while falling, when
+    // EnemyAnimator fades it from 1 to 0 over the crawl's lying pose (the fall)
+    static void BuildStandLayer(AnimatorController controller, AnimationClip idle)
+    {
+        AnimatorStateMachine machine = new AnimatorStateMachine
+        {
+            name = EnemyAnimator.StandLayer,
+            hideFlags = HideFlags.HideInHierarchy
+        };
+        AssetDatabase.AddObjectToAsset(machine, controller);
+        controller.AddLayer(new AnimatorControllerLayer
+        {
+            name = EnemyAnimator.StandLayer,
+            stateMachine = machine,
+            blendingMode = AnimatorLayerBlendingMode.Override,
+            defaultWeight = 0f
+        });
+        AnimatorState standing = machine.AddState(EnemyAnimator.StandState);
+        standing.motion = idle;
+        machine.defaultState = standing;
+        EditorUtility.SetDirty(controller);
+    }
+
     static void BuildAttackLayer(AnimatorController controller, AnimationClip attack, AnimationClip bite, AvatarMask mask)
     {
         while (controller.layers.Length > 1)

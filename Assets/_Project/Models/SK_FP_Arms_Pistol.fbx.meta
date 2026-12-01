@@ -103,7 +103,7 @@ ModelImporter:
       name: Arms_Pistol_Fire
       takeName: FP_Arms_Rig|Arms_Pistol_Fire
       internalID: 5392752731265199598
-      firstFrame: 0
+      firstFrame: 2
       lastFrame: 9
       wrapMode: 0
       orientationOffsetY: 0

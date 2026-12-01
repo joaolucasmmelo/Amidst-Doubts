@@ -36,6 +36,8 @@ public class EnemyBody : MonoBehaviour
     const float KneeShiverMeters = 0.01f;
     const float SideShotThreshold = 0.2f;
     // Head shot: how far the gaze is thrown, per meter of look distance (back along the shot, up)
+    // Seconds the spine takes to bend back on a head shot (fast: it's the hit)
+    const float RecoilInTime = 0.06f;
     const float HeadJoltBack = 0.5f;
     const float HeadJoltUp = 0.4f;
 
@@ -124,6 +126,9 @@ public class EnemyBody : MonoBehaviour
     Vector3 lastVelocity;
     float sway, swayVelocity;
     float lean, leanVelocity;
+    // Head shot: the spine bends back fast, then comes back slowly (degrees)
+    float recoil, recoilVelocity;
+    float recoilGoal, recoilGoalVelocity;
     float dip, dipVelocity;
     float leftArm, leftArmVelocity;
     float rightArm, rightArmVelocity;
@@ -168,10 +173,10 @@ public class EnemyBody : MonoBehaviour
             return;
         }
 
-        hipMove.Update(dt, gait.hitFrequency, gait.hitDamping);
-        torso.Update(dt, gait.hitFrequency, gait.hitDamping);
-        leftElbow.Update(dt, gait.hitFrequency, gait.hitDamping);
-        rightElbow.Update(dt, gait.hitFrequency, gait.hitDamping);
+        hipMove.Update(dt, gait.torsoHitFrequency, gait.torsoHitDamping);
+        torso.Update(dt, gait.torsoHitFrequency, gait.torsoHitDamping);
+        leftElbow.Update(dt, gait.armHitFrequency, gait.armHitDamping);
+        rightElbow.Update(dt, gait.armHitFrequency, gait.armHitDamping);
         leftKnee.Update(dt, gait.hitFrequency, gait.hitDamping);
         rightKnee.Update(dt, gait.hitFrequency, gait.hitDamping);
         // Shot knees swing sideways through the leg IK hints
@@ -230,7 +235,10 @@ public class EnemyBody : MonoBehaviour
         float stumble = legs.Stumble;
         // Fast in, slow out: the body pitches forward right away and recovers
         float stumbleLean = gait.stumbleLean * Mathf.Sin(stumble * Mathf.PI * 0.5f);
-        float pitch = gait.hunch + lean + stumbleLean;
+        // Head shot recoil: the goal fades out over headRecoilTime, the bend follows it quickly
+        recoilGoal = Mathf.SmoothDamp(recoilGoal, 0f, ref recoilGoalVelocity, gait.headRecoilTime * 0.5f);
+        recoil = Mathf.SmoothDamp(recoil, recoilGoal, ref recoilVelocity, RecoilInTime);
+        float pitch = gait.hunch + lean + stumbleLean - recoil;
 
         Vector2 shake = Tremor(gait, 0f);
         // Split between the two spine bones so it bends instead of kinking
@@ -239,8 +247,10 @@ public class EnemyBody : MonoBehaviour
         float procedural = 1f - (enemyAnimator != null ? enemyAnimator.AttackWeight : 0f);
         Quaternion spineRotation = Quaternion.AngleAxis(-twist * gait.counterTwist * 0.5f * procedural + shake.x, up)
             // The hunched posture stays (fading it out made the body straighten up, looking like it leaned back)
-            * Quaternion.AngleAxis((gait.hunch + (pitch - gait.hunch) * procedural) * 0.5f + shake.y, right)
-            * Quaternion.AngleAxis(-roll * 0.5f * procedural, forward);
+            * Quaternion.AngleAxis((gait.hunch + (pitch + recoil - gait.hunch) * procedural - recoil) * 0.5f + shake.y, right)
+            // Body rock 0: the spine takes back the hips' roll (upright chest); 1: the torso tilts with the hips;
+            // 2: twice as much (half per spine bone)
+            * Quaternion.AngleAxis(roll * (gait.bodyRock - 1f) * 0.5f * procedural, forward);
         // A hit on the torso or head bends both spine bones half each
         Quaternion torsoHit = Quaternion.Slerp(Quaternion.identity, torso.Rotation(gait.hitShiverTime, legs.NoiseOffset), 0.5f);
         Apply(spine, torsoHit * spineRotation, Vector3.zero);
@@ -304,7 +314,10 @@ public class EnemyBody : MonoBehaviour
         // Unknown direction (not a shot): as if pushed from the front
         Vector3 shot = direction.sqrMagnitude > 0.0001f ? direction.normalized : -transform.forward;
         float strength = gait.hitReferenceDamage > 0f ? Mathf.Clamp(damage / gait.hitReferenceDamage, 0.3f, 2f) : 1f;
-        float frequency = gait.hitFrequency;
+        // Each spring kicks with its own frequency, so the jolt still peaks at the set degrees
+        float legFrequency = gait.hitFrequency;
+        float armFrequency = gait.armHitFrequency;
+        float torsoFrequency = gait.torsoHitFrequency;
         float shiver = gait.hitShiver * strength;
         float shiverTime = gait.hitShiverTime;
         Vector3 pelvis = hips.data.constrainedObject.position;
@@ -313,7 +326,9 @@ public class EnemyBody : MonoBehaviour
         switch (part)
         {
             case BodyPart.Head:
-                torso.Kick(Turn(pelvis, point, shot) * (gait.headKick * strength), frequency, shiver, shiverTime);
+                torso.Kick(Turn(pelvis, point, shot) * (gait.headKick * strength), torsoFrequency, shiver, shiverTime);
+                recoilGoal = Mathf.Max(recoilGoal, gait.headRecoilLean * strength);
+                recoilGoalVelocity = 0f;
                 if (look != null)
                 {
                     look.Jolt((flatShot * HeadJoltBack + Vector3.up * HeadJoltUp) * strength);
@@ -321,22 +336,22 @@ public class EnemyBody : MonoBehaviour
                 break;
 
             case BodyPart.LeftArm:
-                leftElbow.Kick(Vector3.right * (gait.elbowShake * strength * SideOf(shot, -1f)), frequency, shiver, shiverTime);
+                leftElbow.Kick(Vector3.right * (gait.elbowShake * strength * SideOf(shot, -1f)), armFrequency, shiver, shiverTime);
                 break;
             case BodyPart.RightArm:
-                rightElbow.Kick(Vector3.right * (gait.elbowShake * strength * SideOf(shot, 1f)), frequency, shiver, shiverTime);
+                rightElbow.Kick(Vector3.right * (gait.elbowShake * strength * SideOf(shot, 1f)), armFrequency, shiver, shiverTime);
                 break;
 
             case BodyPart.LeftLeg:
-                leftKnee.Kick(Vector3.right * (gait.kneeShake * strength * SideOf(shot, -1f)), frequency, shiver, shiverTime);
+                leftKnee.Kick(Vector3.right * (gait.kneeShake * strength * SideOf(shot, -1f)), legFrequency, shiver, shiverTime);
                 break;
             case BodyPart.RightLeg:
-                rightKnee.Kick(Vector3.right * (gait.kneeShake * strength * SideOf(shot, 1f)), frequency, shiver, shiverTime);
+                rightKnee.Kick(Vector3.right * (gait.kneeShake * strength * SideOf(shot, 1f)), legFrequency, shiver, shiverTime);
                 break;
 
             default:
-                torso.Kick(Turn(pelvis, point, shot) * (gait.torsoKick * strength), frequency, shiver, shiverTime);
-                hipMove.Kick(flatShot * (HipPush * strength), frequency, 0f, shiverTime);
+                torso.Kick(Turn(pelvis, point, shot) * (gait.torsoKick * strength), torsoFrequency, shiver, shiverTime);
+                hipMove.Kick(flatShot * (HipPush * strength), torsoFrequency, 0f, shiverTime);
                 break;
         }
     }

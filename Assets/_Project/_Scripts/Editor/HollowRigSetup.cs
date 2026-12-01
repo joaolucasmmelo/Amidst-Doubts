@@ -62,8 +62,9 @@ public static class HollowRigSetup
             target.SetParent(rigObject.transform, false);
             target.position = head.position + root.transform.forward * 2f;
 
-            AddAim(rigObject.transform, "NeckAim", neck, target, NeckWeight, NeckLimit);
-            AddAim(rigObject.transform, "HeadAim", head, target, HeadWeight, HeadLimit);
+            Vector3 forward = root.transform.forward;
+            AddAim(rigObject.transform, "NeckAim", neck, target, NeckWeight, NeckLimit, forward);
+            AddAim(rigObject.transform, "HeadAim", head, target, HeadWeight, HeadLimit, forward);
 
             EnemyLook look = root.GetComponent<EnemyLook>();
             if (look == null)
@@ -98,8 +99,10 @@ public static class HollowRigSetup
         return null;
     }
 
-    // Aim keeps the bone's own offset from its bind pose, so it works whatever axis the bone points along
-    static void AddAim(Transform parent, string name, Transform bone, Transform target, float weight, float limit)
+    // The aim axis is the bone's local axis that points most along the body's forward, the up axis the one that
+    // points most up: bones from different rigs point different ways (Mixamo: Z forward; Blender: Y along the bone).
+    // A fixed Z made the new model's head look straight up. Aim also keeps the small offset from its bind pose
+    static void AddAim(Transform parent, string name, Transform bone, Transform target, float weight, float limit, Vector3 forward)
     {
         GameObject aimObject = new GameObject(name);
         aimObject.transform.SetParent(parent, false);
@@ -112,12 +115,46 @@ public static class HollowRigSetup
         sources.Add(new WeightedTransform(target, 1f));
         data.sourceObjects = sources;
         data.maintainOffset = true;
-        data.aimAxis = MultiAimConstraintData.Axis.Z;
-        data.upAxis = MultiAimConstraintData.Axis.Y;
+        data.aimAxis = ClosestAxis(bone, forward, null);
+        data.upAxis = ClosestAxis(bone, Vector3.up, data.aimAxis);
         data.worldUpType = MultiAimConstraintData.WorldUpType.None;
         data.constrainedXAxis = true;
         data.constrainedYAxis = true;
         data.constrainedZAxis = true;
         data.limits = new Vector2(-limit, limit);
+        Debug.Log($"Setup Hollow Rig: {name} on '{bone.name}' aims its {data.aimAxis} axis, up {data.upAxis}");
+    }
+
+    // Local axis of the bone (±X, ±Y, ±Z) closest to a world direction, skipping the one already used for aiming
+    static MultiAimConstraintData.Axis ClosestAxis(Transform bone, Vector3 direction, MultiAimConstraintData.Axis? exclude)
+    {
+        (MultiAimConstraintData.Axis axis, Vector3 world)[] axes =
+        {
+            (MultiAimConstraintData.Axis.X, bone.right), (MultiAimConstraintData.Axis.X_NEG, -bone.right),
+            (MultiAimConstraintData.Axis.Y, bone.up), (MultiAimConstraintData.Axis.Y_NEG, -bone.up),
+            (MultiAimConstraintData.Axis.Z, bone.forward), (MultiAimConstraintData.Axis.Z_NEG, -bone.forward),
+        };
+        MultiAimConstraintData.Axis best = MultiAimConstraintData.Axis.Z;
+        float bestDot = float.MinValue;
+        foreach ((MultiAimConstraintData.Axis axis, Vector3 world) in axes)
+        {
+            // the up axis can't be the aim axis or its opposite
+            if (exclude.HasValue && SameLine(axis, exclude.Value))
+            {
+                continue;
+            }
+            float dot = Vector3.Dot(world, direction);
+            if (dot > bestDot)
+            {
+                bestDot = dot;
+                best = axis;
+            }
+        }
+        return best;
+    }
+
+    static bool SameLine(MultiAimConstraintData.Axis a, MultiAimConstraintData.Axis b)
+    {
+        return a.ToString().TrimEnd('_', 'N', 'E', 'G') == b.ToString().TrimEnd('_', 'N', 'E', 'G');
     }
 }

@@ -19,6 +19,9 @@ public static class ViewmodelAnimatorSetup
     // Seconds for the alert pose to fade back to the relaxed Idle/Walk
     const float AlertFadeOut = 0.25f;
 
+    // Frames cut from the start of the Fire clip: in Pistol_Fire the kick peaks on frame 3
+    const float FireSkipFrames = 2f;
+
     static readonly string[] LoopingClips = { "Idle", "Walk", "Run", "Alert_Idle", "Alert_Walk" };
     static readonly string[] AllClips = { "Idle", "Walk", "Run", "Stop", "Alert_Idle", "Alert_Walk", "Fire", "Reload" };
 
@@ -57,6 +60,12 @@ public static class ViewmodelAnimatorSetup
             // Fire's last frame is the clean pose (frame 1 already has the slide back)
             clip.hasAdditiveReferencePose = shortName == "Fire";
             clip.additiveReferencePoseFrame = clip.lastFrame;
+            // ...and it starts right at the kick's peak (the animation builds up to it over its first frames),
+            // so the gun jumps on the very frame of the shot
+            if (shortName == "Fire")
+            {
+                clip.firstFrame = Mathf.Min(clip.firstFrame + FireSkipFrames, clip.lastFrame - 1f);
+            }
         }
         importer.clipAnimations = clips;
         importer.SaveAndReimport();
@@ -217,7 +226,8 @@ public static class ViewmodelAnimatorSetup
         machine.defaultState = empty;
 
         AnimatorStateTransition toFire = machine.AddAnyStateTransition(fire);
-        toFire.duration = 0.02f;
+        // Instant: the kick starts on the shot's frame (ViewmodelAnimator.PlayFire also jumps there directly)
+        toFire.duration = 0f;
         toFire.canTransitionToSelf = true;
         toFire.AddCondition(AnimatorConditionMode.If, 0, ViewmodelAnimator.FireParam);
 

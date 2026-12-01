@@ -98,6 +98,8 @@ public class Door : Passage, IBashable, IInteractable
     float leafHalfThickness = 0.05f;
     // Extra safety margin on top of the exact touching distance
     const float ContactMargin = 0.01f;
+    // Degrees per second the leaf has to be swinging at for shutting to sound like a slam
+    const float SlamMinSpeed = 20f;
     // Added to every shove of an enemy out of the leaf's way, so one shove clears it for a while
     const float EnemyShoveExtra = 0.15f;
     // Distance over which pushClearance fades out when getting close to the hinge
@@ -112,6 +114,8 @@ public class Door : Passage, IBashable, IInteractable
     // Fully open, so it can be walked through
     public override bool IsOpen => fullyOpen && Mathf.Abs(Mathf.Abs(currentAngle) - openAngle) < 1f;
     public bool IsClosed => targetAngle == 0f && Mathf.Abs(currentAngle) < 1f;
+    // Fully open or on its way there (nobody is closing it)
+    public bool StaysOpen => fullyOpen;
     public float Health => currentHealth;
     public float MaxHealth => maxHealth;
 
@@ -275,6 +279,11 @@ public class Door : Passage, IBashable, IInteractable
         float step = angularVelocity * Time.deltaTime;
         if (Mathf.Abs(distance) < 0.01f || (Mathf.Sign(step) == Mathf.Sign(distance) && Mathf.Abs(step) >= Mathf.Abs(distance)))
         {
+            // Shut: slams as hard as it was swinging
+            if (targetAngle == 0f && Mathf.Abs(angularVelocity) > SlamMinSpeed)
+            {
+                SoundBank.Play(Sounds.DoorSlam, transform.position + Vector3.up * 1.2f, Mathf.Clamp01(Mathf.Abs(angularVelocity) / closeSpeed));
+            }
             currentAngle = targetAngle;
             angularVelocity = 0f;
         }
@@ -483,12 +492,27 @@ public class Door : Passage, IBashable, IInteractable
     // Keeps the door open while held (enemies walking through), swinging away from the holder
     public void Hold(Component holder)
     {
-        holders.Add(holder);
         openedByEnemy = true;
         if (!fullyOpen)
         {
+            // Already open some way toward it (the player opened it): it pushes it on the way it goes instead of
+            // flipping it shut and open the other way. Not held yet, so the leaf can shove it out of its way;
+            // it holds once the door is open and it comes back to cross
+            if (OpeningToward(holder.transform.position))
+            {
+                Open(holder.transform.position, keepAjarSide: true);
+                return;
+            }
             Open(holder.transform.position, keepAjarSide: false);
         }
+        holders.Add(holder);
+    }
+
+    // The leaf is open (or opening) toward this position's side
+    bool OpeningToward(Vector3 position)
+    {
+        float side = Mathf.Abs(currentAngle) > 1f ? Mathf.Sign(currentAngle) : targetAngle != 0f ? Mathf.Sign(targetAngle) : 0f;
+        return side != 0f && side != OpenDirection(position);
     }
 
     public void Release(Component holder)
@@ -503,9 +527,10 @@ public class Door : Passage, IBashable, IInteractable
     void Open(Vector3 openerPosition, bool keepAjarSide = true)
     {
         float direction = OpenDirection(openerPosition);
-        if (keepAjarSide && currentAngle != 0f)
+        // Keep the side it's already open (or opening) to
+        if (keepAjarSide && (currentAngle != 0f || targetAngle != 0f))
         {
-            direction = Mathf.Sign(currentAngle);
+            direction = Mathf.Sign(currentAngle != 0f ? currentAngle : targetAngle);
         }
         targetAngle = openAngle * direction;
         fullyOpen = true;
@@ -835,6 +860,18 @@ public class Door : Passage, IBashable, IInteractable
     {
         if (currentBasher != basher || fullyOpen)
         {
+            return;
+        }
+        SoundBank.Play(Sounds.DoorBash, hinge.position + Vector3.up * 1.2f);
+
+        // Someone already opened it (it's ajar or opening): no more damage, the blow shoves it the rest of the way,
+        // the way it's already going (it used to break it open the other way: shut, then open toward the player)
+        if (Mathf.Abs(currentAngle) > 1f || targetAngle != 0f)
+        {
+            currentBasher = null;
+            Vector3 opener = basher is Component pusher ? pusher.transform.position : transform.position + transform.forward;
+            Open(opener, keepAjarSide: true);
+            openedByEnemy = true;
             return;
         }
 
