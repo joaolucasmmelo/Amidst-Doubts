@@ -48,12 +48,17 @@ public class PlayerHealth : MonoBehaviour, IDamageable, IHealable
     void OnDestroy()
     {
         // A dead player never carries 0 lives into the next scene (retry and main menu reset the session anyway)
-        if (!GameSession.IsSceneUnloading(gameObject) || IsDead)
+        if (GameSession.SavesOnUnload(gameObject) && !IsDead)
         {
-            return;
+            WriteTo(GameSession.Player);
         }
-        GameSession.Player.hasLives = true;
-        GameSession.Player.lives = lives;
+    }
+
+    // Also called when saving to a file, while the scene is still running
+    public void WriteTo(PlayerSave save)
+    {
+        save.hasLives = true;
+        save.lives = lives;
     }
 
     // The amount is ignored on purpose: any hit is one life

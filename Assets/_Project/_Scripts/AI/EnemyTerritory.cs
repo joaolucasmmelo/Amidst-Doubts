@@ -58,7 +58,8 @@ public class EnemyTerritory : MonoBehaviour
         }
         if (IsBlocked(home))
         {
-            Debug.LogError($"{name}: home room '{home.name}' is in Blocked Rooms", this);
+            string reason = home.IsSafeRoom ? "a safe room" : "in Blocked Rooms";
+            Debug.LogError($"{name}: home room '{home.name}' is {reason}", this);
         }
         else if (!Contains(home))
         {
@@ -66,9 +67,10 @@ public class EnemyTerritory : MonoBehaviour
         }
     }
 
+    // Blocked Rooms of this enemy, plus every safe room (blocked for all enemies)
     public bool IsBlocked(Room room)
     {
-        return room != null && blockedRooms.Contains(room);
+        return room != null && (room.IsSafeRoom || blockedRooms.Contains(room));
     }
 
     // Room under the enemy right now (null when not on any room's floor)
@@ -86,7 +88,8 @@ public class EnemyTerritory : MonoBehaviour
 
     public bool Contains(Room room)
     {
-        if (room == null || blockedRooms.Contains(room))
+        // Blocked wins over everything else, Extra Rooms included
+        if (room == null || IsBlocked(room))
         {
             return false;
         }

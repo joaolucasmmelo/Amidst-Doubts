@@ -22,7 +22,10 @@ MonoBehaviour:
   stackable: 1
   maxStack: 5
   inspectModel: {fileID: 0}
+  worldPrefab: {fileID: 0}
+  discardable: 1
   combinations:
   - with: {fileID: 11400000, guid: b5aa798330e9478fa5981adb291a2c6c, type: 2}
     result: {fileID: 11400000, guid: c1016d5c73e94ed794fb33fb36f44541, type: 2}
     resultQuantity: 1
+  id: 66fefdd7c20046f28c0b5d6628fa14fa

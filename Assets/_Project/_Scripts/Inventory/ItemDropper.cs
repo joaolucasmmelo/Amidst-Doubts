@@ -13,6 +13,8 @@ public class ItemDropper : MonoBehaviour
     [Tooltip("Keeps the item from spawning inside walls")]
     [SerializeField] LayerMask obstacleLayers = ~0;
 
+    public GameObject DefaultWorldPrefab => defaultWorldPrefab;
+
     // Spawns the world version of the item in front of the player and gives it a small toss
     public void Drop(Item item)
     {

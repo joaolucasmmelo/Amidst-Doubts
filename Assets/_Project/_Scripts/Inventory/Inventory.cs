@@ -41,11 +41,15 @@ public class Inventory : MonoBehaviour
     // Restoring happens in InventoryUI, because each item also needs its icon in the grid
     void OnDestroy()
     {
-        if (!GameSession.IsSceneUnloading(gameObject))
+        if (GameSession.SavesOnUnload(gameObject))
         {
-            return;
+            WriteTo(GameSession.Player);
         }
-        PlayerSave save = GameSession.Player;
+    }
+
+    // Also called when saving to a file, while the scene is still running
+    public void WriteTo(PlayerSave save)
+    {
         save.hasInventory = true;
         save.items.Clear();
         save.equippedIndex = -1;

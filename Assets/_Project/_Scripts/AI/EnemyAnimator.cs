@@ -46,6 +46,7 @@ public class EnemyAnimator : MonoBehaviour
     public const string BiteState = "Bite";
     static readonly int BiteHash = Animator.StringToHash(BiteState);
     static readonly int FallHash = Animator.StringToHash(FallState);
+    static readonly int CrawlHash = Animator.StringToHash(CrawlState);
     static readonly int AttackHash = Animator.StringToHash(AttackState);
     static readonly int AttackSpeedHash = Animator.StringToHash(AttackSpeedParam);
 
@@ -143,6 +144,20 @@ public class EnemyAnimator : MonoBehaviour
         animator.speed = 1f;
         animator.CrossFadeInFixedTime(FallHash, fallFadeTime, 0);
     }
+
+    // Already on the floor (restored from a save with a crippled leg): straight to the crawl, no fall
+    public void StartOnFloor()
+    {
+        if (fallen || animator == null)
+        {
+            return;
+        }
+        fallen = true;
+        // Far in the past, so IsFalling doesn't count the first frames as falling
+        fallTime = -100f;
+        animator.Play(CrawlHash, 0, 0f);
+    }
+
     // Smoothed real speed in m/s (teleports ignored)
     public float Speed => speed;
 

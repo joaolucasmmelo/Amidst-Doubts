@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 // Screen-space prompt that follows the aimed object:
 //
-//      [E]  Item name
+//      [E]  Item name        (doors and puzzles: just [E])
 //       v
 //    (object)
 //
@@ -71,8 +71,8 @@ public class InteractionPromptUI : MonoBehaviour
         {
             return;
         }
-        // The target was destroyed (e.g. picked up) or a menu froze the game
-        if (targetComponent == null || Time.timeScale == 0f)
+        // The target was destroyed (e.g. picked up), a menu froze the game, or interacting would do nothing now
+        if (targetComponent == null || Time.timeScale == 0f || !target.PromptVisible)
         {
             root.gameObject.SetActive(false);
             if (targetComponent == null)
@@ -107,8 +107,8 @@ public class InteractionPromptUI : MonoBehaviour
         {
             return;
         }
-        // The name needs to be closer than the key
-        bool showLabel = distance <= labelDistance;
+        // The name needs to be closer than the key. Targets without a name (doors, puzzles) show only the key
+        bool showLabel = distance <= labelDistance && !string.IsNullOrEmpty(labelText.text);
         if (labelText.gameObject.activeSelf != showLabel)
         {
             labelText.gameObject.SetActive(showLabel);

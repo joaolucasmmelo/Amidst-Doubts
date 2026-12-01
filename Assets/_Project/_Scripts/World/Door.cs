@@ -11,7 +11,7 @@ using UnityEngine.Serialization;
 // Doors forced or held open by enemies close by themselves; player-opened ones only with autoClose.
 // When closed it stays locked for enemies: they bash it until its health runs out,
 // which forces it open. It never breaks, and its health is restored once it closes again
-public class Door : Passage, IBashable, IInteractable
+public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
 {
     [Header("Movement")]
     [SerializeField] Transform hinge;
@@ -46,6 +46,11 @@ public class Door : Passage, IBashable, IInteractable
     [SerializeField] float pushSoftness = 0.1f;
     [Tooltip("Seconds the player takes to get back to full speed after the push ends")]
     [SerializeField] float pushSlowdownRecovery = 0.5f;
+
+    [Header("Interaction prompt")]
+    [Tooltip("Optional: where the prompt's arrowhead points (e.g. a point on the handle, child of the leaf so it swings with it). " +
+             "If empty, the center of the leaf")]
+    [SerializeField] Transform promptPoint;
 
     [Header("Health")]
     [Tooltip("Bash damage needed to force the door open")]
@@ -96,6 +101,45 @@ public class Door : Passage, IBashable, IInteractable
     public bool IsClosed => targetAngle == 0f && Mathf.Abs(currentAngle) < 1f;
     public float Health => currentHealth;
     public float MaxHealth => maxHealth;
+
+    // ---------- Interaction prompt: only the key, without a name ----------
+
+    public string PromptLabel => null;
+
+    // Follows the leaf, so it stays on the door while it swings
+    public Vector3 PromptAnchor
+    {
+        get
+        {
+            if (promptPoint != null)
+            {
+                return promptPoint.position;
+            }
+            foreach (Collider leaf in hinge.GetComponentsInChildren<Collider>())
+            {
+                if (!leaf.isTrigger)
+                {
+                    return leaf.bounds.center;
+                }
+            }
+            return hinge.position;
+        }
+    }
+
+    // Same conditions as Interact, so the key only shows when pressing it would do something
+    public bool PromptVisible
+    {
+        get
+        {
+            if (!playerCanOpen || player == null || occupants.Count == 0)
+            {
+                return false;
+            }
+            Vector3 offset = player.position - transform.position;
+            offset.y = 0f;
+            return offset.magnitude <= interactDistance;
+        }
+    }
 
     protected override void Awake()
     {

@@ -85,13 +85,24 @@ public class InventoryUI : MonoBehaviour
     PuzzleObject activePuzzle;
     public bool InPuzzleMode => activePuzzle != null;
 
+    // Item box mode: the box's list beside the grid. Built at runtime, the first time a box is opened
+    ItemBoxPanel boxPanel;
+    bool inBoxMode;
+    // The selection is on the box's list instead of the grid
+    bool boxFocused;
+    // The held item came out of the box: cancelling puts it back there
+    bool heldFromBox;
+    Vector2 normalGridAnchorMin, normalGridAnchorMax;
+    Vector2 normalInfoAnchorMin, normalInfoAnchorMax;
+    public bool InBoxMode => inBoxMode;
+
     Item combineSource;
     float messageTimer;
 
     InventoryState? hintsState;
 
     Item menuItem;
-    Item shownItem;
+    ItemData shownData;
     int cursorX;
     int cursorY;
 
@@ -210,8 +221,9 @@ public class InventoryUI : MonoBehaviour
     // Toggles the inventory when the inventory action is pressed
     void Update()
     {
-        // The pause menu shares the navigation/confirm/cancel actions, so the inventory ignores input while paused
-        if (PauseMenu.BlocksInput)
+        // The pause menu and the save screen share the navigation/confirm/cancel actions,
+        // so the inventory ignores input while either is open
+        if (PauseMenu.BlocksInput || SaveMenu.BlocksInput)
         {
             return;
         }
@@ -244,6 +256,9 @@ public class InventoryUI : MonoBehaviour
                     break;
                 case InventoryState.Inspecting:
                     break;
+                case InventoryState.Browsing when inBoxMode:
+                    NavigateBoxMode(step);
+                    break;
                 default:
                     MoveCursor(step);
                     break;
@@ -263,7 +278,14 @@ public class InventoryUI : MonoBehaviour
             switch (state)
             {
                 case InventoryState.Browsing:
-                    OpenActionMenu();
+                    if (boxFocused)
+                    {
+                        TakeFromBox();
+                    }
+                    else
+                    {
+                        OpenActionMenu();
+                    }
                     break;
                 case InventoryState.Menu:
                     ExecuteSelectedAction();
@@ -297,9 +319,9 @@ public class InventoryUI : MonoBehaviour
             {
                 StopCombining();
             }
-            else if (InPuzzleMode)
+            else if (InPuzzleMode || inBoxMode)
             {
-                // Browsing in puzzle mode: cancel leaves the puzzle
+                // Browsing in puzzle or box mode: cancel leaves the puzzle or the box
                 SetOpen(false);
                 return;
             }
@@ -350,12 +372,22 @@ public class InventoryUI : MonoBehaviour
                     Hint(cancel, "Cancel"));
                 break;
             default:
+                if (boxFocused)
+                {
+                    controlHintsText.text = JoinHints(
+                        Hint(navigateLabel, "Select"),
+                        Hint(confirm, "Take"),
+                        Hint(cancel, "Close"));
+                    break;
+                }
                 controlHintsText.text = JoinHints(
                     Hint(navigateLabel, "Navigate"),
                     Hint(confirm, "Actions"),
                     InPuzzleMode
                         ? Hint(cancel, "Back")
-                        : Hint(GetKeyLabel(inventoryAction.action), "Close"));
+                        : inBoxMode
+                            ? Hint(cancel, "Close")
+                            : Hint(GetKeyLabel(inventoryAction.action), "Close"));
                 break;
         }
     }
@@ -398,17 +430,32 @@ public class InventoryUI : MonoBehaviour
             ? label
             : InputControlPath.ToHumanReadableString(path, InputControlPath.HumanReadableStringOptions.OmitDevice);
     }
-    // Updates the info panel with the item under the cursor or the held item, if any
+
+    // Updates the info panel with the held item, the selected line of the box, or the item under the cursor
     void UpdateInfoPanel()
     {
-        Item target = state == InventoryState.Holding ? heldItem : inventory.GetItemAt(cursorX, cursorY);
+        ItemData target;
+        if (state == InventoryState.Holding)
+        {
+            target = heldItem.ItemData;
+        }
+        else if (boxFocused)
+        {
+            ItemBoxEntry entry = boxPanel.Selected;
+            target = entry != null ? entry.data : null;
+        }
+        else
+        {
+            Item item = inventory.GetItemAt(cursorX, cursorY);
+            target = item != null ? item.ItemData : null;
+        }
 
-        if(target == shownItem)
+        if (target == shownData)
         {
             return;
         }
-        shownItem = target;
-        infoPanel.SetItem(target != null ? target.ItemData : null);
+        shownData = target;
+        infoPanel.SetItem(target);
     }
 
     // Opens or closes the inventory, pausing the game and freeing the cursor while it is open
@@ -445,6 +492,7 @@ public class InventoryUI : MonoBehaviour
             }
             HideMessage();
             EndPuzzleMode();
+            EndBoxMode();
         }
 
         OnOpenChanged?.Invoke(open);
@@ -639,6 +687,11 @@ public class InventoryUI : MonoBehaviour
                 actions[index] = ItemAction.Unequip;
             }
         }
+        if (inBoxMode)
+        {
+            // First, since storing is why the box was opened
+            actions.Insert(0, ItemAction.Store);
+        }
 
         menuItem = item;
         state = InventoryState.Menu;
@@ -689,6 +742,9 @@ public class InventoryUI : MonoBehaviour
                 break;
             case ItemAction.Discard:
                 DiscardItem(item);
+                break;
+            case ItemAction.Store:
+                StoreInBox(item);
                 break;
             default:
                 Debug.Log($"Action {action} executed on item {item.itemName}");
@@ -769,13 +825,21 @@ public class InventoryUI : MonoBehaviour
 
         heldItem = null;
         heldItemUI = null;
+        heldFromBox = false;
         state = InventoryState.Browsing;
     }
     // Leaves the Holding state: resets the item's look and brings the cursor back on top of it
     void CancelHolding()
     {
-        if (heldFromWorld)
+        // Not placed yet: a world item stays on the floor, a box item goes back into the box
+        if (heldFromWorld || heldFromBox)
         {
+            bool backToBox = heldFromBox;
+            ItemData data = heldItem.ItemData;
+            if (backToBox)
+            {
+                GameSession.ItemBox.Add(data, heldItem.quantity);
+            }
             if (heldItem.isRotated)
             {
                 heldItem.Rotate();
@@ -785,12 +849,20 @@ public class InventoryUI : MonoBehaviour
 
             pendingWorldObject = null;
             heldFromWorld = false;
+            heldFromBox = false;
             heldItem = null;
             heldItemUI = null;
-            
+
             cursorFrame.gameObject.SetActive(true);
             UpdateCursorVisual();
             state = InventoryState.Browsing;
+
+            if (backToBox && inBoxMode)
+            {
+                RefreshBox();
+                boxPanel.Select(data);
+                SetBoxFocus(true);
+            }
             return;
         }
         if(heldItem.isRotated != originRotated)
@@ -939,11 +1011,9 @@ public class InventoryUI : MonoBehaviour
             itemsUI.Remove(item);
             Destroy(itemUI.gameObject);
         }
-        if (shownItem == item)
-        {
-            shownItem = null;
-            infoPanel.SetItem(null);
-        }
+        // Shown again by the next UpdateInfoPanel if another stack of the same item is still under the cursor
+        shownData = null;
+        infoPanel.SetItem(null);
     }
 
     // Updates the equipped badge of all item UIs when the equipped item changes
@@ -1008,6 +1078,7 @@ public class InventoryUI : MonoBehaviour
         }
         heldItem = null;
         heldItemUI = null;
+        heldFromBox = false;
         cursorFrame.gameObject.SetActive(true);
         state = InventoryState.Browsing;
     }
@@ -1101,6 +1172,162 @@ public class InventoryUI : MonoBehaviour
             return;
         }
         ShowMessage($"{itemName} used.");
+    }
+
+    // ---------- Item box mode ----------
+
+    // Opens the inventory beside the item box list. Every box shows the same contents (GameSession.ItemBox)
+    public void OpenForItemBox()
+    {
+        if (IsOpen)
+        {
+            return;
+        }
+        if (boxPanel == null)
+        {
+            boxPanel = ItemBoxPanel.Create(inventoryPanel.transform);
+            // Right after the grid, so the inspect panel, the action menu and messages stay on top of it
+            boxPanel.transform.SetSiblingIndex(gridArea.GetSiblingIndex() + 1);
+        }
+        inBoxMode = true;
+        ApplyBoxLayout(true);
+        boxPanel.gameObject.SetActive(true);
+        RefreshBox();
+        SetBoxFocus(false);
+        hintsState = null;
+        SetOpen(true);
+    }
+
+    // Called whenever the inventory closes
+    void EndBoxMode()
+    {
+        if (!inBoxMode)
+        {
+            return;
+        }
+        inBoxMode = false;
+        boxFocused = false;
+        boxPanel.gameObject.SetActive(false);
+        ApplyBoxLayout(false);
+        cursorFrame.gameObject.SetActive(true);
+        hintsState = null;
+    }
+
+    // Box mode: grid on the left, box list on the right with the item info under it.
+    // Leaving restores the anchors the prefab was authored with
+    void ApplyBoxLayout(bool box)
+    {
+        RectTransform info = (RectTransform)infoPanel.transform;
+        if (!box)
+        {
+            gridArea.anchorMin = normalGridAnchorMin;
+            gridArea.anchorMax = normalGridAnchorMax;
+            info.anchorMin = normalInfoAnchorMin;
+            info.anchorMax = normalInfoAnchorMax;
+            return;
+        }
+        normalGridAnchorMin = gridArea.anchorMin;
+        normalGridAnchorMax = gridArea.anchorMax;
+        normalInfoAnchorMin = info.anchorMin;
+        normalInfoAnchorMax = info.anchorMax;
+
+        gridArea.anchorMin = new Vector2(0.03f, 0.1f);
+        gridArea.anchorMax = new Vector2(0.55f, 0.95f);
+        boxPanel.RectTransform.anchorMin = new Vector2(0.58f, 0.40f);
+        boxPanel.RectTransform.anchorMax = new Vector2(0.97f, 0.95f);
+        boxPanel.RectTransform.offsetMin = Vector2.zero;
+        boxPanel.RectTransform.offsetMax = Vector2.zero;
+        info.anchorMin = new Vector2(0.58f, 0.1f);
+        info.anchorMax = new Vector2(0.97f, 0.37f);
+    }
+
+    void RefreshBox()
+    {
+        if (boxPanel != null)
+        {
+            boxPanel.Refresh(GameSession.ItemBox.Entries);
+        }
+    }
+
+    // Moves the selection between the grid and the box list
+    void SetBoxFocus(bool focused)
+    {
+        boxFocused = focused;
+        boxPanel.SetFocused(focused);
+        cursorFrame.gameObject.SetActive(!focused);
+        if (!focused)
+        {
+            UpdateCursorVisual();
+        }
+        hintsState = null;
+    }
+
+    // Browsing in box mode: right from the grid's last column goes to the list, left from the list comes back
+    void NavigateBoxMode(Vector2Int step)
+    {
+        if (boxFocused)
+        {
+            if (step.x < 0)
+            {
+                SetBoxFocus(false);
+            }
+            else if (step.y != 0)
+            {
+                boxPanel.MoveSelection(step.y);
+            }
+            return;
+        }
+        if (step.x > 0 && cursorX >= inventory.Width - 1)
+        {
+            SetBoxFocus(true);
+            return;
+        }
+        MoveCursor(step);
+    }
+
+    // Moves the whole stack into the box (an equipped weapon is unequipped)
+    void StoreInBox(Item item)
+    {
+        ItemData data = item.ItemData;
+        int quantity = item.quantity;
+        RemoveItem(item);
+        GameSession.ItemBox.Add(data, quantity);
+        RefreshBox();
+        boxPanel.Select(data);
+        ShowMessage($"Stored {data.ItemName}.");
+    }
+
+    // Takes one stack (at most a full stack) out of the selected line. It joins the stacks already carried
+    // when it fits in them; otherwise it is held in the grid to be placed, like an item picked up from the floor
+    void TakeFromBox()
+    {
+        ItemBoxEntry entry = boxPanel.Selected;
+        if (entry == null)
+        {
+            return;
+        }
+        ItemData data = entry.data;
+        // The constructor caps the quantity at the item's max stack
+        Item item = new Item(data, entry.quantity);
+        GameSession.ItemBox.Remove(data, item.quantity);
+
+        if (inventory.TryMergeIntoStacks(item))
+        {
+            RefreshAllQuantities();
+            RefreshBox();
+            ShowMessage($"Took {data.ItemName}.");
+            return;
+        }
+        RefreshBox();
+
+        SetBoxFocus(false);
+        heldFromBox = true;
+        if (!inventory.TryFindFreeSpot(item, out int x, out int y))
+        {
+            x = 0;
+            y = 0;
+        }
+        StartHolding(item, CreateItemUI(item), x, y);
     }
 
     // ---------- Combination ----------

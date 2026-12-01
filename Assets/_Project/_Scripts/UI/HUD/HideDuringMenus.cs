@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-// Hides HUD graphics (the crosshair) while the inventory, the pause menu or the game over screen is up.
+// Hides HUD graphics (the crosshair) while the inventory, the pause menu, the save menu or the game over screen is up.
 // Only the graphics are turned off, so this component keeps running and shows them again afterwards
 public class HideDuringMenus : MonoBehaviour
 {
@@ -23,7 +23,7 @@ public class HideDuringMenus : MonoBehaviour
             searched = true;
             inventoryUI = FindFirstObjectByType<InventoryUI>(FindObjectsInactive.Include);
         }
-        bool hide = PauseMenu.IsPaused || PlayerHealth.PlayerIsDead || (inventoryUI != null && inventoryUI.IsOpen);
+        bool hide = PauseMenu.IsPaused || SaveMenu.IsOpen || PlayerHealth.PlayerIsDead || (inventoryUI != null && inventoryUI.IsOpen);
         if (hide == hidden)
         {
             return;

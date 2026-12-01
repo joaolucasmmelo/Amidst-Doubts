@@ -37,6 +37,11 @@ public class ItemData : ScriptableObject
     // Recipes only need to be listed on one of the two items
     [SerializeField] List<ItemCombination> combinations = new List<ItemCombination>();
 
+    [Header("Save")]
+    [Tooltip("Generated automatically (the asset's GUID). Save files store items by this id")]
+    [SerializeField] string id;
+
+    public string Id => id;
     public bool Stackable => stackable;
 
     public int MaxStack => stackable ? maxStack : 1;
@@ -82,6 +87,29 @@ public class ItemData : ScriptableObject
         combination = a.FindCombination(b) ?? b.FindCombination(a);
         return combination != null;
     }
+
+#if UNITY_EDITOR
+    // Keeps the id equal to the asset's GUID: a duplicated asset gets a new GUID, so a new id
+    void OnValidate()
+    {
+        string path = UnityEditor.AssetDatabase.GetAssetPath(this);
+        if (!string.IsNullOrEmpty(path) && EditorAssignId(UnityEditor.AssetDatabase.AssetPathToGUID(path)))
+        {
+            UnityEditor.EditorUtility.SetDirty(this);
+        }
+    }
+
+    // Returns true when the id changed (the caller marks the asset dirty)
+    public bool EditorAssignId(string guid)
+    {
+        if (string.IsNullOrEmpty(guid) || id == guid)
+        {
+            return false;
+        }
+        id = guid;
+        return true;
+    }
+#endif
 
     ItemCombination FindCombination(ItemData other)
     {

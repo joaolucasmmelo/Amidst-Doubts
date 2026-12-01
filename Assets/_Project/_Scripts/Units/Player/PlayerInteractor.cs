@@ -59,6 +59,11 @@ public class PlayerInteractor : MonoBehaviour
         // Looked up every frame, so the prompt shows what the press would interact with
         SetTarget(FindTarget());
 
+        // No interacting from behind a menu (the save screen keeps the interactor running)
+        if (PauseMenu.BlocksInput || SaveMenu.BlocksInput)
+        {
+            return;
+        }
         if (currentTarget != null && interactAction != null && interactAction.action.WasPressedThisFrame())
         {
             currentTarget.Interact();
@@ -71,7 +76,9 @@ public class PlayerInteractor : MonoBehaviour
         // Create a ray from the interactor source position in the forward direction
         Ray r = new Ray(interactorSource.position, interactorSource.forward);
         // Perform a raycast to check for interactable objects within the specified range
-        if (Physics.Raycast(r, out RaycastHit hitInfo, interactRange))
+        // Triggers are ignored: they are invisible areas (a door's detection zone, enemy hitboxes) that
+        // would otherwise catch the ray before the object being looked at. Doors are still hit through their leaf
+        if (Physics.Raycast(r, out RaycastHit hitInfo, interactRange, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
         {
             // Searches parents too, so child colliders (e.g. a door leaf) reach the interactable on the root
             return hitInfo.collider.GetComponentInParent<IInteractable>();
@@ -94,7 +101,7 @@ public class PlayerInteractor : MonoBehaviour
         {
             return;
         }
-        // Only interactables that describe a prompt show one (items, for now)
+        // Only interactables that describe a prompt show one (items, doors, puzzles)
         string key = interactAction != null ? InventoryUI.GetKeyLabel(interactAction.action) : "E";
         prompt.Show(target as IInteractionPrompt, key);
     }

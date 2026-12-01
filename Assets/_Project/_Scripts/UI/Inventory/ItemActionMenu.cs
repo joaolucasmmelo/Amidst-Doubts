@@ -137,6 +137,7 @@ public class ItemActionMenu : MonoBehaviour
             case ItemAction.Unequip: return "Unequip";
             case ItemAction.Combine: return "Combine";
             case ItemAction.Discard: return "Discard";
+            case ItemAction.Store: return "Store";
             default: return action.ToString();
         }
     }

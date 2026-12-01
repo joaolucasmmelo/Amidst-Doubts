@@ -148,6 +148,17 @@ public class EnemyBody : MonoBehaviour
         }
     }
 
+    // Crippled arms hang dead right away instead of blending in (enemy restored from a save)
+    public void SnapDeadArms()
+    {
+        if (health == null)
+        {
+            return;
+        }
+        leftDead = health.IsCrippled(BodyPart.LeftArm) ? 1f : 0f;
+        rightDead = health.IsCrippled(BodyPart.RightArm) ? 1f : 0f;
+    }
+
     // Hands the body back to the animation for good (fallen and crawling): body rig off
     public void Release()
     {
