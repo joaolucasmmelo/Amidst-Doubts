@@ -386,6 +386,20 @@ public static class PropsBuilder
     // Camera yaw that looks straight at the faces using the given texture area (a label), or null if none do
     static float? LabelYaw(GameObject visual, Rect uvArea)
     {
+        Vector3? facing = LabelFacing(visual, uvArea);
+        if (!facing.HasValue)
+        {
+            Debug.LogWarning($"[Props] Label of {visual.name} not found on the texture: its icon uses the automatic angle.");
+            return null;
+        }
+        // The camera looks against the label's facing
+        Vector3 look = -facing.Value;
+        return Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg;
+    }
+
+    // Horizontal direction the faces using the given texture area point to (in the object's root space)
+    static Vector3? LabelFacing(GameObject visual, Rect uvArea)
+    {
         Vector3 sum = Vector3.zero;
         foreach (MeshFilter filter in visual.GetComponentsInChildren<MeshFilter>())
         {
@@ -416,14 +430,7 @@ public static class PropsBuilder
             }
         }
         sum.y = 0f;
-        if (sum.sqrMagnitude < 1e-12f)
-        {
-            Debug.LogWarning($"[Props] Label of {visual.name} not found on the texture: its icon uses the automatic angle.");
-            return null;
-        }
-        // The camera looks against the label's facing
-        Vector3 look = -sum.normalized;
-        return Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg;
+        return sum.sqrMagnitude < 1e-12f ? (Vector3?)null : sum.normalized;
     }
 
     // ---------------------------------------------------------------- item visuals and pickups
@@ -886,7 +893,8 @@ public static class PropsBuilder
         GameObject herbVisual = BuildSimpleVisual("GreenHerb", HerbPotModel, "herbpot", m, HerbPotHeight, byHeight: true);
         GameObject mixVisual = BuildSimpleVisual("MixedHerbs_GG", HerbMixModel, "herbmix", m, HerbMixLength, byHeight: false);
         GameObject strongVisual = BuildSimpleVisual("MixedHerbs_GGG", HerbMixModel, "herbmixstrong", m, HerbMixLength, byHeight: false);
-        GameObject serumVisual = BuildSimpleVisual("Serum", SerumModel, "serum", m, SerumHeight, byHeight: true, keepPart: "bottle");
+        // Label toward -Z: facing the camera when held up to drink, and the reader in the world
+        GameObject serumVisual = BuildSimpleVisual("Serum", SerumModel, "serum", m, SerumHeight, byHeight: true, keepPart: "bottle", faceLabel: SerumLabelUV);
 
         ItemData herb = LoadOrCreateItem("GreenHerb");
         ItemData mix = LoadOrCreateItem("MixedHerbs_GG");
@@ -910,13 +918,21 @@ public static class PropsBuilder
 
     // Model standing on its bottom center at real size; 'keepPart' keeps only the parts whose name contains it
     static GameObject BuildSimpleVisual(string name, string modelPath, string model, Dictionary<string, Material> m,
-        float size, bool byHeight, string keepPart = null)
+        float size, bool byHeight, string keepPart = null, Rect? faceLabel = null)
     {
         GameObject root = new GameObject(name);
         GameObject instance = SpawnModel(modelPath, root.transform, "Model");
         if (keepPart != null)
         {
             StripParts(instance, name => !name.Contains(keepPart));
+        }
+        // Turns it so the label faces -Z
+        Vector3? facing = faceLabel.HasValue ? LabelFacing(root, faceLabel.Value) : null;
+        if (facing.HasValue)
+        {
+            // Around the vertical only (FromToRotation could flip it upside down when the label faces exactly +Z)
+            float yaw = Vector3.SignedAngle(facing.Value, Vector3.back, Vector3.up);
+            instance.transform.rotation = Quaternion.Euler(0f, yaw, 0f) * instance.transform.rotation;
         }
         AssignMaterials(instance, m, model);
         if (byHeight)
