@@ -21,6 +21,7 @@ public class ItemInspectPanel : MonoBehaviour
         iconImage.sprite = data.Icon;
         nameText.text = data.ItemName;
         descriptionText.text = data.Description;
+        ItemTextFit.Apply(nameText, descriptionText);
         gameObject.SetActive(true);
     }
     public void Hide()

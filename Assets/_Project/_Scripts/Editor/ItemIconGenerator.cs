@@ -33,6 +33,25 @@ public static class ItemIconGenerator
     [MenuItem("Assets/Amidst Doubts/Generate Item Icon", true)]
     static bool GenerateSelectedValidate() => Selection.objects.OfType<ItemData>().Any();
 
+    // Used by other tools after they change an item's model
+    public static void GenerateIcons(params ItemData[] items) => Generate(items.Where(item => item != null), overwrite: true);
+
+    // Fixed camera yaw (degrees) per item, for items whose best side must face the camera (e.g. a label)
+    static readonly Dictionary<ItemData, float> fixedYaw = new Dictionary<ItemData, float>();
+
+    public static void SetFixedYaw(ItemData item, float yaw)
+    {
+        if (item != null) fixedYaw[item] = yaw;
+    }
+
+    // Extra zoom per item (1 = fit the whole model), for models whose edges are mostly empty
+    static readonly Dictionary<ItemData, float> zoom = new Dictionary<ItemData, float>();
+
+    public static void SetZoom(ItemData item, float factor)
+    {
+        if (item != null) zoom[item] = Mathf.Max(0.1f, factor);
+    }
+
     static IEnumerable<ItemData> AllItems()
     {
         return AssetDatabase.FindAssets("t:ItemData")
@@ -68,7 +87,8 @@ public static class ItemIconGenerator
                 continue;
             }
 
-            Texture2D picture = Render(model, item.Width, item.Height);
+            Texture2D picture = Render(model, item.Width, item.Height, fixedYaw.TryGetValue(item, out float yaw) ? yaw : (float?)null,
+                zoom.TryGetValue(item, out float factor) ? factor : 1f);
             if (picture == null)
             {
                 Debug.LogWarning($"[Icons] {item.name}: the model has no renderers, skipped.", item);
@@ -89,7 +109,7 @@ public static class ItemIconGenerator
         Debug.Log($"[Icons] {made} item icon(s) generated in {IconsFolder}.");
     }
 
-    static Texture2D Render(GameObject prefab, int cellsX, int cellsY)
+    static Texture2D Render(GameObject prefab, int cellsX, int cellsY, float? fixedYawDegrees = null, float zoomFactor = 1f)
     {
         int width = PixelsPerCell * Mathf.Max(1, cellsX);
         int height = PixelsPerCell * Mathf.Max(1, cellsY);
@@ -115,7 +135,11 @@ public static class ItemIconGenerator
             Vector2 bestOffset = Vector2.zero;
             for (int yaw = 0; yaw < 360; yaw += 15)
             {
-                Quaternion rotation = Quaternion.Euler(Pitch, yaw, 0f);
+                if (fixedYawDegrees.HasValue && yaw > 0)
+                {
+                    break;
+                }
+                Quaternion rotation = Quaternion.Euler(Pitch, fixedYawDegrees ?? yaw, 0f);
                 Project(points, center, rotation, out Vector2 size, out Vector2 offset);
                 float fill = Mathf.Min(aspect / Mathf.Max(size.x, 0.0001f), 1f / Mathf.Max(size.y, 0.0001f));
                 float score = fill * (1f + 0.15f * Mathf.Abs(Mathf.Sin(2f * yaw * Mathf.Deg2Rad)));
@@ -130,7 +154,7 @@ public static class ItemIconGenerator
 
             Camera camera = preview.camera;
             camera.orthographic = true;
-            camera.orthographicSize = Mathf.Max(bestSize.y * 0.5f, bestSize.x * 0.5f / aspect) * Padding;
+            camera.orthographicSize = Mathf.Max(bestSize.y * 0.5f, bestSize.x * 0.5f / aspect) * Padding / zoomFactor;
             float depth = points.Max(p => (p - center).magnitude) * 2f + 1f;
             camera.nearClipPlane = 0.01f;
             camera.farClipPlane = depth * 2f;
@@ -218,7 +242,20 @@ public static class ItemIconGenerator
     }
 
     // Corners of the renderer's local bounds in world space (tighter than the world AABB for rotated parts)
+    // Points used to frame the model: its actual vertices (a sparse plant fills its icon instead of its
+    // bounding box), or the box corners for renderers without a readable mesh
     static IEnumerable<Vector3> Corners(Renderer renderer)
+    {
+        MeshFilter filter = renderer.GetComponent<MeshFilter>();
+        if (filter != null && filter.sharedMesh != null && filter.sharedMesh.vertexCount > 0)
+        {
+            Transform owner = renderer.transform;
+            return filter.sharedMesh.vertices.Select(v => owner.TransformPoint(v));
+        }
+        return BoxCorners(renderer);
+    }
+
+    static IEnumerable<Vector3> BoxCorners(Renderer renderer)
     {
         Bounds b = renderer.localBounds;
         Transform t = renderer.transform;

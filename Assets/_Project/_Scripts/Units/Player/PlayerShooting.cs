@@ -115,7 +115,7 @@ public class PlayerShooting : MonoBehaviour
     // Shoots if the game is not paused, not reloading, the fire rate allows it and there is ammo
     void TryShoot()
     {
-        if (Time.timeScale == 0f || isReloading || Time.time < nextFireTime)
+        if (Time.timeScale == 0f || isReloading || Time.time < nextFireTime || DrinkAnimation.IsPlaying)
         {
             return;
         }
@@ -220,7 +220,7 @@ public class PlayerShooting : MonoBehaviour
     {
         // A menu is open (game paused, or this component turned off by it): R belongs to the menu
         // (rotating an item in the inventory), not to the gun. PlayerInput still calls OnReload then
-        if (Time.timeScale == 0f || !isActiveAndEnabled)
+        if (Time.timeScale == 0f || !isActiveAndEnabled || DrinkAnimation.IsPlaying)
         {
             return;
         }

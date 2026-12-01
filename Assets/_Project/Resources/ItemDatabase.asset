@@ -14,10 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ItemDatabase
   items:
   - {fileID: 11400000, guid: 03d0f0cb6e40db34b9e13973d19a9f3a, type: 2}
+  - {fileID: 11400000, guid: 2a1bbd9ee396c1497af3e443c08971ca, type: 2}
+  - {fileID: 11400000, guid: 2e528ed7ab061aa6cbc1083445f1aec4, type: 2}
   - {fileID: 11400000, guid: 46035eacb57d241409605df941744d66, type: 2}
   - {fileID: 11400000, guid: 657b49ed6d2ee194dbcbc3d67a2b2bfe, type: 2}
   - {fileID: 11400000, guid: 66fefdd7c20046f28c0b5d6628fa14fa, type: 2}
   - {fileID: 11400000, guid: 7265de250bf04b77a14465bd992fafbc, type: 2}
+  - {fileID: 11400000, guid: 87e1a78387552f403bc5576cf7625948, type: 2}
   - {fileID: 11400000, guid: 9a516ac44159ed241bb290c6f1919358, type: 2}
   - {fileID: 11400000, guid: b5aa798330e9478fa5981adb291a2c6c, type: 2}
   - {fileID: 11400000, guid: c1016d5c73e94ed794fb33fb36f44541, type: 2}

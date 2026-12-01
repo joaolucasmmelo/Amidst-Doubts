@@ -1,0 +1,16 @@
+newmtl Material
+Kd 1.0000 1.0000 1.0000
+map_Kd Ammo9mm_tex0.jpg
+
+newmtl Material.001
+Kd 0.8000 0.8000 0.8000
+
+newmtl Material.007
+Kd 0.0000 0.0000 0.0000
+
+newmtl Material.005
+Kd 0.8000 0.5354 0.0000
+
+newmtl Material.006
+Kd 0.8000 0.0940 0.0382
+

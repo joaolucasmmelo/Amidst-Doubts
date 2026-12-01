@@ -23,6 +23,8 @@ public class ItemData : ScriptableObject
     [SerializeField, Min(1)] int height = 1;
 
     [SerializeField] ItemEffect useEffect;
+    [Tooltip("Using it closes the inventory and plays the first-person drinking animation with the Inspect Model; the effect lands mid-sip")]
+    [SerializeField] bool drinkOnUse;
     [SerializeField] bool stackable;
     [SerializeField, Min(2)] int maxStack = 10;
     [SerializeField] GameObject inspectModel;
@@ -54,6 +56,7 @@ public class ItemData : ScriptableObject
     public int Height => height;
 
     public ItemEffect UseEffect => useEffect;
+    public bool DrinkOnUse => drinkOnUse;
     public GameObject InspectModel => inspectModel;
     public GameObject WorldPrefab => worldPrefab;
     public bool Discardable => discardable;

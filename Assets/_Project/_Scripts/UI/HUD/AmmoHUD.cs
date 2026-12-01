@@ -39,6 +39,22 @@ public class AmmoHUD : MonoBehaviour
         {
             shooting = FindFirstObjectByType<PlayerShooting>();
         }
+        ApplyGameFont();
+    }
+
+    // Same font as the inventory and menus (with its drop shadow, it reads over any background)
+    void ApplyGameFont()
+    {
+        InventoryStyle style = FindFirstObjectByType<InventoryStyle>(FindObjectsInactive.Include);
+        if (style == null || style.font == null || ammoText == null)
+        {
+            return;
+        }
+        ammoText.font = style.font;
+        if (style.shadowedFontMaterial != null)
+        {
+            ammoText.fontSharedMaterial = style.shadowedFontMaterial;
+        }
     }
 
     void LateUpdate()

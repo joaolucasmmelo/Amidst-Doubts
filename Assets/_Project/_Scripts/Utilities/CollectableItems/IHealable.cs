@@ -5,4 +5,7 @@ using UnityEngine;
 public interface IHealable
 {
     bool TryHeal(float amount);
+
+    // True when healing would do something now (not dead, not at full health)
+    bool CanHeal { get; }
 }
