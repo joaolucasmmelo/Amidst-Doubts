@@ -14,5 +14,6 @@ public class ItemInfoPanel : MonoBehaviour
     {
         nameText.text = data != null ? data.ItemName : string.Empty;
         descriptionText.text = data != null ? data.Description : string.Empty;
+        ItemTextFit.Apply(nameText, descriptionText);
     }
 }

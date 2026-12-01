@@ -9,14 +9,22 @@ public class HealEffect : ItemEffect
     [Tooltip("Lives restored")]
     [SerializeField, Min(1)] int amount = 1;
 
+    public override bool CanApply(GameObject user)
+    {
+        IHealable healable = Find(user);
+        return healable != null && healable.CanHeal;
+    }
+
+    // The user may be the player root or one of its children
+    static IHealable Find(GameObject user)
+    {
+        IHealable healable = user.GetComponentInChildren<IHealable>();
+        return healable ?? user.GetComponentInParent<IHealable>();
+    }
+
     public override bool Apply(GameObject user)
     {
-        // The user may be the player root or one of its children
-        IHealable healable = user.GetComponentInChildren<IHealable>();
-        if (healable == null)
-        {
-            healable = user.GetComponentInParent<IHealable>();
-        }
+        IHealable healable = Find(user);
         if (healable == null)
         {
             Debug.LogWarning($"{user.name} não tem nenhum componente que implemente IHealable.");

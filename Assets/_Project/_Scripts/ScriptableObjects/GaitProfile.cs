@@ -45,6 +45,14 @@ public class GaitProfile : ScriptableObject
     [Tooltip("Seconds the foot takes to go flat after the heel strikes")]
     public float landTime = 0.12f;
 
+    [Header("Leg limits")]
+    [Tooltip("Farthest (m) the ankle may get in front of its rest spot under the hip. Past it the foot is held in")]
+    public float maxFootForward = 0.45f;
+    [Tooltip("Farthest (m) the ankle may trail behind its rest spot. A planted foot that gets there steps right away")]
+    public float maxFootBack = 0.4f;
+    [Tooltip("Most the leg may straighten, as a fraction of its full length (thigh + shin). 1 = knee locked straight")]
+    [Range(0.8f, 1f)] public float maxExtension = 0.97f;
+
     [Header("Hips")]
     [Tooltip("Speed (m/s) at which the body moves fully. Slower = everything scaled down")]
     public float fullMotionSpeed = 1f;
@@ -58,6 +66,9 @@ public class GaitProfile : ScriptableObject
     public float hipTwist = 6f;
     [Tooltip("Degrees the hips drop on the side of the lifted leg")]
     public float hipDrop = 4f;
+    [Tooltip("How much the torso rocks with the hips' tilt: 0 = the chest stays upright, 1 = the whole body tilts with " +
+             "the hips, 2 = twice that (a waddling, always-about-to-fall sway; the head swings side to side)")]
+    [Range(0f, 2f)] public float bodyRock = 0f;
 
     [Header("Spine")]
     [Tooltip("How much of the hip twist the spine turns back (1 = shoulders stay square)")]
@@ -131,13 +142,25 @@ public class GaitProfile : ScriptableObject
     public float elbowShake = 35f;
     [Tooltip("Meters a shot leg's knee is thrown sideways (it shakes side to side)")]
     public float kneeShake = 0.15f;
-    [Tooltip("Wobbles per second after the jolt")]
+    [Tooltip("Legs (knee shake): wobbles per second after the jolt")]
     public float hitFrequency = 7f;
-    [Tooltip("0 = wobbles forever, 1 = no wobble. Low = more of a shake")]
+    [Tooltip("Legs: 0 = wobbles forever, 1 = no wobble. Low = more of a shake")]
     [Range(0.05f, 1f)] public float hitDamping = 0.25f;
+    [Tooltip("Arms (elbow shake): wobbles per second. Lower = slower, wider swings")]
+    public float armHitFrequency = 7f;
+    [Tooltip("Arms: 0 = swings forever, 1 = no swing")]
+    [Range(0.05f, 1f)] public float armHitDamping = 0.25f;
+    [Tooltip("Torso and head (and the hips' push): wobbles per second. Lower = slower, heavier rocking")]
+    public float torsoHitFrequency = 7f;
+    [Tooltip("Torso and head: 0 = rocks forever, 1 = no rocking")]
+    [Range(0.05f, 1f)] public float torsoHitDamping = 0.25f;
     [Tooltip("Degrees of fast shiver in the hit part, fading over hitShiverTime")]
     public float hitShiver = 4f;
     public float hitShiverTime = 0.35f;
+    [Tooltip("Head shot: degrees the spine bends back (it felt it), on top of the jolt")]
+    public float headRecoilLean = 20f;
+    [Tooltip("Seconds the spine takes to come back from a head shot")]
+    public float headRecoilTime = 0.7f;
 
     [Header("Attack rhythm and voice")]
     [Tooltip("How fast it attacks: divides the wind-up and lunge times and speeds up the attack clip (1.2 = 20% faster)")]
@@ -150,6 +173,32 @@ public class GaitProfile : ScriptableObject
     [Header("Movement")]
     [Tooltip("Multiplies the EnemyData move speed (the legs adapt, so the feet never slide)")]
     public float speedScale = 1f;
+
+    [Header("Turning and reacting (EnemyMotor)")]
+    [Tooltip("Max degrees per second the body turns")]
+    public float turnSpeed = 90f;
+    [Tooltip("Degrees per second squared: how fast it starts and stops turning")]
+    public float turnAcceleration = 180f;
+    [Tooltip("Seconds it takes to notice a new direction (higher = slower to react)")]
+    public float reactionTime = 0.5f;
+    [Tooltip("Meters per second squared to speed up and slow down")]
+    public float acceleration = 2f;
+    [Tooltip("Way to go within this angle of where the body faces: full speed")]
+    [Range(0f, 180f)] public float fullSpeedAngle = 25f;
+    [Tooltip("Way to go beyond this angle: stops and turns in place (scaled by turnSlowdown)")]
+    [Range(0f, 180f)] public float stopAngle = 75f;
+    [Tooltip("How much it slows down to turn toward where it's going. 0 = keeps walking straight ahead whatever way it " +
+             "faces, turning little by little (a zombie that sees the player while facing a wall walks into the wall " +
+             "looking at them); 1 = slows down past fullSpeedAngle and stops to turn in place past stopAngle")]
+    [Range(0f, 1f)] public float turnSlowdown = 0f;
+
+    [Header("Gaze (EnemyLook)")]
+    [Tooltip("Player farther than this angle from where the body faces is not followed with the head")]
+    [Range(0f, 180f)] public float lookMaxAngle = 80f;
+    [Tooltip("Seconds to turn the head on or off")]
+    public float lookBlendTime = 0.4f;
+    [Tooltip("How fast the gaze follows a moving player. Lower = slower, heavier head")]
+    public float lookFollowSpeed = 6f;
 
     [Header("Individual variation (each enemy draws its own from its seed)")]
     [Tooltip("Every number above varies up to this fraction, up or down (0.15 = ±15%)")]
@@ -250,6 +299,19 @@ public class GaitProfile : ScriptableObject
         g.attackTempo = Vary(attackTempo);
         g.attackIrregularity = Mathf.Clamp(Vary(attackIrregularity), 0f, 0.5f);
         g.voicePitch = Vary(voicePitch);
+        // Moved here from EnemyMotor/EnemyLook, drawn after everything else for the same reason
+        g.turnSpeed = Vary(turnSpeed);
+        g.turnAcceleration = Vary(turnAcceleration);
+        g.reactionTime = Vary(reactionTime);
+        g.acceleration = Vary(acceleration);
+        g.lookFollowSpeed = Vary(lookFollowSpeed);
+        g.bodyRock = Mathf.Clamp(Vary(bodyRock), 0f, 2f);
+        g.armHitFrequency = Vary(armHitFrequency);
+        g.armHitDamping = Mathf.Clamp(Vary(armHitDamping), 0.05f, 1f);
+        g.torsoHitFrequency = Vary(torsoHitFrequency);
+        g.torsoHitDamping = Mathf.Clamp(Vary(torsoHitDamping), 0.05f, 1f);
+        g.headRecoilLean = Vary(headRecoilLean);
+        g.headRecoilTime = Vary(headRecoilTime);
         return g;
     }
 

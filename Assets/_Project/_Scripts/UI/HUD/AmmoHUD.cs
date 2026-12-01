@@ -39,6 +39,48 @@ public class AmmoHUD : MonoBehaviour
         {
             shooting = FindFirstObjectByType<PlayerShooting>();
         }
+        ApplyGameFont();
+    }
+
+    // Same font as the inventory: the text is replaced by a copy of the inventory's control hints, which
+    // already render correctly with it (font, material, shadow), keeping this text's place and size
+    void ApplyGameFont()
+    {
+        InventoryUI inventory = FindFirstObjectByType<InventoryUI>(FindObjectsInactive.Include);
+        TextMeshProUGUI source = inventory != null ? inventory.ControlHintsText : null;
+        if (source == null || ammoText == null)
+        {
+            return;
+        }
+        RectTransform oldRect = ammoText.rectTransform;
+        TextMeshProUGUI copy = Instantiate(source, oldRect.parent);
+        copy.name = "AmmoText";
+        RectTransform rect = copy.rectTransform;
+        rect.anchorMin = oldRect.anchorMin;
+        rect.anchorMax = oldRect.anchorMax;
+        rect.pivot = oldRect.pivot;
+        rect.anchoredPosition = oldRect.anchoredPosition;
+        rect.sizeDelta = oldRect.sizeDelta;
+        rect.localScale = Vector3.one;
+        copy.fontSize = fontSize;
+        copy.enableAutoSizing = false;
+        copy.alignment = TextAlignmentOptions.BottomRight;
+        copy.textWrappingMode = TextWrappingModes.NoWrap;
+        copy.color = textColor;
+        copy.raycastTarget = false;
+        copy.gameObject.SetActive(true);
+
+        // SDF text needs these extra vertex channels on its canvas
+        Canvas canvas = copy.canvas;
+        if (canvas != null)
+        {
+            canvas.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1
+                | AdditionalCanvasShaderChannels.Normal | AdditionalCanvasShaderChannels.Tangent;
+        }
+
+        Destroy(ammoText.gameObject);
+        ammoText = copy;
+        shownMagazine = shownReserve = -1;
     }
 
     void LateUpdate()

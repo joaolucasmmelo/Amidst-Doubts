@@ -113,6 +113,8 @@ public class InventoryUI : MonoBehaviour
     
 
     public bool IsOpen { get; private set; }
+    // Text styled with the game's font, copied by HUD texts that want the same look
+    public TextMeshProUGUI ControlHintsText => controlHintsText;
 
     bool originRotated;
     public event Action<bool> OnOpenChanged;
@@ -227,7 +229,8 @@ public class InventoryUI : MonoBehaviour
         {
             return;
         }
-        if (inventoryAction.action.WasPressedThisFrame())
+        // Can't be opened while drinking or held by an enemy (closing still works)
+        if (inventoryAction.action.WasPressedThisFrame() && (IsOpen || (!DrinkAnimation.IsPlaying && !PlayerGrab.PlayerHeld)))
         {
             SetOpen(!IsOpen);
         }
@@ -911,6 +914,27 @@ public class InventoryUI : MonoBehaviour
         if(itemUser == null)
         {
             Debug.LogWarning($"Item {item.ItemData.ItemName} não tem nenhum usuário de item atribuído.");
+            return;
+        }
+        if (item.ItemData.DrinkOnUse && item.ItemData.InspectModel != null)
+        {
+            if (!effect.CanApply(itemUser) || DrinkAnimation.IsPlaying)
+            {
+                ShowMessage(string.IsNullOrEmpty(effect.FailMessage) ? "You can't use that now." : effect.FailMessage);
+                return;
+            }
+            // Spent right away, so closing the inventory mid-animation can't duplicate it
+            ConsumeOne(item);
+            GameObject user = itemUser;
+            SetOpen(false);
+            DrinkAnimation.Play(item.ItemData.InspectModel, () =>
+            {
+                // The player may be gone if the scene changed mid-sip
+                if (user != null)
+                {
+                    effect.Apply(user);
+                }
+            });
             return;
         }
         if (effect.Apply(itemUser))

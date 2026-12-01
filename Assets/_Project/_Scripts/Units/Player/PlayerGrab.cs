@@ -1,7 +1,8 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-// Being held by an enemy (RE2-style grab): walking, shooting and interacting are locked, the body is
+// Being held by an enemy (RE2-style grab): walking, running, shooting, reloading (a reload going on is cut),
+// interacting and the inventory are locked, the body is
 // pulled in front of the enemy and the view turns to its face. One press of Interact breaks free
 // (BrokeFree); the enemy reads it and lets go, otherwise it holds until its bite animation ends.
 // The enemy adds this component at runtime if the player prefab lacks it
@@ -30,6 +31,8 @@ public class PlayerGrab : MonoBehaviour
     public bool IsGrabbed => held;
     // Goes up by one on every new hold, so others can tell two grabs apart (PlayerHealth: one life per grab)
     public int GrabCount { get; private set; }
+    // Someone is holding the player right now (for things that don't have the PlayerGrab at hand, like menus)
+    public static bool PlayerHeld { get; private set; }
     // Interact was pressed during this hold; the holder lets go
     public bool BrokeFree { get; private set; }
 
@@ -55,6 +58,7 @@ public class PlayerGrab : MonoBehaviour
         }
         held = true;
         GrabCount++;
+        PlayerHeld = true;
         holder = by;
         holderTransform = byTransform;
         face = byFace != null ? byFace : byTransform;
@@ -81,6 +85,7 @@ public class PlayerGrab : MonoBehaviour
     void EndHold(Vector3 shove)
     {
         held = false;
+        PlayerHeld = false;
         holder = null;
         holderTransform = null;
         face = null;
@@ -91,6 +96,14 @@ public class PlayerGrab : MonoBehaviour
         }
         push = shove;
         pushLeft = PushTime;
+    }
+
+    void OnDisable()
+    {
+        if (held)
+        {
+            PlayerHeld = false;
+        }
     }
 
     void Update()

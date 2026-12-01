@@ -1,6 +1,6 @@
 # Sistema de Arma, Viewmodel e Reload
 
-Documento de design e status da arma em primeira pessoa (braços + pistola), do pipeline Blender → Unity e do sistema de recarga. Branch: `feature/enemy-ai` (alterações ainda não commitadas).
+Documento de design e status da arma em primeira pessoa (braços + pistola), do pipeline Blender → Unity e do sistema de recarga. Branch: `feature/enemy-ai`.
 
 ---
 
@@ -109,7 +109,44 @@ Resultado do bake: `exported/FPS_All_Animations_Baked.blend` → `SK_FP_Arms_All
 
 ---
 
-## 4. Status
+## 4. Pipeline novo: braços com luva + pistola
+
+Substitui os arquivos do curso. Fontes no repo, em **`SourceArt/Player/`** (fora de `Assets`, a Unity não importa; `.blend`, `.fbx` e `.png` no Git LFS). Cópia original em `Desktop/AFAP/Player/Models/` no PC de casa:
+
+- `FP_Arms_Gloved.blend`: `FP_Arms_Rig` (braços com luva, IK nas mãos) e `Pistol_Rig` (gun_root, slide, mag, trigger). As mãos seguem a arma: `hand_ik.R` com Child Of no `gun_root`, `hand_ik.L` com Child Of no `mag`.
+- Cada animação é um par de actions: `Pistol_X` (Pistol_Rig) e `Arms_Pistol_X` (FP_Arms_Rig), com slot com o nome do rig. As Base (`Pistol_Base`, `Arms_Pistol_Base`) são só a pose de partida e não são exportadas.
+- Scripts ao lado: `fp_arms_controls.py`, `fp_arms_finger_limits.py`, `Pistol/pistol_controls.py`, `Pistol/pistol_limits.py` (formas e limites dos ossos), `viewmodel_bake.py` e `viewmodel_export.py` (export).
+
+### Export (2 passos, Blender em background)
+
+Rodar de dentro de `SourceArt/Player/`, com a pasta `exported/` já criada (`blender` = `"C:/Program Files/Blender Foundation/Blender 5.2/blender.exe"`):
+
+```
+blender -b --disable-autoexec FP_Arms_Gloved.blend --python viewmodel_bake.py -- exported/FP_Pistol_Viewmodel_Baked.blend
+blender -b --disable-autoexec exported/FP_Pistol_Viewmodel_Baked.blend --python viewmodel_export.py -- arms exported/SK_FP_Arms_Pistol.fbx
+blender -b --disable-autoexec exported/FP_Pistol_Viewmodel_Baked.blend --python viewmodel_export.py -- gun exported/SK_Pistol.fbx
+```
+
+- O **bake** toca cada par junto (as mãos dependem da arma), grava a pose final em keys e remove as constraints. Antes de cada par volta para a pose Base, então canais sem key ficam na pose Base. A duração do clip é a da action da arma. O arquivo fonte nunca é salvo.
+- O **export** gera um FBX por rig só com as actions dele (Apply Scalings FBX All, -Z Forward / Y Up, sem leaf bones, All Actions). Liga a seleção das malhas, porque `hide_select` deixava a malha fora do FBX.
+- Clips na Unity: `FP_Arms_Rig|Arms_Pistol_X` e `Pistol_Rig|Pistol_X`.
+
+### Clips (30 fps)
+
+| Clip | Frames | Loop | Obs. |
+|---|---|---|---|
+| Idle | 60 | sim | |
+| Walk | 40 | sim | |
+| Run | 30 | sim | arma levantada; atirar sai da corrida |
+| Stop | 18 | não | Run → Stop → Idle |
+| Alert_Idle | 50 | sim | depois de atirar; volta ao Idle após um tempo sem atirar |
+| Alert_Walk | 50 | sim | variante andando do alerta |
+| Fire | 10 | não | camada **aditiva**; referência = frame 10 (frame 1 já tem o slide atrás) |
+| Reload | 110 | não | 3,67 s: `reloadDuration` precisa mudar de 2,33 para 3,67 |
+
+---
+
+## 5. Status
 
 ### Feito
 
@@ -119,9 +156,26 @@ Resultado do bake: `exported/FPS_All_Animations_Baked.blend` → `SK_FP_Arms_All
 - Bake e export de Idle, Walk, Fire e Reload em um FBX por rig; FBX substituídos em `Models/` mantendo GUIDs.
 - `ViewmodelAnimator` + menu de setup dos controllers.
 
-### Em andamento
+### Onde paramos
 
-- Rodar o menu de setup na Unity, adicionar o `ViewmodelAnimator` ao Player com os dois Animators e testar.
+Viewmodel novo (braços com luva + pistola) **na Unity e testado** no `_Sandbox`: Idle, Walk, Run, Stop, Alert_Idle, Alert_Walk, Fire (camada aditiva) e Reload.
+
+- ✅ Materiais: **Tools > Amidst Doubts > Setup Viewmodel Materials** (`M_FP_Gloves`, `M_FP_Sleeves`, `M_Pistol` em `Materials/Player/`).
+- ✅ Player: `ViewmodelHolder` em 0,0,0; `SK_Pistol` filho de `SK_FP_Arms_Pistol`, Transform zerado; Animators com `AC_Arms_Pistol` / `AC_Pistol`.
+- ✅ **Tools > Amidst Doubts > Setup Viewmodel Animators** gera os controllers. Rodar de novo sempre que reexportar os FBX ou mudar algo no script (mudanças feitas direto no Animator são apagadas). Import **sem compressão de animação** (a redução de keyframes apagava as tremidas do alerta). Volta do alerta: `AlertFadeOut` 0.25 s no topo do script.
+- ✅ Corrida: ação `Sprint` (Shift / L3), `PlayerController.IsSprinting` (segurando, andando para frente), `sprintSpeed` 7, `BlockSprint(seg)`. Atirar bloqueia a corrida por `sprintBlockAfterShot` (0,6 s); o reload, pela duração dele.
+- **Mira e precisão (feito, falta testar):** ação `Aim` (botão direito / gatilho esquerdo) no `InputSystem_Actions`, lida pelo `PlayerShooting` (pelo Player Input, sem evento no Inspector). Segurando: zoom da câmera do FOV dela até `aimFieldOfView` 50 em `aimTime` 0.15 s (SmoothStep), sem correr; não mira recarregando, agarrado ou em menu. A arma fica na pose de alerta enquanto mira (`ViewmodelAnimator`). **Espalhamento**: cada tiro sai num ponto qualquer de um cone (`SpreadDirection`, uniforme no disco), meio-ângulo `CurrentSpread` = `hipSpread` 2.5° (quadril) → `aimSpread` 0.6° (mirando, nunca 0) + `moveSpread` 1.5° andando na velocidade cheia (`fullMoveSpeed` 4 m/s; metade mirando) + espalhamento dos tiros (`shotSpread` 1.2° por tiro, até `maxShotSpread` 4°, volta `shotSpreadRecovery` 5°/s). **Mira na tela** (`Units/Player/Crosshair.cs`, criada sozinha pelo `PlayerShooting` num canvas overlay): quatro traços em cruz sem centro (`length` 10 px, `thickness` 2, `minGap` 3); a abertura é o cone real na tela (`tan(spread)/tan(FOV/2)` × meia altura da tela), então fecha ao mirar e abre andando e atirando; some em menu e agarrado.
+- **Tiro instantâneo (feito, falta testar):** `ViewmodelAnimator.PlayFire` manda a camada Fire direto para o primeiro frame do clip (`Animator.Play("Fire", camada, 0)`), sem transição nem esperar o trigger; a transição do controller também ficou com duração 0. A pose de alerta embaixo continua entrando em `fireToAlertBlend` (0.06 s; 0 = instantâneo também). No `Pistol_Fire` o coice só chega no pico no frame 3, por isso a importação corta os 2 primeiros frames (`FireSkipFrames` no `ViewmodelAnimatorSetup`): o clip começa no pico.
+- ✅ Alerta: cada tiro liga o `Alert` por `alertDuration` (5 s) e leva a camada base para Alert_Idle/Alert_Walk em `fireToAlertBlend` (0,06 s), então o coice sai sempre da pose apontada; correr desliga o alerta na hora.
+- ✅ `reloadDuration` = 3,67 s (clip de 110 frames).
+- **Máquina nova:** os fontes do Blender estão no repo em `SourceArt/Player/` (`FP_Arms_Gloved.blend` com as texturas embutidas, `Pistol/`, scripts). Para mexer nas animações: abrir o `.blend` no Blender 5.2, salvar, rodar o bake e o export (seção 4) e copiar os dois FBX de `SourceArt/Player/exported/` (ignorada pelo git) para `Assets/_Project/Models/`, por cima dos atuais. Depois, **Setup Viewmodel Animators**.
+
+- **Weapon sway (feito, falta testar):** `Units/Player/WeaponSway.cs` no `SK_FP_Arms_Pistol` (**Tools > Amidst Doubts > Setup Weapon Sway**; não no `ViewmodelHolder`, porque a `MainCamera` está dentro dele e balançaria junto). Mede o quanto a câmera girou no frame (graus/s, no espaço dela) e arrasta braços e arma contra o giro: rotação `swayAmount` 0.02°/(°/s) até `maxSway` 6°, inclinação para dentro da curva `tiltAmount` 0.015, deslize `shiftAmount` até `maxShift` 3 cm; volta por uma mola (`frequency` 6 Hz, `damping` 0.55, um pouco de balanço). Soma por cima das animações. **Inércia do movimento** no mesmo script (no lugar do bob, que as animações Walk/Run já fazem): a arma fica para trás do movimento real do corpo (posição do player por frame; para a direita → arma à esquerda `moveShift` 0.6 cm por m/s; para a frente → recua `moveShiftForward` 0.4 cm por m/s; até `maxMoveShift` 3.5 cm; inclina `moveTilt` 0.8°/(m/s) para o lado do movimento), numa mola própria mais lenta (`moveFrequency` 2.2 Hz, `moveDamping` 0.7): ao parar volta acelerando e freando, passando de leve do meio. Os alvos das duas molas passam por um `SmoothDamp` antes (`moveEaseTime` 0.25 s, `lookEaseTime` 0.08 s): o corpo para na hora, e sem isso a volta começava num tranco.
+
+Próximos passos:
+1. Coice e balanço procedurais no `PlayerCamera` (o bob ao andar pode entrar no `WeaponSway`).
+2. Apagar os antigos `SK_FP_Arms`, `SK_Gun`, `AC_Arms`, `AC_Gun` (e o pipeline do curso nas seções 1 a 3) depois de confirmar que nada mais usa.
+3. Talvez: animação de agarrão (Grab) dos braços, equip/holster, reload vazio.
 
 ### Falta
 

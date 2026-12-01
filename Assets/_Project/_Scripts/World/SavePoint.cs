@@ -4,6 +4,9 @@ using UnityEngine;
 // Needs a collider so the PlayerInteractor's ray can hit it
 public class SavePoint : MonoBehaviour, IInteractable, IInteractionPrompt
 {
+    [Tooltip("Spent (1 unit) on every save, e.g. Ink for the diary. Empty = saving is free")]
+    [SerializeField] ItemData requiredItem;
+
     [Header("Interaction prompt")]
     [Tooltip("Optional: where the prompt's arrowhead points. If empty, just above the top of the object")]
     [SerializeField] Transform promptPoint;
@@ -26,6 +29,7 @@ public class SavePoint : MonoBehaviour, IInteractable, IInteractionPrompt
         {
             return;
         }
-        SaveMenu.Open();
+        // A diary on this object comes up to the camera and the menu is written on its pages
+        SaveMenu.Open(requiredItem, GetComponent<DiaryPages>());
     }
 }

@@ -10,16 +10,21 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: b6dfb75b21da2f745a5906329cf8a91c, type: 3}
-  m_Name: MedKit
+  m_Name: Serum
   m_EditorClassIdentifier: Assembly-CSharp::ItemData
   itemType: 2
-  itemName: Med Kit
-  description: A complete first aid kit. Restores all lives.
-  icon: {fileID: 21300000, guid: 170577bce7cbda144b82578f81308d23, type: 3}
+  itemName: Serum
+  description: A bitter medicinal syrup in a small bottle. Drinking it restores all
+    lives.
+  icon: {fileID: 21300000, guid: 46972239429c158c395433fd9172c346, type: 3}
   width: 1
   height: 1
   useEffect: {fileID: 11400000, guid: 560de21350b54ad79c1c08538eb2e347, type: 2}
-  stackable: 1
+  drinkOnUse: 1
+  stackable: 0
   maxStack: 3
-  inspectModel: {fileID: 0}
+  inspectModel: {fileID: 1879352438424096440, guid: 4863de73f0a8e9eb7b59108ffbc5e0c3, type: 3}
+  worldPrefab: {fileID: 1337865808591739498, guid: f78f9548207411b028e00eef691f4dd4, type: 3}
+  discardable: 1
   combinations: []
+  id: 7265de250bf04b77a14465bd992fafbc

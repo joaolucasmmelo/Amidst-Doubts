@@ -2,7 +2,8 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-// Hitscan shooting: casts a ray from the shoot origin (the camera) and damages what it hits
+// Hitscan shooting: casts a ray from the shoot origin (the camera) and damages what it hits. Shots stray inside a
+// spread cone (wider from the hip, walking and right after shooting); holding Aim zooms in and narrows it
 public class PlayerShooting : MonoBehaviour
 {
     [SerializeField] Transform shootOrigin;
@@ -21,17 +22,48 @@ public class PlayerShooting : MonoBehaviour
     [Tooltip("Optional: found automatically if left empty")]
     [SerializeField] Inventory inventory;
     [Tooltip("Seconds until the magazine is refilled; should match the reload animation length")]
-    [SerializeField] float reloadDuration = 2.3f;
+    [SerializeField] float reloadDuration = 3.67f;   // Reload clip: 110 frames at 30 fps
     [Tooltip("Starts reloading automatically when trying to shoot with an empty magazine")]
     [SerializeField] bool autoReload = true;
 
     [Header("Animation")]
     [SerializeField] ViewmodelAnimator viewmodel;
+    [Tooltip("Seconds the sprint stays off after a shot, even with the sprint key held")]
+    [SerializeField] float sprintBlockAfterShot = 0.6f;
+    [Tooltip("Meters a shot is heard from (enemies come to see)")]
+    [SerializeField] float shotNoise = 25f;
+    [Tooltip("Only enemies in the same room as the shot hear it (else every enemy in range, next rooms too, comes)")]
+    [SerializeField] bool shotHeardInRoomOnly = true;
+
+    [Header("Aim (right mouse button)")]
+    [Tooltip("Field of view while aiming (the camera's own is the normal one)")]
+    [SerializeField] float aimFieldOfView = 50f;
+    [Tooltip("Seconds to zoom in or out")]
+    [SerializeField] float aimTime = 0.15f;
+    [Tooltip("Name of the aim action in the Player Input's actions")]
+    [SerializeField] string aimActionName = "Aim";
+
+    [Header("Accuracy (degrees off the center a shot can go)")]
+    [Tooltip("Spread from the hip, standing still")]
+    [SerializeField] float hipSpread = 2.5f;
+    [Tooltip("Spread aiming, standing still. Never 0: even aimed it isn't dead on")]
+    [SerializeField] float aimSpread = 0.6f;
+    [Tooltip("Extra spread at full walking speed (halved while aiming)")]
+    [SerializeField] float moveSpread = 1.5f;
+    [Tooltip("Spread each shot adds (recoil), fading back")]
+    [SerializeField] float shotSpread = 1.2f;
+    [Tooltip("Most spread shots can add together")]
+    [SerializeField] float maxShotSpread = 4f;
+    [Tooltip("Degrees per second the added shot spread fades")]
+    [SerializeField] float shotSpreadRecovery = 5f;
+    [Tooltip("Walking speed (m/s) that counts as full movement spread")]
+    [SerializeField] float fullMoveSpeed = 4f;
 
     const int MaxHits = 16;
     readonly RaycastHit[] hits = new RaycastHit[MaxHits];
 
     PlayerGrab grab;
+    PlayerController player;
     bool isFiring;
     bool isReloading;
     float nextFireTime;
@@ -41,6 +73,18 @@ public class PlayerShooting : MonoBehaviour
     // Read from the inventory every time, so picking up or combining ammo is reflected immediately
     public int ReserveAmmo => inventory != null && ammoItem != null ? inventory.CountOf(ammoItem) : 0;
     public bool IsReloading => isReloading;
+    // Aiming (button held and allowed) and how far into the zoom it is (0-1)
+    public bool IsAiming { get; private set; }
+    public float AimAmount { get; private set; }
+    // Half-angle (degrees) of the cone the next shot can go into: the crosshair opens and closes with it
+    public float CurrentSpread { get; private set; }
+    public Camera ViewCamera => viewCamera;
+
+    InputAction aimAction;
+    Camera viewCamera;
+    float baseFieldOfView;
+    float addedSpread;
+    Vector3 lastPlayerPosition;
 
     void Awake()
     {
@@ -63,6 +107,28 @@ public class PlayerShooting : MonoBehaviour
         {
             viewmodel = GetComponentInChildren<ViewmodelAnimator>();
         }
+        player = GetComponentInParent<PlayerController>();
+
+        viewCamera = shootOrigin != null ? shootOrigin.GetComponentInParent<Camera>() : null;
+        if (viewCamera == null)
+        {
+            viewCamera = Camera.main;
+        }
+        if (viewCamera != null)
+        {
+            baseFieldOfView = viewCamera.fieldOfView;
+        }
+        PlayerInput input = GetComponentInParent<PlayerInput>();
+        aimAction = input != null ? input.actions.FindAction(aimActionName) : null;
+        if (player != null)
+        {
+            lastPlayerPosition = player.transform.position;
+        }
+        // The crosshair reads the spread from here
+        if (GetComponent<Crosshair>() == null)
+        {
+            gameObject.AddComponent<Crosshair>();
+        }
     }
 
     // Makes sure the ammo counter exists, so the HUD works without any scene setup
@@ -76,9 +142,91 @@ public class PlayerShooting : MonoBehaviour
 
     void Update()
     {
+        // Grabbed mid-reload: the reload is lost
+        if (isReloading && IsHeld())
+        {
+            CancelReload();
+        }
+        UpdateAim();
+        UpdateSpread();
         if (automatic && isFiring)
         {
             TryShoot();
+        }
+    }
+
+    // ========================================================
+    // AIM AND ACCURACY
+    // ========================================================
+
+    // Right button held: zooms in (and the run stops). Not while reloading, held by an enemy or in a menu
+    void UpdateAim()
+    {
+        if (Time.timeScale == 0f)
+        {
+            return;
+        }
+        IsAiming = aimAction != null && aimAction.IsPressed() && !isReloading && !IsHeld();
+        if (IsAiming && player != null)
+        {
+            player.BlockSprint(0.15f);
+        }
+        float rate = aimTime > 0f ? Time.deltaTime / aimTime : 1f;
+        AimAmount = Mathf.MoveTowards(AimAmount, IsAiming ? 1f : 0f, rate);
+        if (viewCamera != null)
+        {
+            viewCamera.fieldOfView = Mathf.Lerp(baseFieldOfView, aimFieldOfView, Mathf.SmoothStep(0f, 1f, AimAmount));
+        }
+    }
+
+    // How wide the next shot can stray: hip or aimed, plus walking, plus recent shots (fading)
+    void UpdateSpread()
+    {
+        float dt = Time.deltaTime;
+        if (dt <= 0f)
+        {
+            return;
+        }
+        addedSpread = Mathf.MoveTowards(addedSpread, 0f, shotSpreadRecovery * dt);
+
+        float move = 0f;
+        if (player != null)
+        {
+            Vector3 delta = player.transform.position - lastPlayerPosition;
+            lastPlayerPosition = player.transform.position;
+            delta.y = 0f;
+            move = Mathf.Clamp01(delta.magnitude / dt / Mathf.Max(0.1f, fullMoveSpeed));
+        }
+        float aim = AimAmount;
+        CurrentSpread = Mathf.Lerp(hipSpread, aimSpread, aim) + move * moveSpread * Mathf.Lerp(1f, 0.5f, aim) + addedSpread;
+    }
+
+    // A direction inside the spread cone around where the view points (any point of the cone equally likely)
+    Vector3 SpreadDirection(Vector3 forward)
+    {
+        Vector2 offset = Random.insideUnitCircle * Mathf.Tan(CurrentSpread * Mathf.Deg2Rad);
+        Vector3 right = shootOrigin.right;
+        Vector3 up = shootOrigin.up;
+        return (forward + right * offset.x + up * offset.y).normalized;
+    }
+
+    // Held by an enemy: the gun does nothing (an enemy may add PlayerGrab after Awake)
+    bool IsHeld()
+    {
+        if (grab == null)
+        {
+            grab = GetComponentInParent<PlayerGrab>();
+        }
+        return grab != null && grab.IsGrabbed;
+    }
+
+    void CancelReload()
+    {
+        StopAllCoroutines();
+        isReloading = false;
+        if (viewmodel != null)
+        {
+            viewmodel.CancelReload();
         }
     }
 
@@ -115,7 +263,7 @@ public class PlayerShooting : MonoBehaviour
     // Shoots if the game is not paused, not reloading, the fire rate allows it and there is ammo
     void TryShoot()
     {
-        if (Time.timeScale == 0f || isReloading || Time.time < nextFireTime)
+        if (Time.timeScale == 0f || isReloading || Time.time < nextFireTime || DrinkAnimation.IsPlaying)
         {
             return;
         }
@@ -140,7 +288,15 @@ public class PlayerShooting : MonoBehaviour
 
         nextFireTime = Time.time + 1f / fireRate;
         currentAmmo--;
+        // Shooting takes the player out of the sprint (the run holds the gun up)
+        if (player != null)
+        {
+            player.BlockSprint(sprintBlockAfterShot);
+        }
         Shoot();
+        Noise.Emit(shootOrigin.position, shotNoise, shotHeardInRoomOnly);
+        // The casing hits the floor a moment later
+        SoundBank.Play(Sounds.PistolCasing, transform.position, 0.3f, 0f, Random.Range(0.45f, 0.65f));
         if (viewmodel != null)
         {
             viewmodel.PlayFire();
@@ -151,7 +307,9 @@ public class PlayerShooting : MonoBehaviour
     void Shoot()
     {
         Vector3 origin = shootOrigin.position;
-        Vector3 direction = shootOrigin.forward;
+        // Never dead on: somewhere inside the current spread, then the shot widens it
+        Vector3 direction = SpreadDirection(shootOrigin.forward);
+        addedSpread = Mathf.Min(addedSpread + shotSpread, maxShotSpread);
 
         if (CastShot(origin, direction, out RaycastHit hit))
         {
@@ -220,11 +378,11 @@ public class PlayerShooting : MonoBehaviour
     {
         // A menu is open (game paused, or this component turned off by it): R belongs to the menu
         // (rotating an item in the inventory), not to the gun. PlayerInput still calls OnReload then
-        if (Time.timeScale == 0f || !isActiveAndEnabled)
+        if (Time.timeScale == 0f || !isActiveAndEnabled || DrinkAnimation.IsPlaying)
         {
             return;
         }
-        if (isReloading || currentAmmo >= magazineSize || ReserveAmmo <= 0)
+        if (isReloading || currentAmmo >= magazineSize || ReserveAmmo <= 0 || IsHeld())
         {
             return;
         }
@@ -236,6 +394,11 @@ public class PlayerShooting : MonoBehaviour
     {
         isReloading = true;
         isFiring = false;
+        // No running while reloading (the run would cut the reload animation)
+        if (player != null)
+        {
+            player.BlockSprint(reloadDuration);
+        }
 
         if (viewmodel != null)
         {

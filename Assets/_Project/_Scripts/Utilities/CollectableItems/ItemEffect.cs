@@ -14,4 +14,7 @@ public abstract class ItemEffect : ScriptableObject
 
     // Returns true if the effect was applied, which consumes one unit of the item
     public abstract bool Apply(GameObject user);
+
+    // Whether Apply would succeed right now, checked before an item's use animation starts
+    public virtual bool CanApply(GameObject user) => true;
 }

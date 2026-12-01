@@ -89,6 +89,12 @@ public class Passage : MonoBehaviour
         return side == sideA ? sideB : sideA;
     }
 
+    // +1 or -1: which side of the passage's middle plane (its local Z = 0) a position is on
+    public float SideOf(Vector3 position)
+    {
+        return Vector3.Dot(position - transform.position, transform.forward) >= 0f ? 1f : -1f;
+    }
+
     // True when the position is inside the passage area (between its sides, within its width).
     // onSideA tells which half of the passage it is in
     public bool TryGetSide(Vector3 position, out bool onSideA)

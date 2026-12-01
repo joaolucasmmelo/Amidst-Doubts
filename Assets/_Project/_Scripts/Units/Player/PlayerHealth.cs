@@ -97,6 +97,8 @@ public class PlayerHealth : MonoBehaviour, IDamageable, IHealable
 
     // Gives back whole lives (an amount below 1 still counts as one; infinity = all of them).
     // Fails when dead or already full, so the item is not consumed
+    public bool CanHeal => !IsDead && lives < maxLives;
+
     public bool TryHeal(float amount)
     {
         if (IsDead || lives >= maxLives)

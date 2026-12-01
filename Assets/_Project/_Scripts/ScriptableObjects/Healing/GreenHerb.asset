@@ -10,19 +10,26 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: b6dfb75b21da2f745a5906329cf8a91c, type: 3}
-  m_Name: HealSpray
+  m_Name: GreenHerb
   m_EditorClassIdentifier: Assembly-CSharp::ItemData
   itemType: 2
-  itemName: Healing Spray
-  description: Restores one life.
-  icon: {fileID: 21300000, guid: f2b9e79c8d66ce047ae0a9bfc5733b19, type: 3}
+  itemName: Green Herb
+  description: 'A medicinal herb. Restores 1 life.
+
+    Combine green herbs to make
+    a stronger mix.'
+  icon: {fileID: 21300000, guid: 2d91b54dad86bdb14bb21c722f1098dc, type: 3}
   width: 1
   height: 1
   useEffect: {fileID: 11400000, guid: b69bf018d57c4ae49c630b23574287b8, type: 2}
-  stackable: 1
+  drinkOnUse: 0
+  stackable: 0
   maxStack: 5
-  inspectModel: {fileID: 228380392419565760, guid: 2f54009e77fa5374782e647caeb30640, type: 3}
-  worldPrefab: {fileID: 0}
+  inspectModel: {fileID: 645880619623603707, guid: 1d0a7db283654e7929e8376517946c1b, type: 3}
+  worldPrefab: {fileID: 8105742842868359378, guid: e92aaacd9c1f3e62dad59d09b5aa963a, type: 3}
   discardable: 1
-  combinations: []
+  combinations:
+  - with: {fileID: 11400000}
+    result: {fileID: 11400000, guid: 87e1a78387552f403bc5576cf7625948, type: 2}
+    resultQuantity: 1
   id: d7cbf1a70d064db5aa7340e0c3ce654a

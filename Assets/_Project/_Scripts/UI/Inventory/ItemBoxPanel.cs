@@ -272,6 +272,7 @@ public class ItemBoxPanel : MonoBehaviour
             row.icon.sprite = entry.data.Icon;
             row.icon.enabled = entry.data.Icon != null;
             row.name.text = entry.data.ItemName;
+            ItemTextFit.Apply(row.name, null);
             row.quantity.text = entry.quantity > 1 ? $"x{entry.quantity}" : string.Empty;
 
             bool isSelected = index == selected;
