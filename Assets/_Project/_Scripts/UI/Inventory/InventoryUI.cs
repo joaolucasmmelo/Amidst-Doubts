@@ -113,6 +113,8 @@ public class InventoryUI : MonoBehaviour
     
 
     public bool IsOpen { get; private set; }
+    // Text styled with the game's font, copied by HUD texts that want the same look
+    public TextMeshProUGUI ControlHintsText => controlHintsText;
 
     bool originRotated;
     public event Action<bool> OnOpenChanged;
