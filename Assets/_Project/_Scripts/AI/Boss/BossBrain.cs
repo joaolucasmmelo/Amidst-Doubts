@@ -1349,7 +1349,9 @@ public class BossBrain : MonoBehaviour
         hasLeg = false;
         crossing = null;
         onFinalLeg = false;
-        if (agent.isOnNavMesh)
+        // Never mid-crossing: resetting the path drops the link under TraverseLink, and the agent stays behind at the
+        // link's start while the body walks across (stuck for good). The crossing finishes, then it stops
+        if (agent.isOnNavMesh && !agent.isOnOffMeshLink)
         {
             agent.ResetPath();
         }
