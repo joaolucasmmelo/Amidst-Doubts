@@ -312,13 +312,21 @@ public class PlayerShooting : MonoBehaviour
         Vector3 direction = SpreadDirection(shootOrigin.forward);
         addedSpread = Mathf.Min(addedSpread + shotSpread, maxShotSpread);
 
-        if (CastShot(origin, direction, out RaycastHit hit))
+        bool landed = CastShot(origin, direction, out RaycastHit hit);
+        // A boss the shot passes or lands close to notices it
+        BossBrain.NoticeShot(origin, landed ? hit.point : origin + direction * range);
+
+        if (landed)
         {
             Debug.DrawLine(origin, hit.point, Color.red, 1f);
 
             if (hit.collider.TryGetComponent(out Hitbox hitbox))
             {
                 hitbox.TakeShot(damage, hit.point, direction);
+            }
+            else if (hit.collider.TryGetComponent(out BossHitZone bossZone))
+            {
+                bossZone.TakeShot(damage, hit.point, direction);
             }
             else
             {
@@ -358,7 +366,7 @@ public class PlayerShooting : MonoBehaviour
 
     static bool CanBeShot(Collider target)
     {
-        if (target.GetComponent<Hitbox>() != null)
+        if (target.GetComponent<Hitbox>() != null || target.GetComponent<BossHitZone>() != null)
         {
             return true;
         }
@@ -367,7 +375,13 @@ public class PlayerShooting : MonoBehaviour
             return false;
         }
         EnemyHealth enemy = target.GetComponentInParent<EnemyHealth>();
-        return enemy == null || !enemy.HasHitboxes;
+        if (enemy != null && enemy.HasHitboxes)
+        {
+            return false;
+        }
+        // A boss with hit zones: its root capsule only blocks movement, shots go to the zones
+        BossHealth boss = target.GetComponentInParent<BossHealth>();
+        return boss == null || !boss.HasHitZones;
     }
 
     // ========================================================

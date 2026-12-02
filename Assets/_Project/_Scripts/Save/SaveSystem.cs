@@ -52,6 +52,10 @@ public static class SaveSystem
         {
             enemy.WriteLiveState(file);
         }
+        foreach (BossBrain boss in UnityEngine.Object.FindObjectsByType<BossBrain>(FindObjectsSortMode.None))
+        {
+            boss.WriteLiveState(file);
+        }
 
         PlayerController controller = UnityEngine.Object.FindFirstObjectByType<PlayerController>();
         if (controller != null)

@@ -75,6 +75,14 @@ public class AmbiencePlayer : MonoBehaviour
                 break;
             }
         }
+        foreach (BossBrain boss in BossBrain.All)
+        {
+            if (boss.SeesPlayer)
+            {
+                seen = true;
+                break;
+            }
+        }
 
         if (seen && !wasSeen && Time.time - lastSeenTime >= calmTime && Time.time - lastStingerTime >= stingerCooldown
             && stingers != null && stingers.Length > 0)
