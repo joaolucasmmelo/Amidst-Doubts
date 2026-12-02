@@ -225,6 +225,7 @@ GameObject:
   - component: {fileID: 4420000000000000005}
   - component: {fileID: 4420000000000000006}
   - component: {fileID: 4466734374366296635}
+  - component: {fileID: 4420000000000000007}
   m_Layer: 0
   m_Name: ItemBox
   m_TagString: Untagged
@@ -298,6 +299,23 @@ MonoBehaviour:
   hinge: {fileID: 3540076664257246213}
   openAngle: -100
   openTime: 0.35
+--- !u!114 &4420000000000000007
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4420000000000000001}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 35e95dc5ff2b64380880dd7ac5922847, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifierVolume
+  m_SerializedVersion: 0
+  m_Size: {x: 1.15, y: 0.87, z: 0.73}
+  m_Center: {x: 0, y: -0.265, z: 0.017}
+  m_Area: 1
+  m_AffectedAgents: ffffffff
   playerDistance: 3
 --- !u!1 &5040077731366194149
 GameObject:
