@@ -8,8 +8,8 @@ using UnityEngine.AI;
 // Adds "Tools > Amidst Doubts > Setup First Boss": builds everything the first boss needs from its model and clips.
 // - AC_FirstBoss: Locomotion blend tree (Idle → Walk by Speed) and an Attack state (played by BossAnimator).
 // - FirstBossData: the boss's stats (only created if missing, so tuning is kept).
-// - FirstBoss prefab: the model under a root with NavMeshAgent, capsule, BossBrain, BossMotor, BossHealth,
-//   BossAnimator, BossRagdoll, a voice and the WeakPoint (on the head by default: move it in the Inspector).
+// - FirstBoss prefab: the model under a root with NavMeshAgent, capsule, BossBrain, BossMotor, BossHealth (its health),
+//   BossAnimator, BossRagdoll, BossBlood, a voice and the WeakPoint (on the head by default: move it in the Inspector).
 // Run again after changing the clips: the controller is rebuilt and the prefab updated, keeping what was tuned on it
 public static class FirstBossSetup
 {
@@ -24,6 +24,8 @@ public static class FirstBossSetup
     const string ControllerPath = ClipFolder + "/AC_FirstBoss.controller";
     const string DataPath = "Assets/_Project/Data/Enemies/FirstBossData.asset";
     const string PrefabPath = "Assets/_Project/Prefabs/Units/FirstBoss.prefab";
+    // Same blood as the Hollow's
+    const string BloodPath = "Assets/_Project/Materials/Enemies/M_Blood.mat";
 
     const string ModelName = "FirstBoss Model";
     const string WeakPointName = "WeakPoint";
@@ -210,6 +212,16 @@ public static class FirstBossSetup
             BossBrain brain = Ensure<BossBrain>(root);
             BossAnimator bossAnimator = Ensure<BossAnimator>(root);
             Ensure<BossRagdoll>(root);
+
+            // Blood on shots: the Hollow's blood material, unless another one was set on it already
+            BossBlood blood = Ensure<BossBlood>(root);
+            SerializedObject bloodObject = new SerializedObject(blood);
+            SerializedProperty bloodMaterial = bloodObject.FindProperty("bloodMaterial");
+            if (bloodMaterial.objectReferenceValue == null)
+            {
+                bloodMaterial.objectReferenceValue = AssetDatabase.LoadAssetAtPath<Material>(BloodPath);
+                bloodObject.ApplyModifiedPropertiesWithoutUndo();
+            }
 
             Animator animator = root.GetComponentInChildren<Animator>();
             if (animator == null)

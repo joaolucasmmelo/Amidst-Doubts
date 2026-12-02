@@ -7,7 +7,7 @@ using UnityEngine.AI;
 // another), has sharp senses (sees far and wide, feels the player close behind it, hears well and keeps tracking
 // for a while after losing sight), chases the player through the map bashing closed doors open, and attacks with a
 // heavy blow that costs several lives and throws the player back. Lost, it searches where the player went, then
-// goes back to its patrol. Never goes into a safe room: it waits watching it, then goes back to patrolling.
+// goes back to its patrol. Never goes into a safe room: the moment the player gets into one it goes back to patrolling.
 // Shots on its weak point hurt more and make it reel (BossHealth, BossHitZone).
 // Separate from the Hollow's EnemyBrain: it only shares the world systems (rooms, passages, doors, noise, save)
 [RequireComponent(typeof(NavMeshAgent), typeof(BossHealth), typeof(BossMotor))]
@@ -19,9 +19,7 @@ public class BossBrain : MonoBehaviour
         Chase,
         Attack,
         // Lost the player: checks where they were last seen, then the rooms they likely went to
-        Search,
-        // The player is in a safe room: watches from outside for a while, then patrols again
-        Watch
+        Search
     }
 
     enum PatrolStep
@@ -120,9 +118,6 @@ public class BossBrain : MonoBehaviour
     bool searchGuessed;
     Room searchFromRoom;
     readonly HashSet<Room> searchedRooms = new();
-
-    // Watch (player in a safe room)
-    float watchUntil;
 
     // Movement: current leg (a passage side or the final target) and the passage it's heading across
     Vector3 legDestination;
@@ -290,6 +285,16 @@ public class BossBrain : MonoBehaviour
         }
         SeesPlayer = seesPlayer;
 
+        // The player made it into a safe room: drops everything (chase, search, even a blow on its way) and goes
+        // back to its patrol right away. It forgets where they were: only seeing or hearing them out again restarts it
+        if (state != State.Patrol && PlayerInSafeRoom())
+        {
+            trackUntil = 0f;
+            SeesPlayer = false;
+            StartPatrol();
+            return;
+        }
+
         // Reeling from a weak point hit: stands there
         if (Time.time < staggerUntil && state != State.Attack)
         {
@@ -311,12 +316,9 @@ public class BossBrain : MonoBehaviour
             case State.Search:
                 UpdateSearch(seesPlayer);
                 break;
-            case State.Watch:
-                UpdateWatch(seesPlayer);
-                break;
         }
 
-        if (state == State.Patrol || state == State.Watch)
+        if (state == State.Patrol)
         {
             if (calmSince < 0f)
             {
@@ -560,12 +562,6 @@ public class BossBrain : MonoBehaviour
             return;
         }
 
-        if (PlayerInSafeRoom())
-        {
-            StartWatch();
-            return;
-        }
-
         if (seesPlayer && InAttackRange())
         {
             if (Time.time >= nextAttackTime && FacesPlayer())
@@ -621,36 +617,6 @@ public class BossBrain : MonoBehaviour
         }
         Room playerRoom = RoomAt(lastKnownPosition);
         return playerRoom == null || CanEnter(playerRoom);
-    }
-
-    // ========================================================
-    // WATCH (player in a safe room)
-    // ========================================================
-
-    void StartWatch()
-    {
-        StopMoving();
-        state = State.Watch;
-        watchUntil = Time.time + data.safeRoomWaitTime;
-    }
-
-    void UpdateWatch(bool seesPlayer)
-    {
-        if (!PlayerInSafeRoom() && seesPlayer && CanChase())
-        {
-            StartChase();
-            return;
-        }
-        if (Time.time >= watchUntil)
-        {
-            StartPatrol();
-            return;
-        }
-        StopMoving();
-        if (player != null)
-        {
-            motor.FacePoint(seesPlayer ? player.transform.position : lastKnownPosition);
-        }
     }
 
     // ========================================================
@@ -1067,7 +1033,7 @@ public class BossBrain : MonoBehaviour
         lastKnownPosition = position;
         lastSeenTime = Time.time;
         trackUntil = Mathf.Max(trackUntil, Time.time + data.trackingTime);
-        if ((state == State.Patrol || state == State.Search || state == State.Watch) && CanChase())
+        if ((state == State.Patrol || state == State.Search) && CanChase())
         {
             StartChase();
         }

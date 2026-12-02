@@ -89,6 +89,7 @@ GameObject:
   - component: {fileID: 4934142298617777457}
   - component: {fileID: 8772759702290949178}
   - component: {fileID: 1322647071208818175}
+  - component: {fileID: 1097999278595305925}
   m_Layer: 0
   m_Name: FirstBoss
   m_TagString: Untagged
@@ -279,6 +280,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c5a4e96a9a3bb0a439816ca42c4855eb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BossHealth
+  maxHealth: 1500
 --- !u!114 &4934142298617777457
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -326,6 +328,23 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 01ec4034910ce284caab811e1a8c6c10, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BossRagdoll
+--- !u!114 &1097999278595305925
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6501959350956889860}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 254b47aca5f935e47b4215aee158cef6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BossBlood
+  bloodMaterial: {fileID: 2100000, guid: 262d69092e6419043894a7601ec39b7c, type: 2}
+  hitCount: 16
+  referenceDamage: 10
+  weakPointScale: 1.5
+  soundVolume: 1
 --- !u!1001 &6596982440985899898
 PrefabInstance:
   m_ObjectHideFlags: 0

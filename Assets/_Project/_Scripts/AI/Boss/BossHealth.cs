@@ -7,6 +7,9 @@ using UnityEngine;
 // point hits the weak point's own multiplier. Damage without a zone (other sources) counts as the body
 public class BossHealth : MonoBehaviour, IDamageable
 {
+    [Tooltip("Health of this boss. Each pistol shot does 10 on the body (times the weak point's multiplier there)")]
+    [SerializeField, Min(1f)] float maxHealth = 1500f;
+
     float health;
     BossData data;
     bool built;
@@ -18,7 +21,7 @@ public class BossHealth : MonoBehaviour, IDamageable
     public event Action<Vector3, Vector3> Died;
 
     public float Health => health;
-    public float MaxHealth => data != null ? data.maxHealth : 0f;
+    public float MaxHealth => maxHealth;
     public bool IsDead => built && health <= 0f;
     // With hit zones the root capsule only blocks movement: shots pass through it to the zones (PlayerShooting)
     public bool HasHitZones { get; private set; }
@@ -26,7 +29,7 @@ public class BossHealth : MonoBehaviour, IDamageable
     public void Setup(BossData bossData)
     {
         data = bossData;
-        health = data.maxHealth;
+        health = maxHealth;
         built = true;
         BuildBodyZones();
     }

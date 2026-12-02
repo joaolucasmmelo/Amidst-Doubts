@@ -5,8 +5,8 @@ using UnityEngine;
 [CreateAssetMenu(fileName = "BossData", menuName = "Amidst Doubts/Boss Data")]
 public class BossData : ScriptableObject
 {
-    [Header("Health")]
-    public float maxHealth = 1500f;
+    // The boss's health itself is set on its BossHealth component (Inspector), per boss
+    [Header("Damage")]
     [Tooltip("Damage multiplier of shots anywhere on the body. The weak point uses its own (BossHitZone on the WeakPoint object)")]
     public float bodyMultiplier = 1f;
     [Tooltip("Seconds it reels after a weak point hit: stops, and an attack still being aimed is lost. 0 = no reaction")]
@@ -90,8 +90,6 @@ public class BossData : ScriptableObject
     public float roomSpotSpread = 3f;
     [Tooltip("Rooms visited lately that it avoids picking again (when there are other options)")]
     public int recentRoomMemory = 2;
-    [Tooltip("Seconds it waits watching a safe room the player went into before going back to its patrol")]
-    public float safeRoomWaitTime = 10f;
 
     [Header("Attack: heavy blow (plays the Attack clip)")]
     [Tooltip("Starts an attack when the player is this close")]
