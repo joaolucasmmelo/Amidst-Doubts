@@ -118,6 +118,9 @@ public class InventoryUI : MonoBehaviour
 
     bool originRotated;
     public event Action<bool> OnOpenChanged;
+    // The pickup screen of a world item closed (item placed or the pickup cancelled), with that item
+    public static event Action<ItemData> PickupScreenClosed;
+    ItemData pickupData;
 
     
 
@@ -499,6 +502,12 @@ public class InventoryUI : MonoBehaviour
         }
 
         OnOpenChanged?.Invoke(open);
+        if (!open && pickupData != null)
+        {
+            ItemData closed = pickupData;
+            pickupData = null;
+            PickupScreenClosed?.Invoke(closed);
+        }
 
         inventoryAction.action.Enable();
         navigateAction.action.Enable();
@@ -530,9 +539,11 @@ public class InventoryUI : MonoBehaviour
         {
             RefreshAllQuantities();
             Destroy(worldObject);
+            PickupScreenClosed?.Invoke(item.ItemData);
             return;
         }
         SetOpen(true);
+        pickupData = item.ItemData;
         pendingWorldObject = worldObject;
         heldFromWorld = true;
         pickupFrame = Time.frameCount;

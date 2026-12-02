@@ -119,7 +119,7 @@ public class GameOverScreen : MonoBehaviour
         switch (id)
         {
             case RetryId:
-                fader.FadeOut(() => Load(SceneManager.GetActiveScene().buildIndex));
+                fader.FadeOut(Retry);
                 break;
             case MainMenuId:
                 fader.FadeOut(() => Load(mainMenuSceneName));
@@ -128,6 +128,20 @@ public class GameOverScreen : MonoBehaviour
                 fader.FadeOut(Quit);
                 break;
         }
+    }
+
+    // Back to how things were: the last save of this game (made or loaded), or the start of the scene if there's
+    // none. Everything goes back with it: items, keys, enemies (the Act 4 Hollows asleep again), puzzles.
+    // Reloading the scene alone kept what the session remembered from the run that just ended
+    static void Retry()
+    {
+        Time.timeScale = 1f;
+        if (SaveSystem.LastSlot >= 0 && SaveSystem.Load(SaveSystem.LastSlot, out string error))
+        {
+            return;
+        }
+        GameSession.ClearOnNextLoad();
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 
     static void Load(int buildIndex)

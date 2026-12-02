@@ -594,8 +594,8 @@ public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
     // Keeps the door open while held (enemies walking through), swinging away from the holder
     public void Hold(Component holder)
     {
-        // Safe room doors never open for enemies
-        if (IsLocked || LeadsToSafeRoom)
+        // Safe room doors never open for enemies, nor a door held shut for a scripted moment
+        if (IsLocked || LeadsToSafeRoom || HeldShut)
         {
             return;
         }
@@ -652,6 +652,31 @@ public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
         fullyOpen = false;
         closePending = false;
         closeTimer = closeDelay;
+    }
+
+    // For scripted moments (the boss bursting through it): swings shut like the player closing it
+    public void CloseNow()
+    {
+        Close();
+    }
+
+    // Kept shut for a scripted moment (the boss ambush): Hollows can't open, hold or bash it
+    public bool HeldShut { get; set; }
+
+    // Shut this instant, no swing (nobody is watching when it's used)
+    public void SnapShut()
+    {
+        holders.Clear();
+        currentBasher = null;
+        targetAngle = 0f;
+        currentAngle = 0f;
+        angularVelocity = 0f;
+        fullyOpen = false;
+        closePending = false;
+        openedByEnemy = false;
+        hinge.localRotation = closedRotation;
+        UpdateCarving();
+        wasShut = true;
     }
 
     void Close()
@@ -1032,8 +1057,8 @@ public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
 
     public bool TryStartBashing(Object basher)
     {
-        // A safe room door can't be forced: enemies ignore it
-        if (LeadsToSafeRoom)
+        // A safe room door can't be forced: enemies ignore it. Held shut, only the boss may force it
+        if (LeadsToSafeRoom || (HeldShut && basher is EnemyBrain))
         {
             return false;
         }

@@ -202,4 +202,6 @@ public static class Sounds
     public const string DiaryOpen = "SFX_Diary_Open";
     public const string DiaryClose = "SFX_Diary_Close";
     public const string SerumUse = "SFX_Serum_Use";
+    public const string BossRoar = "SFX_Boss_Roar";
+    public const string BossGrunt = "SFX_Boss_Grunt";
 }

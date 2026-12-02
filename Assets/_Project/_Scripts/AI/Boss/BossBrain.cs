@@ -166,6 +166,10 @@ public class BossBrain : MonoBehaviour
 
     void Awake()
     {
+        if (GetComponent<BossVoice>() == null)
+        {
+            gameObject.AddComponent<BossVoice>();
+        }
         // Killed earlier in this session (or in the loaded save): gone before anything sees it
         saveKey = UniqueId.KeyOf(this);
         if (GameSession.IsEnemyDead(saveKey))
@@ -808,7 +812,8 @@ public class BossBrain : MonoBehaviour
         {
             bossAnimator.PlayAttack(data.attackClipSpeed);
         }
-        PlayVoice(data.attackGrunts);
+        // The roar it woke up with (when no attack grunts are set on the BossData)
+        PlayVoice(data.attackGrunts, Sounds.BossRoar);
     }
 
     void UpdateAttack()
@@ -1030,6 +1035,29 @@ public class BossBrain : MonoBehaviour
             Debug.Log($"[{name}] heard a noise {distance:F1} m away (range {range:F1} m)", this);
         }
         Investigate(position);
+    }
+
+    // Scripted start (BossAmbush): it knows exactly where the player is and charges, bashing through what's in
+    // the way. Called a frame after it's switched on, once its own setup has run
+    // target: where it charges first (the far side of the door it bursts through); it chases the player from there
+    public void Ambush(Vector3? target = null)
+    {
+        if (health == null || health.IsDead)
+        {
+            return;
+        }
+        if (player == null)
+        {
+            player = FindFirstObjectByType<PlayerController>();
+        }
+        if (player == null)
+        {
+            return;
+        }
+        lastKnownPosition = target ?? player.transform.position;
+        lastSeenVelocity = Vector3.zero;
+        lastSeenTime = Time.time;
+        StartChase();
     }
 
     // Heard something (a noise, a shot going by): it doesn't know where the player is, only where the sound came
@@ -1367,10 +1395,14 @@ public class BossBrain : MonoBehaviour
         return new Vector3(vector.x, 0f, vector.z);
     }
 
-    void PlayVoice(AudioClip[] clips)
+    void PlayVoice(AudioClip[] clips, string fallbackSound = null)
     {
         if (voice == null || clips == null || clips.Length == 0)
         {
+            if (fallbackSound != null)
+            {
+                SoundBank.Play(fallbackSound, transform.position + Vector3.up * 2f, data.voiceVolume);
+            }
             return;
         }
         AudioClip clip = clips[Random.Range(0, clips.Length)];

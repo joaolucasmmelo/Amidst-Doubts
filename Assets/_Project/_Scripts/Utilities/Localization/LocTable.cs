@@ -153,6 +153,12 @@ public static class LocTable
         ("You slid the bolt open.", "Você abriu o ferrolho."),
         ("The front door is jammed. It won't budge an inch.", "A porta da frente está emperrada. Não se mexe nem um centímetro."),
 
+        // ---------- Intro (the detective's thoughts) ----------
+        ("I knew from the start where this case would lead me...", "Eu sabia desde o início para onde esse caso ia me levar..."),
+        ("But I had no idea of the calamity of this place.", "Mas não tinha ideia da calamidade deste lugar."),
+        ("I NEED to find a way out of here if I want to find out who, or what, is creating these monsters...",
+            "PRECISO dar um jeito de sair daqui se quiser descobrir quem, ou o quê, está criando esses monstros..."),
+
         // ---------- Notes and clues (House) ----------
         ("An oil landscape in a gilded frame. Someone scratched three numbers into the frame's brass plate: 3 1 7.",
             "Uma paisagem a óleo numa moldura dourada. Alguém riscou três números na placa de latão da moldura: 3 1 7."),

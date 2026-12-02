@@ -13,6 +13,12 @@ MonoBehaviour:
   m_Name: SoundBank
   m_EditorClassIdentifier: Assembly-CSharp::SoundBank
   entries:
+  - name: SFX_Boss_Grunt
+    clips:
+    - {fileID: 8300000, guid: a42fd5ebf4b6452a8b4b2c7b6870e4d5, type: 3}
+  - name: SFX_Boss_Roar
+    clips:
+    - {fileID: 8300000, guid: 7c160dc010d7fdd06bf6a1fa42f35428, type: 3}
   - name: SFX_Chest_Close
     clips:
     - {fileID: 8300000, guid: 3c3773be683293a039f58aee40a0cad3, type: 3}
