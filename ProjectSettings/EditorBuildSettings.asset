@@ -6,8 +6,20 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/_Project/Scenes/MainMenu.unity
+    guid: ade495e6e4412bc4896b08e27772e1db
+  - enabled: 1
     path: Assets/_Project/Scenes/_Sandbox.unity
     guid: 99c9720ab356a0642a771bea13969a05
+  - enabled: 1
+    path: Assets/_Project/Scenes/TestScene.unity
+    guid: 9956645161c4662428d7c21ac92e85d8
+  - enabled: 1
+    path: Assets/_Project/Scenes/TestScene2.unity
+    guid: 4b8e1f6a2d9c4e7a9f3b5c1d7e2a8f60
+  - enabled: 1
+    path: Assets/_Project/Scenes/SafeRoomTest.unity
+    guid: 9a4c6e8f2b1d4a3c9e7f5d3b1a2c4e68
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0

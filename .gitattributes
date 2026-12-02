@@ -1,0 +1,9 @@
+Assets/_Project/Models/Characters/*.fbx filter=lfs diff=lfs merge=lfs -text
+SourceArt/**/*.blend filter=lfs diff=lfs merge=lfs -text
+SourceArt/**/*.fbx filter=lfs diff=lfs merge=lfs -text
+SourceArt/**/*.png filter=lfs diff=lfs merge=lfs -text
+Assets/_Project/Models/Furniture/**/*.png filter=lfs diff=lfs merge=lfs -text
+Assets/_Project/Textures/House/**/*.jpg filter=lfs diff=lfs merge=lfs -text
+Assets/_Project/Textures/House/**/*.png filter=lfs diff=lfs merge=lfs -text
+Assets/_Project/Models/Furniture/**/*.fbx filter=lfs diff=lfs merge=lfs -text
+Assets/_Project/Models/Furniture/**/*.jpg filter=lfs diff=lfs merge=lfs -text
