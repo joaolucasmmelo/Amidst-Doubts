@@ -49,8 +49,9 @@ public class ItemData : ScriptableObject
     public int MaxStack => stackable ? maxStack : 1;
 
     public ItemType Type => itemType;
-    public string ItemName => itemName;
-    public string Description => description;
+    // In the current language (see Loc)
+    public string ItemName => Loc.T(itemName);
+    public string Description => Loc.T(description);
     public Sprite Icon => icon;
     public int Width => width;
     public int Height => height;

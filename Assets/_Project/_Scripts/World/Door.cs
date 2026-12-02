@@ -291,6 +291,7 @@ public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
         // Holders destroyed while holding (e.g. enemy killed in the doorway) stop counting
         holders.RemoveWhere(holder => holder == null);
 
+
         // Test: closes after the delay even with the player in the way; the push magnet keeps the leaf off them.
         // (Before, the delay only counted while PlayerInSwingPath was false)
         if ((autoClose || openedByEnemy) && targetAngle != 0f && holders.Count == 0)
@@ -330,6 +331,25 @@ public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
         }
         hinge.localRotation = closedRotation * Quaternion.Euler(0f, currentAngle, 0f);
         UpdateCarving();
+        PlayMotionSounds();
+    }
+
+    // One sound when it leaves the frame (opened, pushed or forced) and one when it's fully shut again
+    void PlayMotionSounds()
+    {
+        bool shut = Mathf.Abs(currentAngle) < 0.5f;
+        // Doors that start open (or are restored open from a save) make no sound when the scene starts
+        if (Time.timeSinceLevelLoad < 0.5f)
+        {
+            wasShut = shut;
+            return;
+        }
+        if (shut != wasShut)
+        {
+            bashSoundPlayed = false;
+            SoundBank.Play(shut ? Sounds.DoorClose : Sounds.DoorOpen, hinge.position + Vector3.up * 1.2f, 0.9f);
+            wasShut = shut;
+        }
     }
 
     // ========================================================
@@ -416,7 +436,7 @@ public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
 
             // Closed on an enemy crossing it, past the middle: it forces the door back open (away from itself)
             // and keeps going. Before the middle the leaf wins and shoves it back out (below)
-            if (holder && crossedMiddle)
+            if (holder && crossedMiddle && !LeadsToSafeRoom)
             {
                 Open(enemy.transform.position, keepAjarSide: false);
                 openedByEnemy = true;
@@ -566,10 +586,16 @@ public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
     // OPEN / CLOSE
     // ========================================================
 
+    // For the open / close sounds
+    bool wasShut = true;
+    // The break-in sound plays once per forcing, not on every blow
+    bool bashSoundPlayed;
+
     // Keeps the door open while held (enemies walking through), swinging away from the holder
     public void Hold(Component holder)
     {
-        if (IsLocked)
+        // Safe room doors never open for enemies
+        if (IsLocked || LeadsToSafeRoom)
         {
             return;
         }
@@ -817,13 +843,13 @@ public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
             if (!onBoltSide)
             {
                 SoundBank.Play(Sounds.DoorLocked, soundPoint);
-                WorldMessage.Show("Está trancada pelo outro lado.");
+                WorldMessage.Show("It's locked from the other side.");
                 return;
             }
             bolted = false;
             GameSession.SetPuzzleProgress(boltSaveKey, new[] { true });
             SoundBank.Play(Sounds.DoorUnlock, soundPoint);
-            WorldMessage.Show("Você abriu o ferrolho.");
+            WorldMessage.Show("You slid the bolt open.");
             return;
         }
 
@@ -843,7 +869,7 @@ public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
         if (inventory == null || inventory.CountOf(key) <= 0)
         {
             SoundBank.Play(Sounds.DoorLocked, soundPoint);
-            WorldMessage.Show(string.IsNullOrEmpty(lockedMessage) ? "Está trancada." : lockedMessage);
+            WorldMessage.Show(string.IsNullOrEmpty(lockedMessage) ? "It's locked." : lockedMessage);
             return;
         }
         if (consumeKey)
@@ -852,7 +878,7 @@ public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
         }
         keyLocked = false;
         SoundBank.Play(Sounds.DoorUnlock, soundPoint);
-        WorldMessage.Show($"Você usou: {key.ItemName}.");
+        WorldMessage.Show(Loc.F("Used {0}.", key.ItemName));
     }
 
     // Called by the lock puzzle when the key is used on it, or when a save loads with it already solved
@@ -1006,6 +1032,11 @@ public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
 
     public bool TryStartBashing(Object basher)
     {
+        // A safe room door can't be forced: enemies ignore it
+        if (LeadsToSafeRoom)
+        {
+            return false;
+        }
         if (currentBasher != null && currentBasher != basher)
         {
             return false;
@@ -1019,6 +1050,7 @@ public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
         if (currentBasher == basher)
         {
             currentBasher = null;
+            bashSoundPlayed = false;
         }
     }
 
@@ -1028,7 +1060,12 @@ public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
         {
             return;
         }
-        SoundBank.Play(Sounds.DoorBash, hinge.position + Vector3.up * 1.2f);
+        // The knocks of a real break-in, once while this enemy keeps at it
+        if (!bashSoundPlayed)
+        {
+            bashSoundPlayed = true;
+            SoundBank.Play(Sounds.DoorBash, hinge.position + Vector3.up * 1.2f);
+        }
         // Locked: it shakes but never gives
         if (IsLocked)
         {

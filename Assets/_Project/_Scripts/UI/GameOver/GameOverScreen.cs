@@ -160,6 +160,6 @@ public class GameOverScreen : MonoBehaviour
 
     string Hint(string key, string description)
     {
-        return $"<color=#{ColorUtility.ToHtmlStringRGB(hintKeyColor)}>[{key}]</color> {description}";
+        return $"<color=#{ColorUtility.ToHtmlStringRGB(hintKeyColor)}>[{key}]</color> {Loc.T(description)}";
     }
 }

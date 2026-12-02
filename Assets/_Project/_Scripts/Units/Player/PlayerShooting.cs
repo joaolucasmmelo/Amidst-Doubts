@@ -294,6 +294,7 @@ public class PlayerShooting : MonoBehaviour
             player.BlockSprint(sprintBlockAfterShot);
         }
         Shoot();
+        SoundBank.Play(Sounds.PistolShot, shootOrigin.position, 1f, 0f, 0f, 0.04f);
         Noise.Emit(shootOrigin.position, shotNoise, shotHeardInRoomOnly);
         // The casing hits the floor a moment later
         SoundBank.Play(Sounds.PistolCasing, transform.position, 0.3f, 0f, Random.Range(0.45f, 0.65f));
@@ -389,6 +390,19 @@ public class PlayerShooting : MonoBehaviour
         StartCoroutine(ReloadRoutine());
     }
 
+    // The three beats of the reload (empty magazine out, new one in, slapped home), alternating the two
+    // recorded sounds: A B A or B A B
+    void PlayReloadSounds()
+    {
+        bool startWithA = Random.value < 0.5f;
+        string first = startWithA ? Sounds.PistolReloadA : Sounds.PistolReloadB;
+        string second = startWithA ? Sounds.PistolReloadB : Sounds.PistolReloadA;
+        Vector3 at = transform.position;
+        SoundBank.Play(first, at, 0.8f, 0f, reloadDuration * 0.18f, 0.03f);
+        SoundBank.Play(second, at, 0.8f, 0f, reloadDuration * 0.48f, 0.03f);
+        SoundBank.Play(first, at, 0.8f, 0f, reloadDuration * 0.72f, 0.03f);
+    }
+
     // Plays the reload animation and refills the magazine once it ends
     IEnumerator ReloadRoutine()
     {
@@ -404,6 +418,7 @@ public class PlayerShooting : MonoBehaviour
         {
             viewmodel.PlayReload();
         }
+        PlayReloadSounds();
 
         yield return new WaitForSeconds(reloadDuration);
 

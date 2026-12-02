@@ -210,6 +210,10 @@ public class EnemyBrain : MonoBehaviour
 
     void Awake()
     {
+        if (GetComponent<EnemyVoice>() == null)
+        {
+            gameObject.AddComponent<EnemyVoice>();
+        }
         // Killed earlier in this session (or in the loaded save): gone before anything sees it
         saveKey = UniqueId.KeyOf(this);
         if (GameSession.IsEnemyDead(saveKey))
@@ -325,6 +329,7 @@ public class EnemyBrain : MonoBehaviour
 
     void Update()
     {
+        GuardSafeRooms();
         // Lies still while the fall plays
         if (IsFalling)
         {
@@ -537,8 +542,10 @@ public class EnemyBrain : MonoBehaviour
     void Growl(EnemyLegs legs, GaitProfile gait)
     {
         AudioClip[] growls = data.attackGrowls;
-        if (growls == null || growls.Length == 0)
+        if (growls == null || growls.Length == 0 || System.Array.TrueForAll(growls, g => g == null))
         {
+            // No growls set on the EnemyData: the game's attack sound
+            SoundBank.Play(Sounds.HollowAttack, transform.position + Vector3.up * 1.5f, data.growlVolume);
             return;
         }
         if (voice == null)
@@ -917,6 +924,44 @@ public class EnemyBrain : MonoBehaviour
         heldAtBorder = true;
         heldTargetRoom = RoomAt(lastKnownPosition);
         StopMoving();
+    }
+
+    // Last resort, whatever let it through (a door pushed open, a gap in the doorway checks): an enemy is never
+    // inside a safe room it didn't start in. It's put back where it last stood outside and sent home
+    Room spawnRoom;
+    bool spawnRoomKnown;
+    Vector3 lastOutside;
+    bool hasLastOutside;
+    float nextSafeCheck;
+
+    void GuardSafeRooms()
+    {
+        if (territory == null || Time.time < nextSafeCheck || health == null || health.IsDead)
+        {
+            return;
+        }
+        nextSafeCheck = Time.time + 0.2f;
+        Room here = territory.RoomHere();
+        if (!spawnRoomKnown)
+        {
+            spawnRoomKnown = true;
+            spawnRoom = here;
+        }
+        if (here != null && here.IsSafeRoom && here != spawnRoom)
+        {
+            if (hasLastOutside)
+            {
+                agent.Warp(lastOutside);
+            }
+            StopMoving();
+            GoHome();
+            return;
+        }
+        if (here == null || !here.IsSafeRoom)
+        {
+            lastOutside = transform.position;
+            hasLastOutside = true;
+        }
     }
 
     void GoHome()
@@ -1469,13 +1514,7 @@ public class EnemyBrain : MonoBehaviour
     // The passage connects to a safe room (on either side): enemies never go through it nor bash it
     static bool LeadsToSafeRoom(Passage passage)
     {
-        if (passage == null || Map.Instance == null)
-        {
-            return false;
-        }
-        RoomConnection connection = Map.Instance.GetConnection(passage);
-        return connection != null
-            && ((connection.roomA != null && connection.roomA.IsSafeRoom) || (connection.roomB != null && connection.roomB.IsSafeRoom));
+        return passage != null && passage.LeadsToSafeRoom;
     }
 
     // The player is standing inside a safe room right now (the doorway doesn't count: no room there)

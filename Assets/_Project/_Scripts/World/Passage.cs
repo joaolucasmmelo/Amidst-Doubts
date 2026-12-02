@@ -65,6 +65,52 @@ public class Passage : MonoBehaviour
     public Transform SideB => sideB;
     public TraversalType Traversal => traversalType;
 
+    // Whether one of its two sides is a safe room: enemies never cross it, bash it or hold it open.
+    // From the map's connection, or else from the rooms right past each side (a connection the map
+    // didn't record let a Hollow walk into a safe room)
+    public bool LeadsToSafeRoom
+    {
+        get
+        {
+            if (!safeRoomChecked && Map.Instance != null)
+            {
+                safeRoomChecked = true;
+                leadsToSafeRoom = FindSafeRoom();
+            }
+            return leadsToSafeRoom;
+        }
+    }
+    bool safeRoomChecked;
+    bool leadsToSafeRoom;
+
+    bool FindSafeRoom()
+    {
+        RoomConnection connection = Map.Instance.GetConnection(this);
+        if (connection != null && ((connection.roomA != null && connection.roomA.IsSafeRoom) || (connection.roomB != null && connection.roomB.IsSafeRoom)))
+        {
+            return true;
+        }
+        foreach (Transform side in new[] { sideA, sideB })
+        {
+            if (side == null)
+            {
+                continue;
+            }
+            Vector3 away = side.position - transform.position;
+            away.y = 0f;
+            Vector3 step = away.sqrMagnitude > 0.0001f ? away.normalized : Vector3.zero;
+            foreach (float distance in new[] { 0f, 0.5f, 1f })
+            {
+                Room room = Map.Instance.GetRoomAt(side.position + step * distance + Vector3.up * 0.1f);
+                if (room != null && room.IsSafeRoom)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     // Open passages can always be walked through, doors override this
     public virtual bool IsOpen => true;
 

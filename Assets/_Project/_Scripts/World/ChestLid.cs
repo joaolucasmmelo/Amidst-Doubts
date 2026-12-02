@@ -31,10 +31,20 @@ public class ChestLid : MonoBehaviour
             return;
         }
         float target = ShouldBeOpen() ? 1f : 0f;
+        // Creaks open as it starts lifting, thuds when it's down again
+        if (target > 0f && amount <= 0f)
+        {
+            SoundBank.Play(Sounds.ChestOpen, transform.position, 0.9f);
+        }
+        bool wasOpen = amount > 0f;
         amount = Mathf.MoveTowards(amount, target, Time.unscaledDeltaTime / Mathf.Max(0.01f, openTime));
         // Ease out on the way up, so the lid swings and settles
         float eased = 1f - (1f - amount) * (1f - amount);
         hinge.localRotation = closedRotation * Quaternion.Euler(openAngle * eased, 0f, 0f);
+        if (wasOpen && amount <= 0f)
+        {
+            SoundBank.Play(Sounds.ChestClose, transform.position, 0.9f);
+        }
     }
 
     bool ShouldBeOpen()

@@ -12,4 +12,65 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d7cf50c4acb9bc64485b6d01da851e06, type: 3}
   m_Name: SoundBank
   m_EditorClassIdentifier: Assembly-CSharp::SoundBank
-  entries: []
+  entries:
+  - name: SFX_Chest_Close
+    clips:
+    - {fileID: 8300000, guid: 3c3773be683293a039f58aee40a0cad3, type: 3}
+  - name: SFX_Chest_Open
+    clips:
+    - {fileID: 8300000, guid: 91fc55d6624f3bea4a079420386a8ef5, type: 3}
+  - name: SFX_Diary_Close
+    clips:
+    - {fileID: 8300000, guid: 067860c9202452da299c2a4ebb7b46ef, type: 3}
+  - name: SFX_Diary_Open
+    clips:
+    - {fileID: 8300000, guid: 09211f65e1f7341ddb6db5322c46958f, type: 3}
+  - name: SFX_Door_Close
+    clips:
+    - {fileID: 8300000, guid: bcc82e6268cb39ce797768111de7ac22, type: 3}
+  - name: SFX_Door_Crack
+    clips:
+    - {fileID: 8300000, guid: 79a2c701293da7165ac24634e6ee9223, type: 3}
+  - name: SFX_Door_Open
+    clips:
+    - {fileID: 8300000, guid: e2250f3c18fe1a474b0e6c61c1621eb6, type: 3}
+  - name: SFX_Hollow_Attack
+    clips:
+    - {fileID: 8300000, guid: 87a0bd28564245be5a58783036e036a8, type: 3}
+  - name: SFX_Hollow_Bite
+    clips:
+    - {fileID: 8300000, guid: d9d51b0d2ec3c8a9bba2b15ad2839973, type: 3}
+  - name: SFX_Hollow_Death
+    clips:
+    - {fileID: 8300000, guid: 6f6de9d6b8c9e0693803e3ae97528941, type: 3}
+  - name: SFX_Hollow_Idle
+    clips:
+    - {fileID: 8300000, guid: a786a2f80d7522d6f9ec5867b5e93e3a, type: 3}
+    - {fileID: 8300000, guid: 5eb565f780f15b007bcd818592086b7e, type: 3}
+    - {fileID: 8300000, guid: 94662fa20417712819cf07c1e30849f4, type: 3}
+  - name: SFX_Hollow_Step
+    clips:
+    - {fileID: 8300000, guid: ba76de6f745994fcb8a60445d458e3fb, type: 3}
+    - {fileID: 8300000, guid: e3d73722a973311a1850056fb62ef0db, type: 3}
+  - name: SFX_Pistol_ReloadA
+    clips:
+    - {fileID: 8300000, guid: eade7db1eae0a29758abc7b1ddf0f1ab, type: 3}
+  - name: SFX_Pistol_ReloadB
+    clips:
+    - {fileID: 8300000, guid: daf310e1dbd177734812129ca5eb20b8, type: 3}
+  - name: SFX_Pistol_Shot
+    clips:
+    - {fileID: 8300000, guid: 0c409ec95187cf31fa05713d974d97d4, type: 3}
+  - name: SFX_Player_Heal
+    clips:
+    - {fileID: 8300000, guid: 21612699bf9eea9698a515006ac98038, type: 3}
+  - name: SFX_Player_Hurt
+    clips:
+    - {fileID: 8300000, guid: 358d35a03d90ca41d9e91ae934ccb895, type: 3}
+  - name: SFX_Player_Step_Wood
+    clips:
+    - {fileID: 8300000, guid: 1661e8dc29c7819ba984fdb26b0713c2, type: 3}
+    - {fileID: 8300000, guid: f4651b19704573be3ac4b7a3a9f386d9, type: 3}
+  - name: SFX_Serum_Use
+    clips:
+    - {fileID: 8300000, guid: c6861ca225757615a8ad18070c3c2321, type: 3}

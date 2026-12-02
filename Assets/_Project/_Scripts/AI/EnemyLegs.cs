@@ -598,7 +598,7 @@ public class EnemyLegs : MonoBehaviour
             foot.landedTime = 0f;
             foot.strideScale = 1f + 0.25f * gait.irregularity * Spread();
             // Louder walking than shuffling in place
-            SoundBank.Play(Sounds.HollowStep, foot.ground, Mathf.Lerp(0.35f, 0.9f, velocity.magnitude / 1.2f));
+            SoundBank.PlayNext(Sounds.HollowStep, foot.ground, Mathf.Lerp(0.15f, 0.45f, velocity.magnitude / 1.2f));
         }
     }
 

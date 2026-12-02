@@ -47,6 +47,63 @@ public class TestItem : MonoBehaviour, IInteractable, IInteractionPrompt
     }
 #endif
 
+    // Items placed in the scene rest on whatever is under them (floor, table, shelf): some ended up floating a
+    // little after their models changed. Discarded items have physics and land by themselves
+    void Start()
+    {
+        if (!dropped && GetComponent<Rigidbody>() == null)
+        {
+            SettleOnSurface();
+        }
+    }
+
+    const float MaxSettleDrop = 1.5f;
+
+    void SettleOnSurface()
+    {
+        Renderer[] renderers = GetComponentsInChildren<Renderer>();
+        if (renderers.Length == 0)
+        {
+            return;
+        }
+        Bounds bounds = renderers[0].bounds;
+        foreach (Renderer renderer in renderers)
+        {
+            bounds.Encapsulate(renderer.bounds);
+        }
+        // From a little inside the item's bottom, straight down, skipping its own colliders
+        Vector3 origin = new Vector3(bounds.center.x, bounds.min.y + 0.02f, bounds.center.z);
+        // Its bottom already inside something (a floor collider thicker than the floor drawn): it's resting,
+        // and a ray from in there would miss that surface and fall to the floor below
+        foreach (Collider overlap in Physics.OverlapSphere(origin, 0.01f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+        {
+            if (!overlap.transform.IsChildOf(transform))
+            {
+                return;
+            }
+        }
+        RaycastHit[] found = Physics.RaycastAll(origin, Vector3.down, MaxSettleDrop + 0.02f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        float best = float.PositiveInfinity;
+        foreach (RaycastHit hit in found)
+        {
+            if (hit.collider.transform.IsChildOf(transform) || hit.collider.GetComponentInParent<TestItem>() != null)
+            {
+                continue;
+            }
+            best = Mathf.Min(best, hit.distance);
+        }
+        if (float.IsPositiveInfinity(best))
+        {
+            return;
+        }
+        float drop = best - 0.02f;
+        // Already resting (or slightly sunk): left as placed
+        if (drop > 0.005f)
+        {
+            transform.position += Vector3.down * drop;
+        }
+    }
+
     public void MarkAsDropped(GameObject prefab)
     {
         dropped = true;

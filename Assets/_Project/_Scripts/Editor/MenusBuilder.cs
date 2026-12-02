@@ -197,7 +197,7 @@ public static class MenusBuilder
 
         // Description of the selected option, bottom center
         TextMeshProUGUI description = CreateText("Description", root, "", menuFont, 34f, TextAlignmentOptions.Bottom);
-        Place(description.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 60f), new Vector2(1000f, 80f));
+        Place(description.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 136f), new Vector2(1000f, 80f));
         description.color = new Color(Bone.r, Bone.g, Bone.b, 0.7f);
 
         // Control hints, bottom right
@@ -412,7 +412,7 @@ public static class MenusBuilder
             Stretch(optionsRoot);
             CanvasGroup optionsGroup = optionsRoot.gameObject.AddComponent<CanvasGroup>();
             TextMeshProUGUI description = CreateText("Description", optionsRoot, "", menuFont, 34f, TextAlignmentOptions.Bottom);
-            Place(description.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 60f), new Vector2(1000f, 80f));
+            Place(description.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 136f), new Vector2(1000f, 80f));
             description.color = new Color(Bone.r, Bone.g, Bone.b, 0.7f);
             TextMeshProUGUI hints = CreateText("ControlHints", optionsRoot, "", menuFont, 28f, TextAlignmentOptions.BottomRight);
             Place(hints.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-60f, 60f), new Vector2(700f, 60f));

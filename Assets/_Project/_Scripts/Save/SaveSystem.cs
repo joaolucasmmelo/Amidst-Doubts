@@ -103,7 +103,7 @@ public static class SaveSystem
         }
         if (!Application.CanStreamedLevelBeLoaded(file.sceneName))
         {
-            error = $"Scene '{file.sceneName}' is not in the build scene list.";
+            error = Loc.F("Scene '{0}' is not in the build scene list.", file.sceneName);
             Debug.LogError($"Couldn't load slot {slot + 1}: {error}");
             return false;
         }

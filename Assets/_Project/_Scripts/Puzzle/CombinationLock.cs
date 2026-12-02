@@ -279,8 +279,18 @@ public class CombinationLock : MonoBehaviour, IInteractable, IInteractionPrompt
         TextMeshProUGUI hints = Label("Hints", 26f, new Vector2(0f, 80f));
         hints.rectTransform.sizeDelta = new Vector2(1400f, 50f);
         hints.color = new Color(0.8f, 0.8f, 0.8f);
-        hints.text = $"{InventoryUI.GetKeyLabel(navigateAction)}  Escolher / Girar     " +
-                     $"{InventoryUI.GetKeyLabel(confirmAction)}  Tentar     {InventoryUI.GetKeyLabel(cancelAction)}  Voltar";
+        // Same look as the other screens' hints. The navigate action is a composite (WASD + arrows): its
+        // binding text was a long run of keys that overlapped itself, so it's written by hand
+        hints.textWrappingMode = TextWrappingModes.NoWrap;
+        hints.text = string.Join("<space=60>",
+            Hint("WASD", "Choose / Turn"),
+            Hint(InventoryUI.GetKeyLabel(confirmAction), "Try"),
+            Hint(InventoryUI.GetKeyLabel(cancelAction), "Back"));
+    }
+
+    static string Hint(string key, string description)
+    {
+        return $"<color=#BF1F1A>[{key}]</color> {Loc.T(description)}";
     }
 
     TextMeshProUGUI Label(string objectName, float size, Vector2 position)

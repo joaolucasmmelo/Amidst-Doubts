@@ -53,8 +53,35 @@ public class TextMenu : MonoBehaviour
 
     bool HasInput => navigateAction != null && confirmAction != null;
 
+    bool layoutFixed;
+
+    // The description sat on the same line as the control hints (both at the bottom), and a long one ran
+    // into them: it goes just above the hints, and wraps or shrinks instead of spilling sideways
+    void FixDescriptionLayout()
+    {
+        if (layoutFixed || descriptionText == null)
+        {
+            return;
+        }
+        layoutFixed = true;
+        RectTransform description = descriptionText.rectTransform;
+        Transform hints = description.parent != null ? description.parent.Find("ControlHints") : null;
+        if (hints is RectTransform hintsRect && Mathf.Approximately(description.anchorMin.y, 0f) && Mathf.Approximately(hintsRect.anchorMin.y, 0f))
+        {
+            float top = hintsRect.anchoredPosition.y + hintsRect.sizeDelta.y * (1f - hintsRect.pivot.y);
+            Vector2 position = description.anchoredPosition;
+            position.y = Mathf.Max(position.y, top + 16f);
+            description.anchoredPosition = position;
+        }
+        descriptionText.textWrappingMode = TextWrappingModes.Normal;
+        descriptionText.enableAutoSizing = true;
+        descriptionText.fontSizeMax = descriptionText.fontSize;
+        descriptionText.fontSizeMin = descriptionText.fontSize * 0.7f;
+    }
+
     void OnEnable()
     {
+        FixDescriptionLayout();
         enabledFrame = Time.frameCount;
         if (!HasInput)
         {
@@ -113,6 +140,41 @@ public class TextMenu : MonoBehaviour
     {
         options.Add(new Option { id = id, label = label, description = description });
         EnsureOffsets();
+    }
+
+    // Same, at a given place in the list
+    public void InsertOption(int index, string id, TextMeshProUGUI label, string description)
+    {
+        options.Insert(Mathf.Clamp(index, 0, options.Count), new Option { id = id, label = label, description = description });
+        EnsureOffsets();
+    }
+
+    public int IndexOf(string id)
+    {
+        return options.FindIndex(option => option.id == id);
+    }
+
+    // Removes every option and destroys their labels (pages whose list changes, like the options page)
+    public void ClearOptions()
+    {
+        foreach (Option option in options)
+        {
+            if (option.label != null)
+            {
+                Destroy(option.label.gameObject);
+            }
+        }
+        options.Clear();
+        EnsureOffsets();
+    }
+
+    // Shows the selected option's description again (after the language changed)
+    public void RefreshDescription()
+    {
+        if (descriptionText != null && options.Count > 0)
+        {
+            descriptionText.text = Loc.T(options[SelectedIndex].description);
+        }
     }
 
     void HandleKeyboard()
@@ -177,7 +239,7 @@ public class TextMenu : MonoBehaviour
         }
         if (descriptionText != null)
         {
-            descriptionText.text = options[SelectedIndex].description;
+            descriptionText.text = Loc.T(options[SelectedIndex].description);
         }
         flickerTimer = 0f;
         nextFlicker = UnityEngine.Random.Range(flickerInterval.x, flickerInterval.y);

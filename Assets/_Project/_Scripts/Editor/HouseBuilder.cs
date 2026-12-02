@@ -1086,6 +1086,15 @@ public static class HouseBuilder
     // Small box pickup resting on a surface at the given point
     static GameObject KeyPickup(GameObject prefab, Transform parent, string key, Vector3 restPoint)
     {
+        // With its model built (Props > Build Save Room Props), the key's own pickup lies there instead of a box
+        ItemData data = LoadKey(key);
+        if (data != null && data.WorldPrefab != null)
+        {
+            GameObject placed = (GameObject)PrefabUtility.InstantiatePrefab(data.WorldPrefab, parent);
+            placed.name = $"Pickup_{key}";
+            placed.transform.position = restPoint;
+            return placed;
+        }
         GameObject pickup = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
         pickup.name = $"Pickup_{key}";
         pickup.transform.localScale = Vector3.one * PickupSize;

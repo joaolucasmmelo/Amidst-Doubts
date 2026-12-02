@@ -286,7 +286,7 @@ public class SaveMenu : MonoBehaviour
     {
         page = Page.Main;
         mainSelected = select;
-        Fill(left, null, select, "Save game", "Load game", "Delete save", "Leave");
+        Fill(left, null, select, Loc.T("Save game"), Loc.T("Load game"), Loc.T("Delete save"), Loc.T("Leave"));
         RefreshInk();
         // Nothing chosen yet: the right page stays blank
         Fill(right, null, -1);
@@ -298,7 +298,7 @@ public class SaveMenu : MonoBehaviour
     // Under the main options: how much ink is left
     void RefreshInk()
     {
-        left.note.text = requiredItem == null ? "" : $"{requiredItem.ItemName}: {Mathf.Min(RequiredItemCount(), 999)}";
+        left.note.text = requiredItem == null ? "" : Loc.F("{0}: {1}", requiredItem.ItemName, Mathf.Min(RequiredItemCount(), 999));
     }
 
     // slotsPage: SaveSlots, LoadSlots or DeleteSlots
@@ -312,9 +312,9 @@ public class SaveMenu : MonoBehaviour
             slots[i] = SaveSystem.GetSlotInfo(i);
             labels[i] = SlotLabel(slots[i]);
         }
-        string header = slotsPage == Page.SaveSlots ? "Write on which page?"
+        string header = Loc.T(slotsPage == Page.SaveSlots ? "Write on which page?"
             : slotsPage == Page.LoadSlots ? "Read which page?"
-            : "Tear out which page?";
+            : "Tear out which page?");
         Fill(right, header, select, labels);
         selected = Mathf.Clamp(select, 0, labels.Length - 1);
         SetStatus(null, Normal);
@@ -325,7 +325,7 @@ public class SaveMenu : MonoBehaviour
     {
         page = confirmPage;
         // "No" selected by default, so a double press never overwrites or loads by accident
-        Fill(right, question, 1, "Yes", "No");
+        Fill(right, question, 1, Loc.T("Yes"), Loc.T("No"));
         selected = 1;
         SetStatus(null, Normal);
         Snap(right, selected);
@@ -340,7 +340,7 @@ public class SaveMenu : MonoBehaviour
                 {
                     if (RequiredItemCount() <= 0)
                     {
-                        SetStatus($"You need {requiredItem.ItemName} to write in the diary.", Error);
+                        SetStatus(Loc.F("You need {0} to write in the diary.", requiredItem.ItemName), Error);
                         break;
                     }
                     ShowSlots(Page.SaveSlots, 0);
@@ -363,7 +363,7 @@ public class SaveMenu : MonoBehaviour
                 pendingSlot = selected;
                 if (slots[selected].exists)
                 {
-                    ShowConfirm(Page.ConfirmOverwrite, $"Write over page {selected + 1}?");
+                    ShowConfirm(Page.ConfirmOverwrite, Loc.F("Write over page {0}?", selected + 1));
                 }
                 else
                 {
@@ -383,7 +383,7 @@ public class SaveMenu : MonoBehaviour
                 else
                 {
                     pendingSlot = selected;
-                    ShowConfirm(Page.ConfirmLoad, $"Read page {selected + 1}?\n<size=70%>Anything since your last entry will be lost.</size>");
+                    ShowConfirm(Page.ConfirmLoad, Loc.F("Read page {0}?\n<size=70%>Anything since your last entry will be lost.</size>", selected + 1));
                 }
                 break;
 
@@ -395,7 +395,7 @@ public class SaveMenu : MonoBehaviour
                 else
                 {
                     pendingSlot = selected;
-                    ShowConfirm(Page.ConfirmDelete, $"Tear out page {selected + 1}?\n<size=70%>It will be gone for good.</size>");
+                    ShowConfirm(Page.ConfirmDelete, Loc.F("Tear out page {0}?\n<size=70%>It will be gone for good.</size>", selected + 1));
                 }
                 break;
 
@@ -468,11 +468,11 @@ public class SaveMenu : MonoBehaviour
         ShowSlots(Page.DeleteSlots, slot);
         if (deleted)
         {
-            SetStatus($"Page {slot + 1} torn out.", Success);
+            SetStatus(Loc.F("Page {0} torn out.", slot + 1), Success);
         }
         else
         {
-            SetStatus($"Couldn't delete: {error}", Error);
+            SetStatus(Loc.F("Couldn't delete: {0}", Loc.T(error)), Error);
         }
     }
 
@@ -485,7 +485,7 @@ public class SaveMenu : MonoBehaviour
         {
             if (inventory == null || inventory.Consume(requiredItem, 1) < 1)
             {
-                SetStatus($"You need {requiredItem.ItemName} to write in the diary.", Error);
+                SetStatus(Loc.F("You need {0} to write in the diary.", requiredItem.ItemName), Error);
                 return;
             }
             spent = true;
@@ -498,11 +498,11 @@ public class SaveMenu : MonoBehaviour
         ShowSlots(Page.SaveSlots, slot);
         if (saved)
         {
-            SetStatus($"Written on page {slot + 1}.", Success);
+            SetStatus(Loc.F("Written on page {0}.", slot + 1), Success);
         }
         else
         {
-            SetStatus($"Couldn't save: {error}", Error);
+            SetStatus(Loc.F("Couldn't save: {0}", Loc.T(error)), Error);
         }
     }
 
@@ -519,7 +519,7 @@ public class SaveMenu : MonoBehaviour
             return;
         }
         ShowSlots(Page.LoadSlots, slot);
-        SetStatus($"Couldn't load: {error}", Error);
+        SetStatus(Loc.F("Couldn't load: {0}", Loc.T(error)), Error);
     }
 
     // ---------- Slot text ----------
@@ -530,11 +530,11 @@ public class SaveMenu : MonoBehaviour
         string label = $"{info.slot + 1}.  ";
         if (!info.exists)
         {
-            return label + "<alpha=#80>- blank -";
+            return label + "<alpha=#80>" + Loc.T("- blank -");
         }
         if (info.unreadable)
         {
-            return label + "<alpha=#80>smudged, unreadable";
+            return label + "<alpha=#80>" + Loc.T("smudged, unreadable");
         }
         string date = info.savedAt == DateTime.MinValue ? "-" : info.savedAt.ToString("dd/MM/yyyy HH:mm");
         return $"{label}{info.sceneName}\n<size=76%><alpha=#C0>     {date}   ·   {FormatPlayTime(info.playTime)}</size>";
@@ -611,8 +611,10 @@ public class SaveMenu : MonoBehaviour
         }
     }
 
+    // Plain texts are translated here; texts with values come already filled by Loc.F
     void SetStatus(string message, Color color)
     {
+        message = Loc.T(message, false);
         // Messages go on the page being used
         Column target = ActiveColumn;
         Column other = target == left ? right : left;
@@ -687,7 +689,7 @@ public class SaveMenu : MonoBehaviour
 
     string Hint(string key, string description)
     {
-        return $"<color=#{ColorUtility.ToHtmlStringRGB(hintKeyColor)}>[{key}]</color> {description}";
+        return $"<color=#{ColorUtility.ToHtmlStringRGB(hintKeyColor)}>[{key}]</color> {Loc.T(description)}";
     }
 
     // ---------- Layout ----------

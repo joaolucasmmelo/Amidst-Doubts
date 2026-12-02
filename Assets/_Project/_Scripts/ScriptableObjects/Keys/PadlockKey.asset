@@ -15,15 +15,15 @@ MonoBehaviour:
   itemType: 0
   itemName: Chave do Cadeado
   description: Uma chave curta, de cadeado.
-  icon: {fileID: 0}
+  icon: {fileID: 21300000, guid: 12e0f5131a95f644e885d75231e3206f, type: 3}
   width: 1
   height: 1
   useEffect: {fileID: 0}
   drinkOnUse: 0
   stackable: 0
   maxStack: 10
-  inspectModel: {fileID: 0}
-  worldPrefab: {fileID: 0}
+  inspectModel: {fileID: 4500985781560370872, guid: 2152b6a19b55dffe6a3377dc3899bbcd, type: 3}
+  worldPrefab: {fileID: 6557674355546904391, guid: 0ddd64303bcbb2d3da7b4666187dfe93, type: 3}
   discardable: 0
   combinations: []
   id: 2c7a854b8a36dc04b80ad7d8d39d6a83
