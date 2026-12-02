@@ -319,6 +319,10 @@ public class PlayerShooting : MonoBehaviour
             {
                 hitbox.TakeShot(damage, hit.point, direction);
             }
+            else if (hit.collider.TryGetComponent(out BossHitZone bossZone))
+            {
+                bossZone.TakeShot(damage, hit.point, direction);
+            }
             else
             {
                 IDamageable damageable = hit.collider.GetComponentInParent<IDamageable>();
@@ -357,7 +361,7 @@ public class PlayerShooting : MonoBehaviour
 
     static bool CanBeShot(Collider target)
     {
-        if (target.GetComponent<Hitbox>() != null)
+        if (target.GetComponent<Hitbox>() != null || target.GetComponent<BossHitZone>() != null)
         {
             return true;
         }
@@ -366,7 +370,13 @@ public class PlayerShooting : MonoBehaviour
             return false;
         }
         EnemyHealth enemy = target.GetComponentInParent<EnemyHealth>();
-        return enemy == null || !enemy.HasHitboxes;
+        if (enemy != null && enemy.HasHitboxes)
+        {
+            return false;
+        }
+        // A boss with hit zones: its root capsule only blocks movement, shots go to the zones
+        BossHealth boss = target.GetComponentInParent<BossHealth>();
+        return boss == null || !boss.HasHitZones;
     }
 
     // ========================================================

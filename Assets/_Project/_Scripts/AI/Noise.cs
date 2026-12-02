@@ -16,5 +16,10 @@ public static class Noise
         {
             all[i].Hear(position, radius, sameRoomOnly);
         }
+        var bosses = BossBrain.All;
+        for (int i = bosses.Count - 1; i >= 0; i--)
+        {
+            bosses[i].Hear(position, radius, sameRoomOnly);
+        }
     }
 }
