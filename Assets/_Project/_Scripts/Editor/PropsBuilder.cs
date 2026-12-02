@@ -151,7 +151,7 @@ public static class PropsBuilder
             ["Brass"] = Lit("M_Brass", null, new Color(0.8f, 0.54f, 0.05f), null, null, null, 1f, 0.75f),
             ["Copper"] = Lit("M_Copper", null, new Color(0.8f, 0.3f, 0.15f), null, null, null, 1f, 0.7f),
             // The leaves' texture is olive: a green tint and no shine keep them from looking grey
-            ["HerbPot"] = Cutout(Lit("M_HerbPot", Tex("Healing/Herbs/HerbPot_Green.png"), new Color(0.85f, 1f, 0.7f), null, null, null, 0f, 0.08f), 0.325f),
+            ["HerbPot"] = CullBack(Lit("M_HerbPot", Tex("Healing/Herbs/HerbPot_Green.png"), new Color(0.85f, 1f, 0.7f), null, null, null, 0f, 0.08f), 0.325f),
             ["HerbMix"] = Lit("M_HerbMix", Tex("Healing/Herbs/HerbMix_Green.png"), Color.white, null, null, null, 0f, 0.35f),
             // Three herbs: same bowl, a deeper green
             ["HerbMixStrong"] = Lit("M_HerbMixStrong", Tex("Healing/Herbs/HerbMix_Green.png"), new Color(0.6f, 0.85f, 0.55f), null, null, null, 0f, 0.4f),
@@ -200,6 +200,15 @@ public static class PropsBuilder
         material.SetColor("_EmissionColor", emits ? emissionColor : Color.black);
         SetKeyword(material, "_EMISSION", emits);
         material.globalIlluminationFlags = emits ? MaterialGlobalIlluminationFlags.RealtimeEmissive : MaterialGlobalIlluminationFlags.EmissiveIsBlack;
+        EditorUtility.SetDirty(material);
+        return material;
+    }
+
+    // Cut out like Cutout, but only front faces drawn: for meshes made double sided (MakeDoubleSided)
+    static Material CullBack(Material material, float cutoff)
+    {
+        Cutout(material, cutoff);
+        material.SetFloat("_Cull", 2f);
         EditorUtility.SetDirty(material);
         return material;
     }
@@ -903,7 +912,7 @@ public static class PropsBuilder
 
     static ItemData[] BuildHealing(Dictionary<string, Material> m)
     {
-        GameObject herbVisual = BuildSimpleVisual("GreenHerb", HerbPotModel, "herbpot", m, HerbPotHeight, byHeight: true);
+        GameObject herbVisual = BuildSimpleVisual("GreenHerb", HerbPotModel, "herbpot", m, HerbPotHeight, byHeight: true, doubleSided: true);
         GameObject mixVisual = BuildSimpleVisual("MixedHerbs_GG", HerbMixModel, "herbmix", m, HerbMixLength, byHeight: false);
         GameObject strongVisual = BuildSimpleVisual("MixedHerbs_GGG", HerbMixModel, "herbmixstrong", m, HerbMixLength, byHeight: false);
         // Label toward -Z: facing the camera when held up to drink, and the reader in the world
@@ -927,6 +936,81 @@ public static class PropsBuilder
         SetItemModels(strong, strongVisual, BuildPickup("Item_MixedHerbs_GGG", strongVisual, strong, 1));
         SetItemModels(serum, serumVisual, BuildPickup("Item_Serum", serumVisual, serum, 1));
         return new[] { herb, mix, strong, serum };
+    }
+
+    // Flat leaves drawn from both sides with a single face showed black from behind (their normal pointed away
+    // from the light). Each mesh gets a copy of its triangles turned the other way, with flipped normals, saved
+    // next to the model; the material then culls back faces as usual
+    static void MakeDoubleSided(GameObject model, string name)
+    {
+        int index = 0;
+        foreach (MeshFilter filter in model.GetComponentsInChildren<MeshFilter>(true))
+        {
+            Mesh source = filter.sharedMesh;
+            if (source == null)
+            {
+                continue;
+            }
+            string sourcePath = AssetDatabase.GetAssetPath(source);
+            string target = $"{Path.GetDirectoryName(sourcePath).Replace('\\', '/')}/{name}_DoubleSided_{index++}.asset";
+            Mesh doubled = new Mesh { name = source.name + " (double sided)" };
+            Vector3[] vertices = source.vertices;
+            Vector3[] normals = source.normals;
+            Vector4[] tangents = source.tangents;
+            Vector2[] uv = source.uv;
+            int n = vertices.Length;
+            var allVertices = new Vector3[n * 2];
+            var allNormals = new Vector3[n * 2];
+            var allUv = new Vector2[n * 2];
+            var allTangents = tangents.Length == n ? new Vector4[n * 2] : null;
+            for (int i = 0; i < n; i++)
+            {
+                allVertices[i] = allVertices[i + n] = vertices[i];
+                Vector3 normal = normals.Length == n ? normals[i] : Vector3.up;
+                allNormals[i] = normal;
+                allNormals[i + n] = -normal;
+                if (uv.Length == n) allUv[i] = allUv[i + n] = uv[i];
+                if (allTangents != null)
+                {
+                    allTangents[i] = tangents[i];
+                    allTangents[i + n] = new Vector4(-tangents[i].x, -tangents[i].y, -tangents[i].z, tangents[i].w);
+                }
+            }
+            doubled.indexFormat = n * 2 > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
+            doubled.vertices = allVertices;
+            doubled.normals = allNormals;
+            doubled.uv = allUv;
+            if (allTangents != null) doubled.tangents = allTangents;
+            doubled.subMeshCount = source.subMeshCount;
+            for (int sub = 0; sub < source.subMeshCount; sub++)
+            {
+                int[] triangles = source.GetTriangles(sub);
+                var both = new int[triangles.Length * 2];
+                for (int t = 0; t < triangles.Length; t += 3)
+                {
+                    both[t] = triangles[t];
+                    both[t + 1] = triangles[t + 1];
+                    both[t + 2] = triangles[t + 2];
+                    // Same triangle, other way round, on the flipped copy of the vertices
+                    both[triangles.Length + t] = triangles[t] + n;
+                    both[triangles.Length + t + 1] = triangles[t + 2] + n;
+                    both[triangles.Length + t + 2] = triangles[t + 1] + n;
+                }
+                doubled.SetTriangles(both, sub);
+            }
+            doubled.RecalculateBounds();
+            Mesh existing = AssetDatabase.LoadAssetAtPath<Mesh>(target);
+            if (existing != null)
+            {
+                EditorUtility.CopySerialized(doubled, existing);
+                doubled = existing;
+            }
+            else
+            {
+                AssetDatabase.CreateAsset(doubled, target);
+            }
+            filter.sharedMesh = doubled;
+        }
     }
 
     // ---------------------------------------------------------------- keys
@@ -1016,10 +1100,14 @@ public static class PropsBuilder
 
     // Model standing on its bottom center at real size; 'keepPart' keeps only the parts whose name contains it
     static GameObject BuildSimpleVisual(string name, string modelPath, string model, Dictionary<string, Material> m,
-        float size, bool byHeight, string keepPart = null, Rect? faceLabel = null, bool lieFlat = false)
+        float size, bool byHeight, string keepPart = null, Rect? faceLabel = null, bool lieFlat = false, bool doubleSided = false)
     {
         GameObject root = new GameObject(name);
         GameObject instance = SpawnModel(modelPath, root.transform, "Model");
+        if (doubleSided)
+        {
+            MakeDoubleSided(instance, name);
+        }
         if (keepPart != null)
         {
             StripParts(instance, name => !name.Contains(keepPart));

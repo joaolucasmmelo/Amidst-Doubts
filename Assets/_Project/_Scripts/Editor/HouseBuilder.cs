@@ -248,6 +248,7 @@ public static class HouseBuilder
         ("Study", 16f, 4.5f, 90f),        // waiting behind the locked door
         ("Bathroom", 6.936f, 7.597f, 118.6f), // the only way into the master bedroom
         ("SewingRoom", 17f, 10.5f, 180f), // next to the safe's clue
+        ("Kitchen", 11.5f, 15.2f, 200f),  // in the middle of the kitchen
     };
 
     // Items lying around: world prefab, room, x, z, quantity (0 = the prefab's own), height of the item's pivot above
@@ -1946,6 +1947,124 @@ public static class HouseBuilder
         }
         photo.transform.localScale = new Vector3(TornPhotoWidth, TornPhotoWidth * aspect, 1f);
         photoRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        MovePhotoExamine();
+    }
+
+    // The photo's text used to be on the whole sewing table, so the key prompt sat over the middle of the table
+    // (by Maggie's letter) instead of over the photo. The photo gets its own thin collider and the examine
+    static bool MovePhotoExamine()
+    {
+        GameObject table = GameObject.Find("SewingTable");
+        GameObject photo = GameObject.Find(TornPhotoName);
+        ExamineText tableExamine = table != null ? table.GetComponent<ExamineText>() : null;
+        if (photo == null || tableExamine == null)
+        {
+            return false;
+        }
+        string text = new SerializedObject(tableExamine).FindProperty("text").stringValue;
+        BoxCollider box = photo.GetComponent<BoxCollider>();
+        if (box == null) box = photo.AddComponent<BoxCollider>();
+        // The quad lies flat (rotated 90 on X): its local Z is the thickness
+        box.size = new Vector3(1f, 1f, 0.02f);
+        box.center = Vector3.zero;
+        ExamineText photoExamine = photo.GetComponent<ExamineText>();
+        if (photoExamine == null) photoExamine = photo.AddComponent<ExamineText>();
+        SerializedObject serialized = new SerializedObject(photoExamine);
+        serialized.FindProperty("text").stringValue = text;
+        serialized.FindProperty("promptHeight").floatValue = 0.06f;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+        Object.DestroyImmediate(tableExamine);
+        return true;
+    }
+
+    // Where the extra Kitchen Hollow waits: the open middle of the kitchen, away from the table and cabinets
+    static readonly Vector3 KitchenHollowSpot = new Vector3(11.5f, 0f, 15.2f);
+    const float KitchenHollowYaw = 200f;
+
+    // The Pantry Hollow was moved by hand to another room: renamed after the room it now stands in, and a
+    // second one added in the Kitchen (a copy of it, with its own save id). Works on the open scene and saves it
+    [MenuItem("Tools/Amidst Doubts/House/Update Hollows (Pantry moved + Kitchen)")]
+    static void UpdateHollows()
+    {
+        GameObject enemies = FindRoot("Enemies");
+        if (enemies == null)
+        {
+            Debug.LogWarning("Update Hollows: open the House scene (no 'Enemies' at its root)");
+            return;
+        }
+        Transform moved = enemies.transform.Find("Hollow_Pantry");
+        if (moved != null)
+        {
+            RoomPlan room = RoomAt(moved.position);
+            if (room == null)
+            {
+                Debug.LogWarning($"Update Hollows: no room found at {moved.position}, Hollow_Pantry kept its name");
+            }
+            else
+            {
+                Undo.RecordObject(moved.gameObject, "Rename Hollow");
+                moved.name = $"Hollow_{room.name}";
+                Debug.Log($"Update Hollows: Hollow_Pantry is in the {room.name} -> renamed {moved.name}");
+            }
+        }
+
+        if (enemies.transform.Find("Hollow_Kitchen") == null)
+        {
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(HollowPrefabPath);
+            if (prefab == null)
+            {
+                Debug.LogWarning("Update Hollows: Hollow prefab not found");
+            }
+            else
+            {
+                GameObject hollow = (GameObject)PrefabUtility.InstantiatePrefab(prefab, enemies.transform);
+                hollow.name = "Hollow_Kitchen";
+                Vector3 spot = KitchenHollowSpot + Vector3.up * FloorHeight(FindPlan("Kitchen").floor);
+                if (UnityEngine.AI.NavMesh.SamplePosition(spot, out UnityEngine.AI.NavMeshHit hit, 1.5f, UnityEngine.AI.NavMesh.AllAreas))
+                {
+                    spot = hit.position;
+                }
+                hollow.transform.SetPositionAndRotation(spot, Quaternion.Euler(0f, KitchenHollowYaw, 0f));
+                UniqueId id = hollow.GetComponent<UniqueId>();
+                if (id != null)
+                {
+                    id.Regenerate();
+                }
+                Undo.RegisterCreatedObjectUndo(hollow, "Add Kitchen Hollow");
+                Debug.Log($"Update Hollows: Hollow_Kitchen placed at {spot}");
+            }
+        }
+        EditorSceneManager.MarkSceneDirty(enemies.scene);
+        EditorSceneManager.SaveScene(enemies.scene);
+    }
+
+    // The room (from the plan) whose floor area holds this point
+    static RoomPlan RoomAt(Vector3 position)
+    {
+        foreach (RoomPlan room in Rooms)
+        {
+            float bottom = FloorHeight(room.floor) - 0.5f;
+            float top = FloorHeight(room.floor + room.levels) - 0.5f;
+            if (room.rect.Contains(new Vector2(position.x, position.z)) && position.y >= bottom && position.y < top)
+            {
+                return room;
+            }
+        }
+        return null;
+    }
+
+    [MenuItem("Tools/Amidst Doubts/House/Fix Photo Prompt")]
+    static void FixPhotoPrompt()
+    {
+        if (!MovePhotoExamine())
+        {
+            EditorUtility.DisplayDialog("Fix Photo Prompt", "Open the House scene (with the SewingTable examine still on the table).", "OK");
+            return;
+        }
+        Scene scene = SceneManager.GetActiveScene();
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        Debug.Log("Fix Photo Prompt: the torn photo has its own examine now. Scene saved.");
     }
 
     // URP Lit material for a clue texture (made once, updated on every run). cutout: the texture's alpha cuts holes

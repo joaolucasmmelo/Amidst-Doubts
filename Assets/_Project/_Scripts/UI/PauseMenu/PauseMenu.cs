@@ -10,6 +10,7 @@ public class PauseMenu : MonoBehaviour
     public const string ContinueId = "continue";
     public const string MainMenuId = "main_menu";
     public const string QuitId = "quit";
+    public const string ControlsId = "controls";
 
     [Header("Input")]
     [SerializeField] InputActionReference pauseAction;
@@ -88,6 +89,7 @@ public class PauseMenu : MonoBehaviour
 
     void Start()
     {
+        AddControlsEntry();
         inventoryUI = FindFirstObjectByType<InventoryUI>(FindObjectsInactive.Include);
         RefreshControlHints();
         SetPaused(false);
@@ -153,6 +155,10 @@ public class PauseMenu : MonoBehaviour
             case ContinueId:
                 SetPaused(false);
                 break;
+            case ControlsId:
+                menu.Interactable = false;
+                ControlsGuide.Open(pausePanel.transform, () => menu.Interactable = true);
+                break;
             case MainMenuId:
                 Leave(LoadMainMenu);
                 break;
@@ -160,6 +166,26 @@ public class PauseMenu : MonoBehaviour
                 Leave(Quit);
                 break;
         }
+    }
+
+    // "Controls" right below Continue, cloned from the Main Menu entry (same look, same column)
+    void AddControlsEntry()
+    {
+        if (menu == null || menu.IndexOf(ControlsId) >= 0)
+        {
+            return;
+        }
+        int mainMenu = menu.IndexOf(MainMenuId);
+        if (mainMenu < 0)
+        {
+            return;
+        }
+        TextMeshProUGUI source = menu.Options[mainMenu].label;
+        TextMeshProUGUI label = Instantiate(source, source.transform.parent);
+        label.name = "Controls";
+        label.text = Loc.T("Controls");
+        label.transform.SetSiblingIndex(source.transform.GetSiblingIndex());
+        menu.InsertOption(mainMenu, ControlsId, label, "How to play: the controls and a few tips.");
     }
 
     // Keeps the game frozen while fading out, then runs the action

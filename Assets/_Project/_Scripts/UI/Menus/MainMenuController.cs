@@ -12,6 +12,7 @@ public class MainMenuController : MonoBehaviour
     public const string QuitId = "quit";
     const string BackId = "back";
     public const string OptionsId = "options";
+    public const string ControlsId = "controls";
     const string LanguageId = "language";
 
     [Header("Scenes")]
@@ -69,6 +70,10 @@ public class MainMenuController : MonoBehaviour
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         AddOptionsEntry();
+        // The scene list was for testing: the demo starts from New Game only
+        mainMenu.RemoveOption(SelectSceneId);
+        AddEntryBefore(OptionsId, ControlsId, "Controls", "How to play: the controls and a few tips.");
+        mainMenu.ResetSelection();
         Transform header = scenesPage.transform.Find("Header");
         subHeader = header != null ? header.GetComponent<TextMeshProUGUI>() : null;
         Loc.Changed += OnLanguageChanged;
@@ -86,6 +91,22 @@ public class MainMenuController : MonoBehaviour
         {
             ShowPage(SubPage.None);
         }
+    }
+
+    // A new entry right above another one, cloned from it (same look, same column)
+    void AddEntryBefore(string beforeId, string id, string text, string description)
+    {
+        int before = mainMenu.IndexOf(beforeId);
+        if (before < 0 || mainMenu.IndexOf(id) >= 0)
+        {
+            return;
+        }
+        TextMeshProUGUI beforeLabel = mainMenu.Options[before].label;
+        TextMeshProUGUI label = Instantiate(beforeLabel, beforeLabel.transform.parent);
+        label.name = text;
+        label.text = Loc.T(text);
+        label.transform.SetSiblingIndex(beforeLabel.transform.GetSiblingIndex());
+        mainMenu.InsertOption(before, id, label, description);
     }
 
     // "Options" goes right above Quit, cloned from it (same look, same column)
@@ -121,6 +142,10 @@ public class MainMenuController : MonoBehaviour
                 break;
             case OptionsId:
                 ShowPage(SubPage.Options);
+                break;
+            case ControlsId:
+                mainMenu.Interactable = false;
+                ControlsGuide.Open(transform, () => mainMenu.Interactable = true);
                 break;
             case QuitId:
                 Load(Quit);
@@ -210,6 +235,11 @@ public class MainMenuController : MonoBehaviour
         if (options >= 0)
         {
             mainMenu.Options[options].label.text = Loc.T("Options");
+        }
+        int controls = mainMenu.IndexOf(ControlsId);
+        if (controls >= 0)
+        {
+            mainMenu.Options[controls].label.text = Loc.T("Controls");
         }
         mainMenu.RefreshDescription();
         RefreshControlHints(subPage != SubPage.None);

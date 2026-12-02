@@ -16066,6 +16066,10 @@ PrefabInstance:
       propertyPath: id
       value: 5319275184164ff3a9c5d5e669df1a85
       objectReference: {fileID: 0}
+    - target: {fileID: 958611328280364733, guid: 2f7b9c4d1e8a4b6f8d2c5a9e3b1f7d40, type: 3}
+      propertyPath: id
+      value: a7a5cdddbc384b9d9feca106a303cd7e
+      objectReference: {fileID: 0}
     - target: {fileID: 4410000000000000001, guid: 2f7b9c4d1e8a4b6f8d2c5a9e3b1f7d40, type: 3}
       propertyPath: m_Name
       value: SavePoint
@@ -16125,7 +16129,7 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 4410000000000000001, guid: 2f7b9c4d1e8a4b6f8d2c5a9e3b1f7d40, type: 3}
       insertIndex: -1
       addedObject: {fileID: 147260816}
-    - targetCorrespondingSourceObject: {fileID: 2223574893010039275, guid: 2f7b9c4d1e8a4b6f8d2c5a9e3b1f7d40, type: 3}
+    - targetCorrespondingSourceObject: {fileID: 3933408066570355707, guid: 2f7b9c4d1e8a4b6f8d2c5a9e3b1f7d40, type: 3}
       insertIndex: -1
       addedObject: {fileID: 147260818}
   m_SourcePrefab: {fileID: 100100000, guid: 2f7b9c4d1e8a4b6f8d2c5a9e3b1f7d40, type: 3}
@@ -16158,7 +16162,7 @@ MonoBehaviour:
   m_AffectedAgents: ffffffff
 --- !u!1 &147260817 stripped
 GameObject:
-  m_CorrespondingSourceObject: {fileID: 2223574893010039275, guid: 2f7b9c4d1e8a4b6f8d2c5a9e3b1f7d40, type: 3}
+  m_CorrespondingSourceObject: {fileID: 3933408066570355707, guid: 2f7b9c4d1e8a4b6f8d2c5a9e3b1f7d40, type: 3}
   m_PrefabInstance: {fileID: 147260813}
   m_PrefabAsset: {fileID: 0}
 --- !u!114 &147260818
@@ -16730,6 +16734,72 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1001 &153679745
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 428636097}
+    m_Modifications:
+    - target: {fileID: 3939439195501487159, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
+      propertyPath: id
+      value: 58a38c2452924a539e927fd1dadf95de
+      objectReference: {fileID: 0}
+    - target: {fileID: 5395042957871504217, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
+      propertyPath: m_Name
+      value: Hollow_Kitchen
+      objectReference: {fileID: 0}
+    - target: {fileID: 7741363323837828102, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 11.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 7741363323837828102, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -0.9750002
+      objectReference: {fileID: 0}
+    - target: {fileID: 7741363323837828102, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 15.2
+      objectReference: {fileID: 0}
+    - target: {fileID: 7741363323837828102, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: -0.17364821
+      objectReference: {fileID: 0}
+    - target: {fileID: 7741363323837828102, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7741363323837828102, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0.9848078
+      objectReference: {fileID: 0}
+    - target: {fileID: 7741363323837828102, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7741363323837828102, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7741363323837828102, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: -60
+      objectReference: {fileID: 0}
+    - target: {fileID: 7741363323837828102, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
+--- !u!4 &153679746 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 7741363323837828102, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
+  m_PrefabInstance: {fileID: 153679745}
+  m_PrefabAsset: {fileID: 0}
 --- !u!43 &155868275
 Mesh:
   m_ObjectHideFlags: 0
@@ -21273,7 +21343,6 @@ GameObject:
   - component: {fileID: 207492299}
   - component: {fileID: 207492298}
   - component: {fileID: 207492297}
-  - component: {fileID: 207492296}
   m_Layer: 0
   m_Name: SewingTable
   m_TagString: Untagged
@@ -21296,22 +21365,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 51760678}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &207492296
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 207492294}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1ea6a84104a02f14e952651115841064, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ExamineText
-  text: "Uma fotografia rasgada no meio dos tecidos. No verso, com tinta desbotada:
-    \"...dia 29. Feliz anivers\xE1rio, meu amor.\""
-  duration: 5
-  promptHeight: 0.1
 --- !u!64 &207492297
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -24672,6 +24725,8 @@ GameObject:
   - component: {fileID: 239473617}
   - component: {fileID: 239473619}
   - component: {fileID: 239473618}
+  - component: {fileID: 239473621}
+  - component: {fileID: 239473620}
   m_Layer: 0
   m_Name: TornPhoto
   m_TagString: Untagged
@@ -24751,6 +24806,43 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 239473616}
   m_Mesh: {fileID: 10210, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &239473620
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 239473616}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1ea6a84104a02f14e952651115841064, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ExamineText
+  text: "Uma fotografia rasgada no meio dos tecidos. No verso, com tinta desbotada:
+    \"...dia 29. Feliz anivers\xE1rio, meu amor.\""
+  duration: 5
+  promptHeight: 0.06
+--- !u!65 &239473621
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 239473616}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 1, y: 1, z: 0.02}
+  m_Center: {x: 0, y: 0, z: 0}
 --- !u!1 &242654432
 GameObject:
   m_ObjectHideFlags: 0
@@ -25850,6 +25942,10 @@ PrefabInstance:
       propertyPath: id
       value: 611008a8128f4be28db9c897f455fd94
       objectReference: {fileID: 0}
+    - target: {fileID: 958611328280364733, guid: 2f7b9c4d1e8a4b6f8d2c5a9e3b1f7d40, type: 3}
+      propertyPath: id
+      value: 46f223a3ca3b49bfa64f86513754b2bc
+      objectReference: {fileID: 0}
     - target: {fileID: 4410000000000000001, guid: 2f7b9c4d1e8a4b6f8d2c5a9e3b1f7d40, type: 3}
       propertyPath: m_Name
       value: SavePoint
@@ -25909,7 +26005,7 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 4410000000000000001, guid: 2f7b9c4d1e8a4b6f8d2c5a9e3b1f7d40, type: 3}
       insertIndex: -1
       addedObject: {fileID: 249192865}
-    - targetCorrespondingSourceObject: {fileID: 2223574893010039275, guid: 2f7b9c4d1e8a4b6f8d2c5a9e3b1f7d40, type: 3}
+    - targetCorrespondingSourceObject: {fileID: 3933408066570355707, guid: 2f7b9c4d1e8a4b6f8d2c5a9e3b1f7d40, type: 3}
       insertIndex: -1
       addedObject: {fileID: 249192867}
   m_SourcePrefab: {fileID: 100100000, guid: 2f7b9c4d1e8a4b6f8d2c5a9e3b1f7d40, type: 3}
@@ -25942,7 +26038,7 @@ MonoBehaviour:
   m_AffectedAgents: ffffffff
 --- !u!1 &249192866 stripped
 GameObject:
-  m_CorrespondingSourceObject: {fileID: 2223574893010039275, guid: 2f7b9c4d1e8a4b6f8d2c5a9e3b1f7d40, type: 3}
+  m_CorrespondingSourceObject: {fileID: 3933408066570355707, guid: 2f7b9c4d1e8a4b6f8d2c5a9e3b1f7d40, type: 3}
   m_PrefabInstance: {fileID: 249192862}
   m_PrefabAsset: {fileID: 0}
 --- !u!114 &249192867
@@ -50617,6 +50713,7 @@ Transform:
   - {fileID: 1709223460}
   - {fileID: 829987104}
   - {fileID: 1412265817}
+  - {fileID: 153679746}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!43 &430513776
@@ -186564,8 +186661,14 @@ MonoBehaviour:
     time I''ve heard Mommy scream in the middle of the night.
 
 
-    I hope Daddy
-    is okay. I love Daddy.'
+    Now Mommy is
+    acting weird too. Out of nowhere she bought a lot of paintings and hung them
+    all downstairs. Last night I saw her scratching something into one of the frames,
+    and when she saw me she told me to go back to bed and never touch them.
+
+
+    I
+    hope Daddy is okay. I love Daddy.'
   signature: Mike
   paper: {fileID: 2800000, guid: 04ad51ab954cf990a920db70391ccfa2, type: 3}
   margins: {x: 0.2, y: 0.12, z: 0.08, w: 0.1}
@@ -228321,11 +228424,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5395042957871504217, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
       propertyPath: m_Name
-      value: Hollow_Pantry
+      value: Hollow_Restroom
       objectReference: {fileID: 0}
     - target: {fileID: 7741363323837828102, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 15
+      value: 17.895891
       objectReference: {fileID: 0}
     - target: {fileID: 7741363323837828102, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
       propertyPath: m_LocalPosition.y
@@ -228333,11 +228436,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7741363323837828102, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 13.8
+      value: 7.5693192
       objectReference: {fileID: 0}
     - target: {fileID: 7741363323837828102, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
       propertyPath: m_LocalRotation.w
-      value: 1
+      value: 0.8270672
       objectReference: {fileID: 0}
     - target: {fileID: 7741363323837828102, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
       propertyPath: m_LocalRotation.x
@@ -228345,7 +228448,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7741363323837828102, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
       propertyPath: m_LocalRotation.y
-      value: -0
+      value: -0.56210315
       objectReference: {fileID: 0}
     - target: {fileID: 7741363323837828102, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
       propertyPath: m_LocalRotation.z
@@ -228357,7 +228460,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7741363323837828102, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
       propertyPath: m_LocalEulerAnglesHint.y
-      value: -60
+      value: -68.403
       objectReference: {fileID: 0}
     - target: {fileID: 7741363323837828102, guid: 732dc6227414ba10ea20cda7c2f306ce, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z

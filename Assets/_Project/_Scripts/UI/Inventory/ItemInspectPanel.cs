@@ -29,6 +29,10 @@ public class ItemInspectPanel : MonoBehaviour
         inspector.Hide();
         gameObject.SetActive(false);
     }
+    // Shared with the pickup screen, which shows the same turning model
+    public ItemInspector Inspector => inspector;
+    public Texture ModelTexture => modelView != null ? modelView.texture : null;
+
     public void Rotate(Vector2 delta)
     {
         inspector.Rotate(delta);

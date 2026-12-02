@@ -149,6 +149,22 @@ public class TextMenu : MonoBehaviour
         EnsureOffsets();
     }
 
+    // Takes an option out of the menu and hides its label (e.g. a page not offered in this build)
+    public void RemoveOption(string id)
+    {
+        int index = IndexOf(id);
+        if (index < 0)
+        {
+            return;
+        }
+        if (options[index].label != null)
+        {
+            options[index].label.gameObject.SetActive(false);
+        }
+        options.RemoveAt(index);
+        EnsureOffsets();
+    }
+
     public int IndexOf(string id)
     {
         return options.FindIndex(option => option.id == id);

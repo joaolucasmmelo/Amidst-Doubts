@@ -58,6 +58,8 @@ public class ItemData : ScriptableObject
 
     public ItemEffect UseEffect => useEffect;
     public bool DrinkOnUse => drinkOnUse;
+    // Keys (BrassKey, IronKey, PadlockKey...) stay in the inventory after opening their lock
+    public bool IsKey => name.EndsWith("Key");
     public GameObject InspectModel => inspectModel;
     public GameObject WorldPrefab => worldPrefab;
     public bool Discardable => discardable;

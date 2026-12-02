@@ -23,7 +23,7 @@ public class HideDuringMenus : MonoBehaviour
             searched = true;
             inventoryUI = FindFirstObjectByType<InventoryUI>(FindObjectsInactive.Include);
         }
-        bool hide = PauseMenu.IsPaused || SaveMenu.IsOpen || NoteReader.IsOpen || PlayerHealth.PlayerIsDead || (inventoryUI != null && inventoryUI.IsOpen);
+        bool hide = PauseMenu.IsPaused || SaveMenu.IsOpen || NoteReader.IsOpen || PickupNotice.IsOpen || PlayerHealth.PlayerIsDead || (inventoryUI != null && inventoryUI.IsOpen);
         if (hide == hidden)
         {
             return;

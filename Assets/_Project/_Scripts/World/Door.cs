@@ -897,7 +897,8 @@ public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
             WorldMessage.Show(string.IsNullOrEmpty(lockedMessage) ? "It's locked." : lockedMessage);
             return;
         }
-        if (consumeKey)
+        // Keys are kept after use
+        if (consumeKey && !key.IsKey)
         {
             inventory.Consume(key, 1);
         }

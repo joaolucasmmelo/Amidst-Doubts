@@ -528,20 +528,42 @@ public class InventoryUI : MonoBehaviour
         return true;
     }
 
-    // Starts the pickup of a world item, showing it in the pickup panel until the player drags it into the grid
+    public ItemInspectPanel InspectPanel => inspectPanel;
+
+    // Raised by the pickup screen when it closes
+    public static void RaisePickupClosed(ItemData item)
+    {
+        PickupScreenClosed?.Invoke(item);
+    }
+
+    // Picks up a world item (RE4 style): it goes straight into the inventory, on its stacks or the first free spot,
+    // and a screen shows what was found; no need to place it. Organising, using and combining happen later in the
+    // inventory. Only with no room left does the inventory open to make space, as before
     public void BeginItemPickup(Item item, GameObject worldObject)
     {
-        if (IsOpen)
+        if (IsOpen || PickupNotice.IsOpen)
         {
             return;
         }
-        if (inventory.TryMergeIntoStacks(item))
+        ItemData data = item.ItemData;
+        int amount = item.quantity;
+        bool taken = inventory.TryMergeIntoStacks(item);
+        if (taken)
         {
             RefreshAllQuantities();
+        }
+        else if (TryAddAnyWay(item))
+        {
+            SpawnItemUI(item);
+            taken = true;
+        }
+        if (taken)
+        {
             Destroy(worldObject);
-            PickupScreenClosed?.Invoke(item.ItemData);
+            PickupNotice.Show(this, data, amount);
             return;
         }
+
         SetOpen(true);
         pickupData = item.ItemData;
         pendingWorldObject = worldObject;
@@ -556,6 +578,22 @@ public class InventoryUI : MonoBehaviour
         }
         StartHolding(item, CreateItemUI(item), x, y);
     }
+    // First free spot, turned on its side if it only fits that way
+    bool TryAddAnyWay(Item item)
+    {
+        if (inventory.TryAdd(item))
+        {
+            return true;
+        }
+        item.Rotate();
+        if (inventory.TryAdd(item))
+        {
+            return true;
+        }
+        item.Rotate();
+        return false;
+    }
+
     // Creates the UI for a new item and registers it in the dictionary
     ItemUI CreateItemUI(Item item)
     {
@@ -1169,9 +1207,98 @@ public class InventoryUI : MonoBehaviour
         }
         activePuzzle = puzzle;
         layout.Apply(true);
+        ShowLockCard(puzzle);
         PuzzleCameraRig.Instance.Focus(puzzle.CameraPoint);
         hintsState = null;
         SetOpen(true);
+    }
+
+    // ---------- Lock card ----------
+
+    // What each kind of key lock looks like, shown beside the zoomed lock (by the key's asset name)
+    static readonly (string key, string text)[] LockDescriptions =
+    {
+        ("BrassKey", "The lock has a dull golden sheen, worn by countless hands. It looks like brass... perhaps a key of the same metal would open it."),
+        ("IronKey", "A heavy iron lock, stained with rust. Only a sturdy key, forged from the same iron, could turn this mechanism."),
+        ("PadlockKey", "A thick padlock holds the door shut. Its keyhole is small and short... a key made just for it must be somewhere in this house."),
+    };
+
+    GameObject lockCard;
+    TextMeshProUGUI lockCardText;
+
+    // A small card in the top left corner (free in the puzzle layout: grid and info sit on the right, the lock in
+    // the middle) describing the lock, when the puzzle is a key lock
+    void ShowLockCard(PuzzleObject puzzle)
+    {
+        string text = null;
+        foreach (ItemData required in puzzle.RequiredItems)
+        {
+            foreach ((string key, string description) in LockDescriptions)
+            {
+                if (required != null && required.name == key)
+                {
+                    text = description;
+                }
+            }
+        }
+        if (text == null)
+        {
+            if (lockCard != null) lockCard.SetActive(false);
+            return;
+        }
+        if (lockCard == null)
+        {
+            BuildLockCard();
+        }
+        lockCardText.text = Loc.T(text);
+        lockCard.SetActive(true);
+        lockCard.transform.SetAsLastSibling();
+    }
+
+    void BuildLockCard()
+    {
+        InventoryStyle style = GetComponentInParent<InventoryStyle>(true);
+        Transform parent = inventoryPanel.transform;
+        lockCard = new GameObject("LockCard", typeof(RectTransform));
+        RectTransform rect = (RectTransform)lockCard.transform;
+        rect.SetParent(parent, false);
+        rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
+        rect.pivot = new Vector2(0f, 1f);
+        rect.anchoredPosition = new Vector2(60f, -60f);
+        rect.sizeDelta = new Vector2(560f, 190f);
+
+        Image background = lockCard.AddComponent<Image>();
+        background.raycastTarget = false;
+        if (style != null && style.panelSprite != null)
+        {
+            background.sprite = style.panelSprite;
+            background.type = style.panelSprite.border != Vector4.zero ? Image.Type.Sliced : Image.Type.Simple;
+            background.color = Color.white;
+        }
+        else
+        {
+            background.color = new Color(0.06f, 0.05f, 0.05f, 0.88f);
+        }
+
+        lockCardText = new GameObject("Text", typeof(RectTransform)).AddComponent<TextMeshProUGUI>();
+        RectTransform textRect = lockCardText.rectTransform;
+        textRect.SetParent(rect, false);
+        textRect.anchorMin = Vector2.zero;
+        textRect.anchorMax = Vector2.one;
+        textRect.offsetMin = new Vector2(28f, 22f);
+        textRect.offsetMax = new Vector2(-28f, -22f);
+        if (style != null && style.font != null)
+        {
+            lockCardText.font = style.font;
+        }
+        lockCardText.fontSize = 30f;
+        lockCardText.enableAutoSizing = true;
+        lockCardText.fontSizeMin = 20f;
+        lockCardText.fontSizeMax = 30f;
+        lockCardText.color = style != null ? style.textColor : new Color(0.88f, 0.85f, 0.8f);
+        lockCardText.alignment = TextAlignmentOptions.MidlineLeft;
+        lockCardText.textWrappingMode = TextWrappingModes.Normal;
+        lockCardText.raycastTarget = false;
     }
 
     // Restores the normal layout and sends the camera back to the player; called whenever the inventory closes
@@ -1183,6 +1310,10 @@ public class InventoryUI : MonoBehaviour
         }
         activePuzzle = null;
         layout.Apply(false);
+        if (lockCard != null)
+        {
+            lockCard.SetActive(false);
+        }
         PuzzleCameraRig.Instance.Release();
         hintsState = null;
     }

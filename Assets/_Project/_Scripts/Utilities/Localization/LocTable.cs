@@ -39,6 +39,33 @@ public static class LocTable
         ("Language: {0}", "Idioma: {0}"),
         ("Choose the language of menus, notes and messages.", "Escolha o idioma dos menus, notas e mensagens."),
 
+        // ---------- Controls guide ----------
+        ("Controls", "Controles"),
+        ("How to play: the controls and a few tips.", "Como jogar: os controles e algumas dicas."),
+        ("Walk", "Andar"),
+        ("Run", "Correr"),
+        ("Look around", "Olhar ao redor"),
+        ("Right mouse button", "Botão direito do mouse"),
+        ("Left mouse button", "Botão esquerdo do mouse"),
+        ("Aim", "Mirar"),
+        ("Shoot", "Atirar"),
+        ("Reload", "Recarregar"),
+        ("Explore", "Explorar"),
+        ("Combat", "Combate"),
+        ("Items", "Itens"),
+        ("Right click", "Clique direito"),
+        ("Left click", "Clique esquerdo"),
+        ("Space", "Espaço"),
+        ("Interact: items, doors, notes", "Interagir: itens, portas, notas"),
+        ("Open the inventory", "Abrir o inventário"),
+        ("Item actions", "Ações do item"),
+        ("Combine items in the inventory to make them stronger (herbs, for example).",
+            "Combine itens no inventário para deixá-los mais fortes (as ervas, por exemplo)."),
+        ("Pause", "Pausar"),
+        ("Write in the diaries to save your progress. Each entry uses one Ink.",
+            "Escreva nos diários para salvar o progresso. Cada registro gasta uma Tinta."),
+        ("The creatures never enter the safe rooms.", "As criaturas nunca entram nas salas seguras."),
+
         // ---------- Pause ----------
         ("Paused", "Pausado"),
         ("Continue", "Continuar"),
@@ -84,6 +111,7 @@ public static class LocTable
         ("Not enough space for the combined item.", "Não há espaço para o item combinado."),
         ("Created {0}.", "Você criou: {0}."),
         ("ITEM BOX", "BAÚ"),
+        ("You got {0}.", "Você pegou: {0}."),
         ("Empty", "Vazio"),
 
         // ---------- Healing ----------
@@ -149,6 +177,12 @@ public static class LocTable
         ("Scene '{0}' is not in the build scene list.", "A cena '{0}' não está na lista de cenas do jogo."),
 
         // ---------- Doors ----------
+        ("The lock has a dull golden sheen, worn by countless hands. It looks like brass... perhaps a key of the same metal would open it.",
+            "A fechadura tem um brilho dourado e opaco, gasto por muitas mãos. Parece ser de latão... talvez uma chave do mesmo metal a abra."),
+        ("A heavy iron lock, stained with rust. Only a sturdy key, forged from the same iron, could turn this mechanism.",
+            "Uma fechadura de ferro pesada, manchada de ferrugem. Só uma chave robusta, forjada do mesmo ferro, giraria esse mecanismo."),
+        ("A thick padlock holds the door shut. Its keyhole is small and short... a key made just for it must be somewhere in this house.",
+            "Um cadeado grosso mantém a porta fechada. O buraco da fechadura é pequeno e curto... a chave feita para ele deve estar em algum lugar desta casa."),
         ("It's locked.", "Está trancada."),
         ("It's locked from the other side.", "Está trancada pelo outro lado."),
         ("You slid the bolt open.", "Você abriu o ferrolho."),
@@ -170,8 +204,8 @@ public static class LocTable
 
         // ---------- Story letters (House) ----------
         // Mike's torn diary page (living room coffee table)
-        ("Lately Daddy has been making strange noises at night... It's not the first time I've heard Mommy scream in the middle of the night.\n\nI hope Daddy is okay. I love Daddy.",
-            "Ultimamente o papai tem feito uns barulhos estranhos durante a noite... Não é a primeira vez que escuto a mamãe gritar em plena madrugada.\n\nTomara que o papai esteja bem. Eu amo o papai."),
+        ("Lately Daddy has been making strange noises at night... It's not the first time I've heard Mommy scream in the middle of the night.\n\nNow Mommy is acting weird too. Out of nowhere she bought a lot of paintings and hung them all downstairs. Last night I saw her scratching something into one of the frames, and when she saw me she told me to go back to bed and never touch them.\n\nI hope Daddy is okay. I love Daddy.",
+            "Ultimamente o papai tem feito uns barulhos estranhos durante a noite... Não é a primeira vez que escuto a mamãe gritar em plena madrugada.\n\nAgora a mamãe também está estranha. Do nada, ela comprou um monte de quadros e pendurou todos lá embaixo. Ontem à noite eu vi ela riscando alguma coisa na moldura de um deles, e quando ela me viu, mandou eu voltar pra cama e nunca mexer neles.\n\nTomara que o papai esteja bem. Eu amo o papai."),
         // Johan's letter (pantry bookshelf, by the brass key)
         ("I haven't been feeling well since my last chemotherapy session with Dr. Sereika. He said there could be some side effects, but I don't know if the fevers I get at night and the migraines that come out of nowhere were expected...\n\nNot to mention the two times I passed out getting up to go to the bathroom and woke up to Maggie telling me I had been howling??? I didn't believe her. I thought she was joking.\n\nI hope the treatment works. I just want to stay alive, with Mike and Maggie.",
             "Não tenho me sentido bem desde a última quimioterapia com o doutor Sereika. Ele disse que poderia haver alguns efeitos colaterais, mas não sei se a febre que sinto durante a noite e as crises de enxaqueca que aparecem do nada estavam previstas...\n\nFora as duas vezes em que desmaiei ao levantar para ir ao banheiro e acordei com a Maggie me dizendo que eu estava urrando??? Não acreditei. Achei que ela estivesse brincando.\n\nEspero que o tratamento funcione. Eu só quero continuar vivo, junto do Mike e da Maggie."),

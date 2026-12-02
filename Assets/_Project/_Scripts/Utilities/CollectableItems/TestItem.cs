@@ -53,8 +53,60 @@ public class TestItem : MonoBehaviour, IInteractable, IInteractionPrompt
     {
         if (!dropped && GetComponent<Rigidbody>() == null)
         {
+            FitColliderToModel();
             SettleOnSurface();
         }
+    }
+
+    // Smallest side of the interaction box: a key lying flat is only millimeters thick
+    const float MinColliderSide = 0.05f;
+
+    // The interaction box wraps what is drawn. Keys placed over old test boxes kept the box's 1 m cube: standing
+    // close put the camera inside it, where rays don't hit it, so the prompt only showed from a step back
+    void FitColliderToModel()
+    {
+        BoxCollider box = GetComponent<BoxCollider>();
+        if (box == null)
+        {
+            return;
+        }
+        bool any = false;
+        Vector3 min = Vector3.zero, max = Vector3.zero;
+        foreach (MeshFilter filter in GetComponentsInChildren<MeshFilter>())
+        {
+            Renderer renderer = filter.GetComponent<Renderer>();
+            if (filter.sharedMesh == null || renderer == null || !renderer.enabled)
+            {
+                continue;
+            }
+            Bounds local = filter.sharedMesh.bounds;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 corner = local.center + Vector3.Scale(local.extents,
+                    new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                Vector3 point = transform.InverseTransformPoint(filter.transform.TransformPoint(corner));
+                if (!any)
+                {
+                    min = max = point;
+                    any = true;
+                }
+                min = Vector3.Min(min, point);
+                max = Vector3.Max(max, point);
+            }
+        }
+        if (!any)
+        {
+            return;
+        }
+        Vector3 scale = transform.lossyScale;
+        Vector3 size = max - min;
+        for (int axis = 0; axis < 3; axis++)
+        {
+            float minLocal = MinColliderSide / Mathf.Max(Mathf.Abs(scale[axis]), 0.0001f);
+            size[axis] = Mathf.Max(size[axis], minLocal);
+        }
+        box.center = (min + max) * 0.5f;
+        box.size = size;
     }
 
     const float MaxSettleDrop = 1.5f;
