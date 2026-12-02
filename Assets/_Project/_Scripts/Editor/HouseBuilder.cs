@@ -29,6 +29,8 @@ public static class HouseBuilder
     const float OpeningWidth = 2f;
     // Open passages keep a lintel above this height
     const float OpeningHeight = 2.5f;
+    // Visible stairs: steps of about this height (16 for a story)
+    const float StepHeight = 0.2f;
     const float RailingHeight = 1f;
     const float RailingThickness = 0.1f;
 
@@ -200,7 +202,7 @@ public static class HouseBuilder
     static readonly (string name, string room, Vector3 center, Vector3 size, string text)[] Clues =
     {
         ("Painting", "LivingRoom", new Vector3(0.13f, 1.6f, 4f), new Vector3(0.05f, 0.8f, 1.1f),
-            "Um retrato de família. Alguém riscou três números na placa de latão da moldura: 3 1 7."),
+            "Uma paisagem a óleo numa moldura dourada. Alguém riscou três números na placa de latão da moldura: 3 1 7."),
         ("Drawing", "ChildRoom", new Vector3(4f, 1.4f, 0.13f), new Vector3(0.7f, 0.5f, 0.04f),
             "Um desenho de giz de cera de uma mulher com um bolo. Embaixo, com letra de criança: \"O aniversário da mamãe é em abril. 04!\""),
         ("SewingTable", "SewingRoom", new Vector3(17f, 0.4f, 8f), new Vector3(1.4f, 0.8f, 0.8f),
@@ -283,8 +285,11 @@ public static class HouseBuilder
         {
             return;
         }
+        HouseMaterials.ClearCache();
 
         GameObject oldLevel = FindRoot("Level");
+        // The room gizmos stay as they were (off by default: they clutter the Scene view)
+        bool showRooms = false;
         if (oldLevel != null)
         {
             if (!EditorUtility.DisplayDialog("Build House",
@@ -292,11 +297,20 @@ public static class HouseBuilder
             {
                 return;
             }
+            Map oldMap = oldLevel.GetComponent<Map>();
+            if (oldMap != null)
+            {
+                showRooms = new SerializedObject(oldMap).FindProperty("showRooms").boolValue;
+            }
             Object.DestroyImmediate(oldLevel);
         }
         DeleteOldBakeData();
 
         Map map = BuildLevel();
+        SerializedObject mapSettings = new SerializedObject(map);
+        mapSettings.FindProperty("showRooms").boolValue = showRooms;
+        mapSettings.ApplyModifiedPropertiesWithoutUndo();
+        SetupSceneLighting();
         PlacePlayer();
         // Kept when they already exist, so items and enemies moved by hand stay where they were put
         PlacePlacements(false);
@@ -304,7 +318,8 @@ public static class HouseBuilder
         Scene scene = SceneManager.GetActiveScene();
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
-        Selection.activeGameObject = map.gameObject;
+        // Nothing selected: a selected NavMeshSurface draws the whole NavMesh over the scene
+        Selection.activeGameObject = null;
         MapBaker.BakeMap(map);
         Debug.Log("Build House: done. Bake Map is running; check the Console for its report");
     }
@@ -501,9 +516,14 @@ public static class HouseBuilder
         foreach ((string room, Rect rect) in Landings)
         {
             RoomPlan plan = FindPlan(room);
-            Slab("Landing", rooms[room], rect, FloorHeight(plan.floor + 1)).AddComponent<WalkableSurface>();
+            GameObject landing = Slab("Landing", rooms[room], rect, FloorHeight(plan.floor + 1));
+            landing.AddComponent<WalkableSurface>();
+            PaintSlab(landing, WoodMaterial, CeilingMaterial);
         }
         BuildRailings(Group("Railings", level.transform));
+        BuildTrims(Group("Trims", level.transform));
+        BuildLamps(Group("Lights", level.transform));
+        PlaceFurniture(Group("Furniture", level.transform));
 
         // Free items are placed outside the Level (PlacePlacements); keys hidden in the drawer and the safe are
         // part of their puzzles, so they're rebuilt with them (inactive until solved, so the bake ignores them)
@@ -537,12 +557,23 @@ public static class HouseBuilder
     {
         foreach ((string prefabName, string room, float x, float z, float yaw) in SafeRoomProps)
         {
-            PlaceOnFloor($"{PropsFolder}/{prefabName}.prefab", parent, room, x, z, yaw);
+            GameObject placed = PlaceOnFloor($"{PropsFolder}/{prefabName}.prefab", parent, room, x, z, yaw);
+            if (placed != null)
+            {
+                FurnitureSetup.AddNavBlocker(placed);
+            }
         }
     }
 
     // Prefab instance with its lowest visible point resting on the room's floor (pivots differ between models)
+    // height: where its lowest visible point goes, above the room's floor (on a table, on a wall). Hang (negative):
+    // its top touches the ceiling instead
     static GameObject PlaceOnFloor(string path, Transform parent, string room, float x, float z, float yaw)
+    {
+        return PlaceOnFloor(path, parent, room, x, z, yaw, Vector3.one, 0f);
+    }
+
+    static GameObject PlaceOnFloor(string path, Transform parent, string room, float x, float z, float yaw, Vector3 scale, float height)
     {
         GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
         if (prefab == null)
@@ -552,6 +583,7 @@ public static class HouseBuilder
         }
         float floorY = FloorHeight(FindPlan(room).floor);
         GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
+        instance.transform.localScale = scale;
         instance.transform.SetPositionAndRotation(new Vector3(x, floorY, z), Quaternion.Euler(0f, yaw, 0f));
 
         Renderer[] renderers = instance.GetComponentsInChildren<Renderer>();
@@ -562,7 +594,8 @@ public static class HouseBuilder
             {
                 bounds.Encapsulate(renderer.bounds);
             }
-            instance.transform.position += Vector3.up * (floorY - bounds.min.y);
+            float shift = height < 0f ? floorY + WallHeight - bounds.max.y : floorY + height - bounds.min.y;
+            instance.transform.position += Vector3.up * shift;
         }
         return instance;
     }
@@ -655,7 +688,7 @@ public static class HouseBuilder
         }
         foreach (Rect part in floorParts)
         {
-            Slab("Floor", room.transform, part, baseY);
+            PaintSlab(Slab("Floor", room.transform, part, baseY), StyleOf(plan).floor, CeilingMaterial);
         }
 
         int top = plan.floor + plan.levels;
@@ -663,6 +696,7 @@ public static class HouseBuilder
         {
             // The roof on top of it is not floor
             GameObject ceiling = Slab("Ceiling", room.transform, plan.rect, FloorHeight(top));
+            PaintSlab(ceiling, ExteriorMaterial, CeilingMaterial);
             NavMeshModifier modifier = ceiling.AddComponent<NavMeshModifier>();
             modifier.overrideArea = true;
             modifier.area = UnityEngine.AI.NavMesh.GetAreaFromName("Not Walkable");
@@ -771,16 +805,52 @@ public static class HouseBuilder
                     }
                 }
                 cuts.Sort((a, b) => a.x.CompareTo(b.x));
+                List<float> breaks = RoomBreaks(floor, alongX);
 
                 float start = span.x;
                 foreach (Vector2 cut in cuts)
                 {
-                    WallPiece(parent, alongX, line, start, cut.x, baseY, start == span.x, false);
+                    SplitWall(parent, alongX, line, start, cut.x, baseY, start == span.x, false, breaks);
                     start = cut.y;
                 }
-                WallPiece(parent, alongX, line, start, span.y, baseY, start == span.x, true);
+                SplitWall(parent, alongX, line, start, span.y, baseY, start == span.x, true, breaks);
             }
         }
+    }
+
+    // Where rooms start and end along the axis: a wall piece never crosses one, so each of its faces looks
+    // into a single room and can take that room's wallpaper
+    static List<float> RoomBreaks(int floor, bool alongX)
+    {
+        List<float> breaks = new();
+        foreach (RoomPlan room in Rooms)
+        {
+            if (room.OnFloor(floor))
+            {
+                breaks.Add(alongX ? room.rect.xMin : room.rect.yMin);
+                breaks.Add(alongX ? room.rect.xMax : room.rect.yMax);
+            }
+        }
+        breaks.Sort();
+        return breaks;
+    }
+
+    static void SplitWall(Transform parent, bool alongX, float line, float from, float to, float baseY,
+        bool startIsEnd, bool endIsEnd, List<float> breaks)
+    {
+        float start = from;
+        bool first = true;
+        foreach (float at in breaks)
+        {
+            if (at <= start + 0.001f || at >= to - 0.001f)
+            {
+                continue;
+            }
+            WallPiece(parent, alongX, line, start, at, baseY, first && startIsEnd, false);
+            start = at;
+            first = false;
+        }
+        WallPiece(parent, alongX, line, start, to, baseY, first && startIsEnd, endIsEnd);
     }
 
     static void AddSpan(Dictionary<(bool, float), List<Vector2>> lines, bool alongX, float line, float from, float to)
@@ -830,7 +900,8 @@ public static class HouseBuilder
         float length = to - from;
         Vector3 center = alongX ? new Vector3(middle, baseY + height / 2f, line) : new Vector3(line, baseY + height / 2f, middle);
         Vector3 size = alongX ? new Vector3(length, height, WallThickness) : new Vector3(WallThickness, height, length);
-        Block(alongX ? $"Wall_Z{line}" : $"Wall_X{line}", parent, center, size);
+        GameObject wall = Block(alongX ? $"Wall_Z{line}" : $"Wall_X{line}", parent, center, size);
+        PaintWall(wall, Mathf.RoundToInt(baseY / (WallHeight + FloorThickness)));
     }
 
     // Wall strip over an opening, from a height up to the top of the wall (through the slab)
@@ -838,7 +909,8 @@ public static class HouseBuilder
     {
         float height = WallHeight + FloorThickness - fromHeight;
         Vector3 size = plan.alongX ? new Vector3(OpeningWidth, height, WallThickness) : new Vector3(WallThickness, height, OpeningWidth);
-        Block("Header", parent, basePoint + Vector3.up * (fromHeight + height / 2f), size);
+        GameObject header = Block("Header", parent, basePoint + Vector3.up * (fromHeight + height / 2f), size);
+        PaintWall(header, plan.floor);
     }
 
     // ========================================================
@@ -886,6 +958,16 @@ public static class HouseBuilder
         // The prefab's wall runs along its local X and its pivot is the wall center
         door.transform.SetPositionAndRotation(center + Vector3.up * WallHeight / 2f, rotation);
         SinkCut(door.GetComponentInChildren<NavMeshModifierVolume>());
+        // The prefab's wall gets each room's paper on its side; the leaf is wood
+        PaintWall(door, plan.floor);
+        Transform doorHinge = (Transform)new SerializedObject(door.GetComponentInChildren<Door>()).FindProperty("hinge").objectReferenceValue;
+        foreach (MeshRenderer leafRenderer in doorHinge.GetComponentsInChildren<MeshRenderer>())
+        {
+            if (leafRenderer.GetComponent<ProBuilderMesh>() == null)
+            {
+                leafRenderer.sharedMaterial = HouseMaterials.Get("DoorLeaf");
+            }
+        }
         // The prefab is one story tall: close the strip up to the slab above
         Header(door.transform, plan, center, WallHeight);
 
@@ -918,6 +1000,7 @@ public static class HouseBuilder
         GameObject plate = Block("Lock", hinge, position, new Vector3(0.12f, 0.2f, 0.12f));
         // No collider: the door measures its leaf from the colliders under the hinge
         Object.DestroyImmediate(plate.GetComponent<MeshCollider>());
+        SetLockMetal(plate, key.name);
 
         PuzzleObject puzzle = plate.AddComponent<PuzzleObject>();
         plate.GetComponent<UniqueId>().Regenerate();
@@ -1027,6 +1110,15 @@ public static class HouseBuilder
         {
             float baseY = FloorHeight(FindPlan(room).floor);
             GameObject clue = Block(name, parent, center + Vector3.up * baseY, size);
+            if (name == "Painting")
+            {
+                // The picture frame model (Furniture) is what you see; this block only takes the examine
+                clue.GetComponent<MeshRenderer>().enabled = false;
+            }
+            if (name == "SewingTable")
+            {
+                Paint(clue, "WoodParquet");
+            }
             SerializedObject serialized = new SerializedObject(clue.AddComponent<ExamineText>());
             serialized.FindProperty("text").stringValue = text;
             serialized.ApplyModifiedPropertiesWithoutUndo();
@@ -1035,6 +1127,8 @@ public static class HouseBuilder
         // Study: desk against the east wall, drawer facing west, Iron Key inside
         GameObject desk = Block("Desk", parent, new Vector3(19.45f, 0.4f, 3f), new Vector3(0.9f, 0.8f, 1.6f));
         GameObject drawer = Block("Drawer", desk.transform, new Vector3(19.27f, 0.62f, 3f), new Vector3(0.5f, 0.14f, 0.56f));
+        Paint(desk, "WoodParquet");
+        Paint(drawer, "WoodParquet");
         OpenMotion slide = drawer.AddComponent<OpenMotion>();
         SetMotion(slide, new Vector3(-0.4f, 0f, 0f), Vector3.zero);
         GameObject ironKey = KeyPickup(pickupPrefab, items, "IronKey", new Vector3(18.8f, 0.69f, 3f));
@@ -1044,19 +1138,34 @@ public static class HouseBuilder
 
         PlaceSafeRoomProps(parent);
 
-        // Master bedroom: safe against the north wall, door facing south, Padlock Key inside
+        // Master bedroom: safe with the Padlock Key inside. Its door, the hidden key and the puzzle camera all
+        // follow SafeCenter and SafeFront (the way its door faces)
         float upper = FloorHeight(1);
-        GameObject safe = Block("Safe", parent, new Vector3(4f, upper + 0.4f, 15.5f), new Vector3(0.8f, 0.8f, 0.8f));
+        Vector3 front = SafeFront.normalized;
+        // Seen from the front, the hinge is on the left; the door swings toward the viewer
+        Vector3 side = Vector3.Cross(front, Vector3.up);
+        Vector3 safeCenter = new Vector3(SafeCenter.x, upper + 0.4f, SafeCenter.y);
+        GameObject safe = Block("Safe", parent, safeCenter, new Vector3(0.8f, 0.8f, 0.8f));
         Transform safeHinge = new GameObject("DoorHinge").transform;
         safeHinge.SetParent(safe.transform, false);
-        safeHinge.position = new Vector3(3.61f, upper + 0.4f, 15.08f);
-        Block("SafeDoor", safeHinge, new Vector3(4f, upper + 0.4f, 15.08f), new Vector3(0.76f, 0.72f, 0.04f));
+        safeHinge.position = safeCenter - side * 0.39f + front * 0.42f;
+        Vector3 doorSize = Abs(side) * 0.76f + Abs(front) * 0.04f + Vector3.up * 0.72f;
+        Block("SafeDoor", safeHinge, safeCenter + front * 0.42f, doorSize);
         OpenMotion swing = safeHinge.gameObject.AddComponent<OpenMotion>();
         SetMotion(swing, Vector3.zero, new Vector3(0f, 100f, 0f));
-        GameObject padlockKey = KeyPickup(pickupPrefab, items, "PadlockKey", new Vector3(4f, upper + 0.25f, 14.98f));
+        GameObject padlockKey = KeyPickup(pickupPrefab, items, "PadlockKey", safeCenter + front * 0.52f + Vector3.down * 0.15f);
         CombinationLock safeLock = AddCombinationLock(safe, SafeCode,
-            new Vector3(4f, upper + 1.2f, 14.1f), new Vector3(4f, upper + 0.45f, 15.1f));
+            safeCenter + front * 1.4f + Vector3.up * 0.8f, safeCenter + front * 0.4f + Vector3.up * 0.05f);
         WireOpening(safeLock, swing, padlockKey);
+    }
+
+    // Master bedroom safe, as moved by hand next to the bed: center on the floor plan, and its door facing east
+    static readonly Vector2 SafeCenter = new Vector2(0.58f, 14.43f);
+    static readonly Vector3 SafeFront = Vector3.right;
+
+    static Vector3 Abs(Vector3 v)
+    {
+        return new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
     }
 
     static void SetMotion(OpenMotion motion, Vector3 offset, Vector3 rotation)
@@ -1108,6 +1217,7 @@ public static class HouseBuilder
         Vector3 leafCenter = center + Vector3.up * 1.1f + inward * (WallThickness / 2f + 0.03f);
         Vector3 leafSize = plan.alongX ? new Vector3(1.2f, 2.2f, 0.06f) : new Vector3(0.06f, 2.2f, 1.2f);
         GameObject leaf = Block(plan.note, parent, leafCenter, leafSize);
+        Paint(leaf, "DoorLeafBlock");
 
         if (string.IsNullOrEmpty(plan.key))
         {
@@ -1117,8 +1227,14 @@ public static class HouseBuilder
             return;
         }
 
-        // Camera inside the room, looking at the lock beside the handle
-        Vector3 lockPoint = leafCenter + Vector3.up * -0.1f;
+        // Padlock near the leaf's free edge, in the key's metal (placeholder for a real model)
+        Vector3 along = plan.alongX ? Vector3.right : Vector3.forward;
+        Vector3 lockPoint = leafCenter + Vector3.up * -0.1f + along * 0.45f;
+        Vector3 padlockSize = plan.alongX ? new Vector3(0.08f, 0.1f, 0.04f) : new Vector3(0.04f, 0.1f, 0.08f);
+        GameObject padlock = Block("Padlock", leaf.transform, lockPoint + inward * 0.05f, padlockSize);
+        SetLockMetal(padlock, plan.key);
+
+        // Camera inside the room, looking at the padlock
         Transform cameraPoint = new GameObject("CameraPoint").transform;
         cameraPoint.SetParent(leaf.transform, false);
         cameraPoint.position = lockPoint + inward * 0.9f + Vector3.up * 0.35f;
@@ -1180,9 +1296,22 @@ public static class HouseBuilder
         Vector3 center = new Vector3(plan.rect.center.x, baseY, plan.rect.center.y);
         Quaternion rotation = Quaternion.LookRotation(plan.up);
 
-        GameObject ramp = Wedge("Stairs", room, width, length, rise);
+        // What you walk on: the smooth ramp, as a collider only (no renderer), so the player glides up
+        // instead of bumping on every step
+        GameObject ramp = Wedge("StairsRamp", room, width, length, rise);
         ramp.AddComponent<WalkableSurface>();
         ramp.transform.SetPositionAndRotation(center, rotation);
+        // (ProBuilder needs the renderer to exist: it is only switched off)
+        ramp.GetComponent<MeshRenderer>().enabled = false;
+
+        // What you see: real steps (also what the NavMesh bake reads, through its renderer). No collider
+        int stepCount = Mathf.Max(1, Mathf.RoundToInt(rise / StepHeight));
+        ProBuilderMesh stepsMesh = ShapeGenerator.GenerateStair(PivotLocation.Center, new Vector3(width, rise, length), stepCount, true);
+        GameObject steps = Finish(stepsMesh, "Stairs", room);
+        Object.DestroyImmediate(steps.GetComponent<MeshCollider>());
+        steps.transform.SetPositionAndRotation(center + Vector3.up * rise / 2f, rotation);
+        steps.AddComponent<WalkableSurface>();
+        Paint(steps, WoodMaterial);
 
         if (!plan.topPassage)
         {
@@ -1276,7 +1405,7 @@ public static class HouseBuilder
         float middle = (from + to) / 2f;
         Vector3 center = alongX ? new Vector3(middle, baseY + RailingHeight / 2f, line) : new Vector3(line, baseY + RailingHeight / 2f, middle);
         Vector3 size = alongX ? new Vector3(to - from, RailingHeight, RailingThickness) : new Vector3(RailingThickness, RailingHeight, to - from);
-        Block("Railing", parent, center, size);
+        Paint(Block("Railing", parent, center, size), WoodMaterial);
     }
 
     // ========================================================
@@ -1365,5 +1494,479 @@ public static class HouseBuilder
         block.transform.SetParent(parent, false);
         block.AddComponent<MeshCollider>().sharedMesh = block.GetComponent<MeshFilter>().sharedMesh;
         return block;
+    }
+
+    // ========================================================
+    // FURNITURE (Prefabs/Furniture, made by Setup Furniture)
+    // ========================================================
+
+    // Model id, room, x, z, facing (degrees around Y; the models' front is +Z: 0 faces north, 90 east, 180 south,
+    // 270 west), height of its base above the room's floor (Hang = top against the ceiling), scale.
+    // Inside the Level, so the NavMesh goes around it. Sizes (w x h x d, m): SourceArt/House/measure_models.py
+    const float Hang = -1f;
+    static readonly (string model, string room, float x, float z, float yaw, float height, Vector3 scale)[] Furniture =
+    {
+        // Living room
+        ("Sofa_01", "LivingRoom", 4f, 0.45f, 0f, 0f, Vector3.one),
+        ("gothic_coffee_table", "LivingRoom", 4f, 2.2f, 0f, 0f, Vector3.one),
+        ("ArmChair_01", "LivingRoom", 1.9f, 2.2f, 90f, 0f, Vector3.one),
+        ("ArmChair_01", "LivingRoom", 6.1f, 2.2f, 270f, 0f, Vector3.one),
+        ("vintage_grandfather_clock_01", "LivingRoom", 1f, 7.65f, 180f, 0f, Vector3.one),
+        ("Chandelier_02", "LivingRoom", 4f, 4f, 0f, Hang, Vector3.one),
+        // The clue painting: the frame model over the (hidden) examine block on the west wall
+        ("fancy_picture_frame_01", "LivingRoom", 0.12f, 4f, 90f, 1.18f, Vector3.one * 1.8f),
+        // Dining room (the table is a low one, stretched to dining height)
+        ("WoodenTable_01", "DiningRoom", 4f, 12f, 0f, 0f, new Vector3(1f, 1.38f, 1f)),
+        ("dining_chair_02", "DiningRoom", 3.5f, 11.25f, 0f, 0f, Vector3.one),
+        ("dining_chair_02", "DiningRoom", 4.5f, 11.25f, 0f, 0f, Vector3.one),
+        ("dining_chair_02", "DiningRoom", 3.5f, 12.75f, 180f, 0f, Vector3.one),
+        ("dining_chair_02", "DiningRoom", 4.5f, 12.75f, 180f, 0f, Vector3.one),
+        ("vintage_cabinet_01", "DiningRoom", 0.46f, 12f, 90f, 0f, Vector3.one),
+        ("Chandelier_01", "DiningRoom", 4f, 12f, 0f, Hang, Vector3.one),
+        // Hall
+        ("ClassicConsole_01", "Hall", 8.42f, 6.5f, 90f, 0f, Vector3.one),
+        ("ornate_mirror_01", "Hall", 8.12f, 6.5f, 90f, 1.15f, Vector3.one * 1.6f),
+        ("vintage_oil_lamp", "Hall", 8.4f, 7.1f, 0f, 0.95f, Vector3.one),
+        // Study
+        ("wooden_bookshelf_worn", "Study", 16.2f, 5.59f, 180f, 0f, Vector3.one),
+        ("wooden_bookshelf_worn", "Study", 18.4f, 5.59f, 180f, 0f, Vector3.one),
+        ("ArmChair_01", "Study", 17.8f, 1.5f, 0f, 0f, Vector3.one),
+        ("vintage_oil_lamp", "Study", 19.53f, 3.51f, 0f, 0.8f, Vector3.one),
+        // Kitchen and pantry
+        ("WoodenTable_01", "Kitchen", 9.1f, 12.45f, 0f, 0f, new Vector3(1f, 1.38f, 1f)),
+        ("wooden_bookshelf_worn", "Pantry", 15.59f, 14.8f, 270f, 0f, Vector3.one),
+        // Maid's room (safe room 1)
+        ("old_bed_frame", "MaidRoom", 19.43f, 14.6f, 180f, 0f, Vector3.one),
+        // Upper hall
+        ("ClassicConsole_01", "UpperHall", 8.42f, 7f, 90f, 0f, Vector3.one),
+        ("fancy_picture_frame_01", "UpperHall", 8.12f, 7f, 90f, 1.5f, Vector3.one * 1.2f),
+        // Child's room
+        ("old_bed_frame", "ChildRoom", 1.12f, 3.5f, 90f, 0f, Vector3.one),
+        ("Rockingchair_01", "ChildRoom", 6.5f, 1.2f, 330f, 0f, Vector3.one),
+        // Master bedroom
+        ("GothicBed_01", "MasterBedroom", 1.3f, 13f, 90f, 0f, Vector3.one),
+        ("ClassicNightstand_01", "MasterBedroom", 0.33f, 11.85f, 90f, 0f, Vector3.one),
+        ("GothicCabinet_01", "MasterBedroom", 5.5f, 15.3f, 180f, 0f, Vector3.one),
+        ("GothicCommode_01", "MasterBedroom", 2.6f, 15.6f, 180f, 0f, Vector3.one),
+        ("vintage_oil_lamp", "MasterBedroom", 0.58f, 14.42f, 0f, 0.8f, Vector3.one),
+        // Guest room (safe room 2)
+        ("GothicCommode_01", "GuestRoom", 17.3f, 3.59f, 180f, 0f, Vector3.one),
+        // Sewing room
+        ("spinning_wheel_01", "SewingRoom", 18.8f, 6.5f, 270f, 0f, Vector3.one),
+        ("vintage_oil_lamp", "SewingRoom", 17.4f, 8.1f, 0f, 0.8f, Vector3.one),
+    };
+
+    // Light fixtures among the models: a lamp light near one doesn't get the placeholder shade
+    // Chandeliers stand for ceiling lights, oil lamps for low ones
+    static bool FixtureNear(string room, float x, float z, bool ceiling)
+    {
+        foreach (var piece in Furniture)
+        {
+            bool fits = ceiling ? piece.model.StartsWith("Chandelier") : piece.model.Contains("oil_lamp");
+            if (piece.room == room && fits && new Vector2(piece.x - x, piece.z - z).magnitude < 0.6f)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static void PlaceFurniture(Transform parent)
+    {
+        // Prefabs remade every build: picks up texture or setup changes
+        HashSet<string> ready = new();
+        foreach (var piece in Furniture)
+        {
+            if (!ready.Contains(piece.model) && FurnitureSetup.Setup(piece.model))
+            {
+                ready.Add(piece.model);
+            }
+        }
+
+        foreach (var piece in Furniture)
+        {
+            if (!ready.Contains(piece.model))
+            {
+                continue;
+            }
+            string path = $"{FurnitureSetup.PrefabsFolder}/{piece.model}.prefab";
+            GameObject placed = PlaceOnFloor(path, parent, piece.room, piece.x, piece.z, piece.yaw, piece.scale, piece.height);
+            if (placed != null)
+            {
+                placed.name = $"{piece.model}_{piece.room}";
+            }
+        }
+    }
+
+    // ========================================================
+    // LIGHTING
+    // ========================================================
+
+    static readonly Color WarmLight = new Color(1f, 0.76f, 0.48f);
+    static readonly Color CandleLight = new Color(1f, 0.62f, 0.32f);
+    static readonly Color ColdLight = new Color(0.72f, 0.82f, 1f);
+
+    // Practical lights (lamps): room, x, z, height of the light above the room's floor, color, intensity, range in
+    // meters, flicker (0 = steady), shadows. Rooms not listed stay dark: only the player's near light shows them.
+    // Positions and intensities as arranged by hand in the House scene (2026-12-02)
+    static readonly (string room, float x, float z, float height, Color color, float intensity, float range, float flicker, bool shadows)[] Lamps =
+    {
+        ("Hall", 11f, 4.23f, 2.85f, WarmLight, 2.2f, 7f, 0.08f, true),
+        ("LivingRoom", 4f, 4f, 2.83f, WarmLight, 2f, 6.3f, 0.15f, false),
+        ("DiningRoom", 4f, 12f, 2.8f, WarmLight, 2f, 6f, 0.05f, true),
+        ("Study", 19.53f, 3.51f, 1.06f, CandleLight, 1.1f, 4f, 0.1f, true),
+        ("Restroom", 17f, 8f, 2.81f, ColdLight, 0.9f, 4.5f, 0.6f, false),
+        ("ServiceHall", 11f, 11f, 2.55f, WarmLight, 0.7f, 5f, 0.2f, false),
+        ("Kitchen", 11f, 15f, 2.82f, WarmLight, 1.1f, 5.5f, 0.45f, false),
+        ("MaidRoom", 18f, 15f, 2.83f, WarmLight, 1.3f, 5f, 0f, false),
+        // Service stairs (one room on two stories): bottom, and above the top landing
+        ("ServiceStairs", 21f, 11.85f, 2.65f, CandleLight, 0.9f, 4f, 0.25f, false),
+        ("ServiceStairs", 21f, 2.09f, 5.3f, CandleLight, 0.9f, 4f, 0.25f, false),
+        ("UpperHall", 10f, 2f, 2.83f, WarmLight, 10f, 5.5f, 0.2f, false),
+        ("UpperHall", 10f, 10.5f, 2.81f, WarmLight, 10f, 5f, 0.35f, false),
+        ("UpperHall", 13.58f, 6.3f, 2.83f, WarmLight, 10f, 5.5f, 0.2f, false),
+        ("ChildRoom", 1.01f, 5.82f, 2.76f, new Color(1f, 0.7f, 0.65f), 0.7f, 3f, 0.05f, false),
+        ("Bathroom", 5.85f, 9.83f, 2.34f, CandleLight, 0.1f, 4f, 0.25f, false),
+        ("Bathroom", 5.67f, 6.21f, 2.34f, CandleLight, 0.1f, 4f, 0.25f, false),
+        ("MasterBedroom", 0.58f, 14.42f, 1.04f, CandleLight, 0.9f, 4f, 0.25f, false),
+        ("MasterBedroom", 7.83f, 10.99f, 2.79f, CandleLight, 0.9f, 4f, 0.25f, false),
+        ("GuestRoom", 17f, 2f, 2.85f, WarmLight, 1.3f, 5f, 0f, false),
+        ("SewingRoom", 17f, 8f, 2.81f, WarmLight, 1.2f, 5f, 0.1f, true),
+    };
+
+    // Ambient: near black, a touch of blue; dark fog swallowing anything far away
+    static readonly Color AmbientColor = new Color(0.018f, 0.02f, 0.028f);
+    static readonly Color FogColor = new Color(0.008f, 0.008f, 0.01f);
+    const float FogDensity = 0.09f;
+
+    static void BuildLamps(Transform parent)
+    {
+        foreach (var lamp in Lamps)
+        {
+            float floorY = FloorHeight(FindPlan(lamp.room).floor);
+            Vector3 position = new Vector3(lamp.x, floorY + lamp.height, lamp.z);
+
+            GameObject lightObject = new GameObject($"Lamp_{lamp.room}");
+            lightObject.transform.SetParent(parent, false);
+            lightObject.transform.position = position;
+            Light light = lightObject.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = lamp.color;
+            light.intensity = lamp.intensity;
+            light.range = lamp.range;
+            light.shadows = lamp.shadows ? LightShadows.Soft : LightShadows.None;
+            if (lamp.flicker > 0f)
+            {
+                SerializedObject flicker = new SerializedObject(lightObject.AddComponent<CandleFlicker>());
+                flicker.FindProperty("baseIntensity").floatValue = lamp.intensity;
+                flicker.FindProperty("flicker").floatValue = lamp.flicker;
+                flicker.FindProperty("speed").floatValue = lamp.flicker > 0.4f ? 14f : 6f;
+                flicker.ApplyModifiedPropertiesWithoutUndo();
+            }
+
+            // Visible source: a small glowing shade (placeholder until real lamps), unless a chandelier or oil lamp
+            // model is there. The light sits just outside it, so the shade doesn't block it
+            bool ceiling = lamp.height > 2f;
+            if (FixtureNear(lamp.room, lamp.x, lamp.z, ceiling))
+            {
+                continue;
+            }
+            Vector3 shadeCenter = position + Vector3.up * (ceiling ? 0.15f : -0.15f);
+            GameObject shade = Block("Shade", lightObject.transform, shadeCenter, ceiling ? new Vector3(0.35f, 0.12f, 0.35f) : new Vector3(0.18f, 0.22f, 0.18f));
+            Object.DestroyImmediate(shade.GetComponent<MeshCollider>());
+            ProBuilderMesh mesh = shade.GetComponent<ProBuilderMesh>();
+            mesh.SetMaterial(mesh.faces, HouseMaterials.GetGlow($"Lamp{ColorUtility.ToHtmlStringRGB(lamp.color)}", lamp.color, 2f));
+            mesh.ToMesh();
+            mesh.Refresh();
+        }
+    }
+
+    // Scene-wide: no sun, dark ambient and fog, and the player's near light (RE7 style)
+    static void SetupSceneLighting()
+    {
+        GameObject sun = FindRoot("Directional Light");
+        if (sun != null)
+        {
+            sun.SetActive(false);
+        }
+        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+        RenderSettings.ambientLight = AmbientColor;
+        RenderSettings.skybox = null;
+        RenderSettings.reflectionIntensity = 0.15f;
+        RenderSettings.fog = true;
+        RenderSettings.fogMode = FogMode.Exponential;
+        RenderSettings.fogColor = FogColor;
+        RenderSettings.fogDensity = FogDensity;
+
+        GameObject lighting = FindRoot("HouseLighting");
+        if (lighting == null)
+        {
+            lighting = new GameObject("HouseLighting");
+            lighting.AddComponent<PlayerNearLight>();
+        }
+        // PS1 screen look for this scene (the full screen pass is added to the URP renderers once)
+        PS1EffectSetup.Setup();
+        if (lighting.GetComponent<PS1Effect>() == null)
+        {
+            lighting.AddComponent<PS1Effect>();
+        }
+    }
+
+    // ========================================================
+    // TRIMS (baseboards and door casings)
+    // ========================================================
+
+    const float BaseboardHeight = 0.16f;
+    const float BaseboardDepth = 0.025f;
+    const float CasingWidth = 0.1f;
+    const float CasingDepth = 0.035f;
+    // Wood paneling on the lower part of the walls of the formal rooms, topped by a rail (behind the baseboard
+    // and the casings, which stick out further)
+    static readonly HashSet<string> WainscotRooms = new() { "Hall", "DiningRoom", "Study", "MasterBedroom" };
+    const float WainscotHeight = 1f;
+    const float WainscotDepth = 0.015f;
+    const float RailHeight = 0.06f;
+    const float RailDepth = 0.03f;
+    // The door prefab's opening (its leaf size)
+    const float DoorOpeningWidth = 1.2f;
+    const float DoorOpeningHeight = 2.2f;
+
+    // Every room gets a baseboard along the inside of its walls, broken at doors and openings, and a casing
+    // framing each door/opening on its side. Built from the plan, not from the wall meshes
+    static void BuildTrims(Transform parent)
+    {
+        foreach (RoomPlan room in Rooms)
+        {
+            Rect r = room.rect;
+            TrimEdge(parent, room, true, r.yMin, r.xMin, r.xMax, 1f);
+            TrimEdge(parent, room, true, r.yMax, r.xMin, r.xMax, -1f);
+            TrimEdge(parent, room, false, r.xMin, r.yMin, r.yMax, 1f);
+            TrimEdge(parent, room, false, r.xMax, r.yMin, r.yMax, -1f);
+        }
+    }
+
+    // One wall of a room, seen from inside: inward is +1 or -1 along the axis across the wall
+    static void TrimEdge(Transform parent, RoomPlan room, bool alongX, float line, float from, float to, float inward)
+    {
+        float baseY = FloorHeight(room.floor);
+        // Gaps along the wall: openings, and floor holes the baseboard would float over
+        List<Vector2> gaps = new();
+        foreach (OpeningPlan opening in Openings)
+        {
+            if (opening.floor != room.floor || opening.alongX != alongX || !Mathf.Approximately(opening.line, line)
+                || opening.center <= from || opening.center >= to)
+            {
+                continue;
+            }
+            bool open = opening.type == Opening.Open;
+            float width = open ? OpeningWidth : DoorOpeningWidth;
+            float height = open ? OpeningHeight : DoorOpeningHeight;
+            gaps.Add(new Vector2(opening.center - width / 2f, opening.center + width / 2f));
+            Casing(parent, alongX, line, inward, opening.center, width, height, baseY);
+        }
+        float boardPlane = line + inward * (WallThickness / 2f + BaseboardDepth / 2f);
+        foreach (Rect hole in room.holes)
+        {
+            bool overHole = alongX ? boardPlane > hole.yMin && boardPlane < hole.yMax : boardPlane > hole.xMin && boardPlane < hole.xMax;
+            if (overHole)
+            {
+                gaps.Add(alongX ? new Vector2(hole.xMin, hole.xMax) : new Vector2(hole.yMin, hole.yMax));
+            }
+        }
+        gaps.Sort((a, b) => a.x.CompareTo(b.x));
+
+        float start = from;
+        foreach (Vector2 gap in gaps)
+        {
+            Baseboard(parent, alongX, boardPlane, start, Mathf.Max(start, gap.x), baseY);
+            Wainscot(parent, room, alongX, line, inward, start, Mathf.Max(start, gap.x), baseY);
+            start = Mathf.Max(start, gap.y);
+        }
+        Baseboard(parent, alongX, boardPlane, start, to, baseY);
+        Wainscot(parent, room, alongX, line, inward, start, to, baseY);
+    }
+
+    static void Wainscot(Transform parent, RoomPlan room, bool alongX, float line, float inward, float from, float to, float baseY)
+    {
+        if (!WainscotRooms.Contains(room.name) || to - from < 0.05f)
+        {
+            return;
+        }
+        float middle = (from + to) / 2f;
+        float panelPlane = line + inward * (WallThickness / 2f + WainscotDepth / 2f);
+        Vector3 panelCenter = alongX ? new Vector3(middle, baseY + WainscotHeight / 2f, panelPlane) : new Vector3(panelPlane, baseY + WainscotHeight / 2f, middle);
+        Vector3 panelSize = alongX ? new Vector3(to - from, WainscotHeight, WainscotDepth) : new Vector3(WainscotDepth, WainscotHeight, to - from);
+        GameObject panel = Block("Wainscot", parent, panelCenter, panelSize);
+        Object.DestroyImmediate(panel.GetComponent<MeshCollider>());
+        Paint(panel, "Wainscot");
+
+        float railPlane = line + inward * (WallThickness / 2f + RailDepth / 2f);
+        float railY = baseY + WainscotHeight + RailHeight / 2f - 0.01f;
+        Vector3 railCenter = alongX ? new Vector3(middle, railY, railPlane) : new Vector3(railPlane, railY, middle);
+        Vector3 railSize = alongX ? new Vector3(to - from, RailHeight, RailDepth) : new Vector3(RailDepth, RailHeight, to - from);
+        TrimBlock("ChairRail", parent, railCenter, railSize);
+    }
+
+    static void Baseboard(Transform parent, bool alongX, float plane, float from, float to, float baseY)
+    {
+        if (to - from < 0.05f)
+        {
+            return;
+        }
+        float middle = (from + to) / 2f;
+        Vector3 center = alongX ? new Vector3(middle, baseY + BaseboardHeight / 2f, plane) : new Vector3(plane, baseY + BaseboardHeight / 2f, middle);
+        Vector3 size = alongX ? new Vector3(to - from, BaseboardHeight, BaseboardDepth) : new Vector3(BaseboardDepth, BaseboardHeight, to - from);
+        TrimBlock("Baseboard", parent, center, size);
+    }
+
+    // Two posts and a head around an opening, on one face of the wall
+    static void Casing(Transform parent, bool alongX, float line, float inward, float center, float width, float height, float baseY)
+    {
+        float plane = line + inward * (WallThickness / 2f + CasingDepth / 2f);
+        foreach (float side in new[] { -1f, 1f })
+        {
+            float along = center + side * (width / 2f + CasingWidth / 2f);
+            Vector3 postCenter = alongX ? new Vector3(along, baseY + height / 2f, plane) : new Vector3(plane, baseY + height / 2f, along);
+            Vector3 postSize = alongX ? new Vector3(CasingWidth, height, CasingDepth) : new Vector3(CasingDepth, height, CasingWidth);
+            TrimBlock("CasingPost", parent, postCenter, postSize);
+        }
+        float headWidth = width + CasingWidth * 2f;
+        Vector3 headCenter = alongX
+            ? new Vector3(center, baseY + height + CasingWidth / 2f, plane)
+            : new Vector3(plane, baseY + height + CasingWidth / 2f, center);
+        Vector3 headSize = alongX ? new Vector3(headWidth, CasingWidth, CasingDepth) : new Vector3(CasingDepth, CasingWidth, headWidth);
+        TrimBlock("CasingHead", parent, headCenter, headSize);
+    }
+
+    // Thin trim: no collider (nothing should snag on it)
+    static void TrimBlock(string name, Transform parent, Vector3 center, Vector3 size)
+    {
+        GameObject block = Block(name, parent, center, size);
+        Object.DestroyImmediate(block.GetComponent<MeshCollider>());
+        Paint(block, "Trim");
+    }
+
+    // ========================================================
+    // MATERIALS (HouseMaterials names)
+    // ========================================================
+
+    // Room: floor, walls. Rooms not listed use DefaultStyle
+    static readonly Dictionary<string, (string floor, string walls)> RoomStyles = new()
+    {
+        { "Hall", ("MarbleChecker", "VictorianTeal") },
+        { "LivingRoom", ("WoodParquet", "VictorianWine") },
+        { "DiningRoom", ("WoodParquet", "VictorianMustard") },
+        { "Study", ("WoodParquet", "Morris") },
+        { "Restroom", ("BathTiles", "PlasterStained") },
+        { "Kitchen", ("KitchenChecker", "BrickPlaster") },
+        { "Pantry", ("KitchenChecker", "BrickPlaster") },
+        { "ServiceHall", ("WoodFloorWorn", "BrickPlaster") },
+        { "MaidRoom", ("WoodFloorWorn", "BrickPlaster") },
+        { "ServiceStairs", ("WoodFloorWorn", "BrickPlaster") },
+        { "ChildRoom", ("WoodFloorWorn", "VictorianRose") },
+        { "Bathroom", ("BathTiles", "PlasterStained") },
+        { "MasterBedroom", ("WoodFloorWorn", "VictorianGreen") },
+        { "UpperHall", ("WoodFloorWorn", "VictorianDusty") },
+        { "GuestRoom", ("WoodFloorWorn", "VictorianTeal") },
+        { "SewingRoom", ("WoodFloorWorn", "Morris") },
+    };
+    static readonly (string floor, string walls) DefaultStyle = ("WoodFloorWorn", "PlasterStained");
+    const string CeilingMaterial = "PlasterStained";
+    const string ExteriorMaterial = "BrickPlaster";
+    const string WoodMaterial = "WoodFloorWorn";
+
+    static (string floor, string walls) StyleOf(RoomPlan room)
+    {
+        return room != null && RoomStyles.TryGetValue(room.name, out var style) ? style : DefaultStyle;
+    }
+
+    // Lock plates and padlocks in the metal of the key that opens them (key asset name)
+    static readonly Dictionary<string, (Color color, float smoothness)> KeyMetals = new()
+    {
+        { "BrassKey", (new Color(0.72f, 0.55f, 0.22f), 0.55f) },
+        { "IronKey", (new Color(0.22f, 0.22f, 0.24f), 0.3f) },
+        { "PadlockKey", (new Color(0.6f, 0.08f, 0.06f), 0.45f) },
+    };
+
+    static void SetLockMetal(GameObject block, string keyAsset)
+    {
+        if (!KeyMetals.TryGetValue(keyAsset, out var metal))
+        {
+            return;
+        }
+        ProBuilderMesh mesh = block.GetComponent<ProBuilderMesh>();
+        mesh.SetMaterial(mesh.faces, HouseMaterials.GetMetal(keyAsset, metal.color, metal.smoothness));
+        mesh.ToMesh();
+        mesh.Refresh();
+    }
+
+    // Whole block in one material (stairs, railings, furniture)
+    static void Paint(GameObject block, string material)
+    {
+        ProBuilderMesh mesh = block.GetComponent<ProBuilderMesh>();
+        if (mesh == null)
+        {
+            return;
+        }
+        mesh.SetMaterial(mesh.faces, HouseMaterials.Get(material));
+        mesh.ToMesh();
+        mesh.Refresh();
+    }
+
+    // Slab: top face (floor), bottom face (ceiling of the story below), edges in plaster
+    static void PaintSlab(GameObject block, string top, string bottom)
+    {
+        PaintFaces(block, (center, normal) => normal.y > 0.5f ? top : normal.y < -0.5f ? bottom : CeilingMaterial);
+    }
+
+    // Wall: each vertical face shows the paper of the room it faces (outside: exterior plaster)
+    static void PaintWall(GameObject block, int floor)
+    {
+        PaintFaces(block, (center, normal) =>
+        {
+            if (Mathf.Abs(normal.y) > 0.5f)
+            {
+                return CeilingMaterial;
+            }
+            Vector3 point = center + normal * 0.3f;
+            RoomPlan room = RoomAt(floor, point.x, point.z);
+            return room != null ? StyleOf(room).walls : ExteriorMaterial;
+        });
+    }
+
+    // Groups the faces by the material the picker gives them (from each face's world center and normal)
+    static void PaintFaces(GameObject block, System.Func<Vector3, Vector3, string> pick)
+    {
+        ProBuilderMesh mesh = block.GetComponent<ProBuilderMesh>();
+        if (mesh == null)
+        {
+            return;
+        }
+        Transform t = mesh.transform;
+        IList<Vector3> positions = mesh.positions;
+        Dictionary<string, List<Face>> groups = new();
+        foreach (Face face in mesh.faces)
+        {
+            Vector3 center = Vector3.zero;
+            foreach (int index in face.distinctIndexes)
+            {
+                center += positions[index];
+            }
+            center = t.TransformPoint(center / face.distinctIndexes.Count);
+            Vector3 normal = t.TransformDirection(UnityEngine.ProBuilder.Math.Normal(mesh, face)).normalized;
+            string material = pick(center, normal);
+            if (!groups.TryGetValue(material, out List<Face> list))
+            {
+                list = new List<Face>();
+                groups[material] = list;
+            }
+            list.Add(face);
+        }
+        foreach (var pair in groups)
+        {
+            mesh.SetMaterial(pair.Value, HouseMaterials.Get(pair.Key));
+        }
+        mesh.ToMesh();
+        mesh.Refresh();
     }
 }

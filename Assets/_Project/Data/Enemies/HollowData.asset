@@ -64,8 +64,8 @@ MonoBehaviour:
   crawlLungeDistance: 0.5
   attackHitStart: 0.65
   attackHitEnd: 1
-  attackReach: 1.2
-  attackHitAngle: 28
+  attackReach: 1.4
+  attackHitAngle: 65
   attackStopGap: 0.5
   attackRecoverTime: 0.8
   attackMissRecoverTime: 1.4
