@@ -66,6 +66,11 @@ public class BossData : ScriptableObject
     public float hearing = 1.8f;
     [Tooltip("Part of the hearing range that still carries through walls (0 = walls block all, 1 = walls don't matter)")]
     [Range(0f, 1f)] public float hearingThroughWalls = 0.6f;
+    [Tooltip("Noises that only carry in their own room (steps, shots) still reach it this many rooms away. " +
+             "0 = same room only (like the Hollow), 1 = also the rooms next to it")]
+    [Min(0)] public int hearingRoomReach = 1;
+    [Tooltip("A shot passing or landing this close to it (meters) gives the shooter away, however far they are")]
+    public float shotNoticeRadius = 4f;
     [Tooltip("Seconds it keeps knowing where the player really is after losing sight (a little cheating)")]
     public float trackingTime = 4f;
     [Tooltip("Seconds without seeing the player before it stops the chase and starts searching")]

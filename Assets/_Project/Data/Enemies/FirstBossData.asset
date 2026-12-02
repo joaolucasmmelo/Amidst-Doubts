@@ -12,7 +12,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6888beb30559d344cae3270d06e68702, type: 3}
   m_Name: FirstBossData
   m_EditorClassIdentifier: Assembly-CSharp::BossData
-  maxHealth: 1500
   bodyMultiplier: 1
   weakPointStagger: 0.8
   staggerCooldown: 3

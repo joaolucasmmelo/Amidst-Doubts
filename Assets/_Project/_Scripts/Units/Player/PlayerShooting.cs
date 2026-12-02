@@ -311,7 +311,11 @@ public class PlayerShooting : MonoBehaviour
         Vector3 direction = SpreadDirection(shootOrigin.forward);
         addedSpread = Mathf.Min(addedSpread + shotSpread, maxShotSpread);
 
-        if (CastShot(origin, direction, out RaycastHit hit))
+        bool landed = CastShot(origin, direction, out RaycastHit hit);
+        // A boss the shot passes or lands close to notices it
+        BossBrain.NoticeShot(origin, landed ? hit.point : origin + direction * range);
+
+        if (landed)
         {
             Debug.DrawLine(origin, hit.point, Color.red, 1f);
 

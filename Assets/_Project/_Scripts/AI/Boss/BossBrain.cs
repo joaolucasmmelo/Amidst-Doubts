@@ -114,6 +114,8 @@ public class BossBrain : MonoBehaviour
     float searchLookStart;
     float searchBaseYaw;
     float searchDeadline;
+    // This search is checking out a sound (never saw the player): no trail to follow, and it still counts as calm
+    bool investigating;
     int searchRoomsLeft;
     bool searchGuessed;
     Room searchFromRoom;
@@ -318,7 +320,8 @@ public class BossBrain : MonoBehaviour
                 break;
         }
 
-        if (state == State.Patrol)
+        // Checking out a sound still counts as calm: spotting the player there makes it roar
+        if (state == State.Patrol || (state == State.Search && investigating))
         {
             if (calmSince < 0f)
             {
@@ -629,6 +632,7 @@ public class BossBrain : MonoBehaviour
     void StartSearch()
     {
         state = State.Search;
+        investigating = false;
         motor.MoveSpeed = data.searchSpeed;
         searchedRooms.Clear();
         searchRoomsLeft = Mathf.Max(0, data.searchRooms);
@@ -699,7 +703,7 @@ public class BossBrain : MonoBehaviour
         bool firstGuess = !searchGuessed;
         searchGuessed = true;
 
-        if (firstGuess && TryGetTrail(out PassageCrossing trail) && CanEnter(trail.toRoom) && CanUse(trail.passage)
+        if (firstGuess && !investigating && TryGetTrail(out PassageCrossing trail) && CanEnter(trail.toRoom) && CanUse(trail.passage)
             && !searchedRooms.Contains(trail.toRoom))
         {
             VisitSearchRoom(trail.toRoom);
@@ -1003,8 +1007,9 @@ public class BossBrain : MonoBehaviour
         }
         if (sameRoomOnly)
         {
+            // Sharper than the Hollow: it also hears it from the next rooms (BossData.hearingRoomReach)
             Room noiseRoom = RoomAt(position);
-            if (noiseRoom != null && currentRoom != null && noiseRoom != currentRoom)
+            if (noiseRoom != null && currentRoom != null && !WithinRooms(currentRoom, noiseRoom, data.hearingRoomReach))
             {
                 return;
             }
@@ -1024,10 +1029,108 @@ public class BossBrain : MonoBehaviour
         {
             Debug.Log($"[{name}] heard a noise {distance:F1} m away (range {range:F1} m)", this);
         }
-        Alert(position);
+        Investigate(position);
     }
 
-    // Knows where the player is (heard, shot): tracks them for a while and goes after them if it may
+    // Heard something (a noise, a shot going by): it doesn't know where the player is, only where the sound came
+    // from. Calm or searching, it goes to that spot, looks around and checks the rooms nearby (no cheating, no trail).
+    // Already chasing, the sound is just a fresh lead on where they went
+    void Investigate(Vector3 position)
+    {
+        if (PlayerInSafeRoom())
+        {
+            return;
+        }
+        Room room = RoomAt(position);
+        if (room != null && !CanEnter(room))
+        {
+            return;
+        }
+        if (state == State.Chase || state == State.Attack)
+        {
+            if (!SeesPlayer)
+            {
+                lastKnownPosition = position;
+                lastSeenTime = Time.time;
+            }
+            return;
+        }
+        lastKnownPosition = position;
+        lastSeenVelocity = Vector3.zero;
+        StartSearch();
+        investigating = true;
+    }
+
+    // A player's shot from one point to where it landed (PlayerShooting): every boss it passes or lands close to
+    // knows where the shooter is, however far away they are or whatever room they're in
+    public static void NoticeShot(Vector3 from, Vector3 to)
+    {
+        for (int i = all.Count - 1; i >= 0; i--)
+        {
+            all[i].NoticeShotNear(from, to);
+        }
+    }
+
+    void NoticeShotNear(Vector3 from, Vector3 to)
+    {
+        if (!enabled || data == null || health == null || health.IsDead || data.shotNoticeRadius <= 0f)
+        {
+            return;
+        }
+        // Closest point of the shot's line to the middle of the body
+        Vector3 body = transform.position + Vector3.up * (data.eyeHeight * 0.55f - agent.baseOffset);
+        Vector3 line = to - from;
+        float t = line.sqrMagnitude > 0.0001f ? Mathf.Clamp01(Vector3.Dot(body - from, line) / line.sqrMagnitude) : 0f;
+        if ((from + line * t - body).sqrMagnitude > data.shotNoticeRadius * data.shotNoticeRadius)
+        {
+            return;
+        }
+        if (showDebug)
+        {
+            Debug.Log($"[{name}] a shot went by {Vector3.Distance(from + line * t, body):F1} m away", this);
+        }
+        // Goes to where the shot came from (the player may have moved since)
+        Investigate(from);
+    }
+
+    // The room is this many connections away or fewer
+    static bool WithinRooms(Room from, Room to, int steps)
+    {
+        if (from == to)
+        {
+            return true;
+        }
+        if (steps <= 0 || Map.Instance == null)
+        {
+            return false;
+        }
+        var seen = new HashSet<Room> { from };
+        var frontier = new List<Room> { from };
+        for (int i = 0; i < steps && frontier.Count > 0; i++)
+        {
+            var next = new List<Room>();
+            foreach (Room room in frontier)
+            {
+                foreach (RoomConnection connection in Map.Instance.GetConnections(room))
+                {
+                    Room other = connection.GetOtherRoom(room);
+                    if (other == null || !seen.Add(other))
+                    {
+                        continue;
+                    }
+                    if (other == to)
+                    {
+                        return true;
+                    }
+                    next.Add(other);
+                }
+            }
+            frontier = next;
+        }
+        return false;
+    }
+
+    // Knows where the player is (it was hit: it feels where the shot came from): tracks them for a while and goes after them if it may
     void Alert(Vector3 position)
     {
         lastKnownPosition = position;
@@ -1356,6 +1459,11 @@ public class BossBrain : MonoBehaviour
         float nextBashTime = Time.time;
         while (!door.IsOpen && Time.time < giveUpTime)
         {
+            // The player got into a safe room meanwhile: no point breaking in anymore (back to the patrol)
+            if (state != State.Patrol && PlayerInSafeRoom())
+            {
+                break;
+            }
             motor.FacePoint(door.transform.position);
             if (Time.time >= nextBashTime && door.TryStartBashing(this))
             {
@@ -1434,7 +1542,7 @@ public class BossBrain : MonoBehaviour
         string detail = state switch
         {
             State.Patrol => $" {patrolStep} → {(patrolRoom != null ? patrolRoom.name : "-")}",
-            State.Search => (searchLooking ? " LOOK" : "") + $" ({searchRoomsLeft} left)",
+            State.Search => (investigating ? " INVESTIGATE" : "") + (searchLooking ? " LOOK" : "") + $" ({searchRoomsLeft} left)",
             State.Attack => attackHit ? " HIT" : "",
             _ => ""
         };
