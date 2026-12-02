@@ -122,8 +122,8 @@ public class TestItem : MonoBehaviour, IInteractable, IInteractionPrompt
             return;
         }
         bool unloading = GameSession.IsSceneUnloading(gameObject);
-        // Leaving the scene to load a save: the file already says what is on the floor
-        if (unloading && GameSession.IsLoadingSave)
+        // Leaving the scene to load a save (the file already says what is on the floor) or to start over
+        if (unloading && GameSession.DiscardsLeavingScene)
         {
             return;
         }
