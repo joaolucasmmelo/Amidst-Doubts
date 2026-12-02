@@ -13,8 +13,8 @@ MonoBehaviour:
   m_Name: IronKey
   m_EditorClassIdentifier: Assembly-CSharp::ItemData
   itemType: 0
-  itemName: Iron Key
-  description: A heavy, rusty iron key.
+  itemName: Chave de Ferro
+  description: Uma chave de ferro pesada e enferrujada.
   icon: {fileID: 0}
   width: 1
   height: 1

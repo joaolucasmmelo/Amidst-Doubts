@@ -229,8 +229,43 @@ public static class HouseBuilder
 
     // Player start: in the hall, just inside the front door, facing north
     static readonly Vector3 PlayerStart = new Vector3(11f, 0f, 2f);
-    // Test Hollows, only placed when the scene has no Enemies group
-    static readonly Vector3[] HollowSpawns = { new Vector3(4f, 0f, 12f), new Vector3(11f, 0f, 15f), new Vector3(17f, 3.2f, 10.5f) };
+    // Hollows at the start: room, x, z (on the room's floor), facing (degrees, 0 = north). Rebuilt with the house
+    static readonly (string room, float x, float z, float yaw)[] HollowSpawns =
+    {
+        ("LivingRoom", 6f, 6f, 225f),     // first encounter, heard before seen
+        ("DiningRoom", 3f, 13f, 0f),      // on the way to the kitchen
+        ("Pantry", 15f, 13.2f, 0f),       // guarding the Brass Key in the narrow pantry
+        ("Study", 16f, 4.5f, 90f),        // waiting behind the locked door
+        ("Bathroom", 5f, 8f, 270f),       // the only way into the master bedroom
+        ("SewingRoom", 17f, 10.5f, 180f), // next to the safe's clue
+    };
+
+    // Items lying around: world prefab, room, x, z, quantity (0 = the prefab's own)
+    const string ItemPrefabsFolder = "Assets/_Project/Prefabs/Items/World";
+    static readonly (string prefab, string room, float x, float z, int quantity)[] ItemPickups =
+    {
+        ("Item_PistolAmmo", "Kitchen", 9f, 16.5f, 15),
+        ("Item_PistolAmmo", "MaidRoom", 16.6f, 13f, 10),
+        ("Item_PistolAmmo", "Study", 15f, 5.4f, 15),
+        ("Item_PistolAmmo", "ChildRoom", 2f, 2f, 10),
+        ("Item_GreenHerb", "Restroom", 18f, 8f, 0),
+        ("Item_GreenHerb", "DiningRoom", 1f, 9.5f, 0),
+        ("Item_GreenHerb", "UpperHall", 9f, 1f, 0),
+        ("Item_Serum", "GuestRoom", 15.2f, 3.4f, 0),
+        ("Item_Ink", "MaidRoom", 16.6f, 14.5f, 2),
+        ("Item_Ink", "GuestRoom", 19.5f, 1.2f, 1),
+    };
+
+    // Safe room furniture (save desk with the diary, item box): prefab, room, x, z, facing.
+    // Their front faces +Z at 0 degrees: 180 puts them against a north wall
+    const string PropsFolder = "Assets/_Project/Prefabs/Level/Props";
+    static readonly (string prefab, string room, float x, float z, float yaw)[] SafeRoomProps =
+    {
+        ("SavePoint", "MaidRoom", 17f, 17.5f, 180f),
+        ("ItemBox", "MaidRoom", 19f, 17.5f, 180f),
+        ("SavePoint", "GuestRoom", 16.5f, 0.5f, 0f),
+        ("ItemBox", "GuestRoom", 18.6f, 0.5f, 0f),
+    };
     // Act 4 Hollows, on the way back from the safe to the exit (upper hall, service hall, kitchen, hall)
     static readonly Vector3[] Act4Spawns =
     {
@@ -259,11 +294,12 @@ public static class HouseBuilder
             }
             Object.DestroyImmediate(oldLevel);
         }
+        DeleteOldBakeData();
 
         Map map = BuildLevel();
         PlacePlayer();
-        PlaceHollows();
-        PlaceAct4Hollows();
+        // Kept when they already exist, so items and enemies moved by hand stay where they were put
+        PlacePlacements(false);
 
         Scene scene = SceneManager.GetActiveScene();
         EditorSceneManager.MarkSceneDirty(scene);
@@ -271,6 +307,94 @@ public static class HouseBuilder
         Selection.activeGameObject = map.gameObject;
         MapBaker.BakeMap(map);
         Debug.Log("Build House: done. Bake Map is running; check the Console for its report");
+    }
+
+    // Each new Level gets its own NavMesh and room map assets (Scenes/House/NavMesh-Level N, RoomMap-Level N);
+    // the old ones belonged to the Level just removed, so they're deleted instead of piling up
+    static void DeleteOldBakeData()
+    {
+        string folder = ScenePath.Substring(0, ScenePath.Length - ".unity".Length);
+        if (!AssetDatabase.IsValidFolder(folder))
+        {
+            return;
+        }
+        foreach (string guid in AssetDatabase.FindAssets("", new[] { folder }))
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            string file = System.IO.Path.GetFileName(path);
+            if (file.StartsWith("NavMesh-Level") || file.StartsWith("RoomMap-Level"))
+            {
+                AssetDatabase.DeleteAsset(path);
+            }
+        }
+    }
+
+    // Puts the items and enemies back where the tables say (hand changes to them are lost). The house is kept
+    [MenuItem("Tools/Amidst Doubts/Reset House Items and Enemies")]
+    static void ResetPlacementsMenu()
+    {
+        if (!OpenHouseScene())
+        {
+            return;
+        }
+        if (!EditorUtility.DisplayDialog("Reset House Items and Enemies",
+                "Put the items (HouseItems) and enemies (Enemies, Act4Enemies) back where the HouseBuilder tables say? " +
+                "Changes made to them by hand are lost.", "Reset", "Cancel"))
+        {
+            return;
+        }
+        EnsureKeys();
+        PlacePlacements(true);
+        Scene scene = SceneManager.GetActiveScene();
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+    }
+
+    // The groups placed from the tables (outside the Level): created when missing, or always with reset
+    static void PlacePlacements(bool reset)
+    {
+        if (TakeRoot("HouseItems", reset))
+        {
+            Transform items = new GameObject("HouseItems").transform;
+            PlaceKeyPickups(items);
+            PlaceItems(items);
+        }
+        else
+        {
+            // Hidden keys used to live here; now they're built with their puzzles in the Level
+            foreach (string hidden in new[] { "Pickup_IronKey", "Pickup_PadlockKey" })
+            {
+                Transform old = FindRoot("HouseItems").transform.Find(hidden);
+                if (old != null)
+                {
+                    Object.DestroyImmediate(old.gameObject);
+                }
+            }
+        }
+        if (TakeRoot("Enemies", reset))
+        {
+            PlaceHollows();
+        }
+        if (TakeRoot("Act4Enemies", reset))
+        {
+            PlaceAct4Hollows();
+        }
+    }
+
+    // True when the group has to be (re)built: it doesn't exist, or it does and is reset (then it's removed)
+    static bool TakeRoot(string name, bool reset)
+    {
+        GameObject existing = FindRoot(name);
+        if (existing == null)
+        {
+            return true;
+        }
+        if (!reset)
+        {
+            return false;
+        }
+        Object.DestroyImmediate(existing);
+        return true;
     }
 
     // Opens House.unity, creating it from the Sandbox the first time (keeps player, UI, lights)
@@ -381,16 +505,66 @@ public static class HouseBuilder
         }
         BuildRailings(Group("Railings", level.transform));
 
-        // Items stay out of the Level: the NavMesh bake would cut them out of the floor
-        GameObject oldItems = FindRoot("HouseItems");
-        if (oldItems != null)
-        {
-            Object.DestroyImmediate(oldItems);
-        }
-        Transform items = new GameObject("HouseItems").transform;
-        PlaceKeyPickups(items);
-        BuildProps(Group("Props", level.transform), rooms, items);
+        // Free items are placed outside the Level (PlacePlacements); keys hidden in the drawer and the safe are
+        // part of their puzzles, so they're rebuilt with them (inactive until solved, so the bake ignores them)
+        Transform props = Group("Props", level.transform);
+        BuildProps(props, rooms, props);
         return map;
+    }
+
+    // ========================================================
+    // ITEMS AND SAFE ROOMS
+    // ========================================================
+
+    // Pickups stay out of the Level (the NavMesh bake would cut them out of the floor)
+    static void PlaceItems(Transform parent)
+    {
+        foreach ((string prefabName, string room, float x, float z, int quantity) in ItemPickups)
+        {
+            GameObject item = PlaceOnFloor($"{ItemPrefabsFolder}/{prefabName}.prefab", parent, room, x, z, 0f);
+            if (item == null || quantity <= 0)
+            {
+                continue;
+            }
+            SerializedObject serialized = new SerializedObject(item.GetComponentInChildren<TestItem>());
+            serialized.FindProperty("quantity").intValue = quantity;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+    }
+
+    // Furniture goes in the Level: it's solid, so the NavMesh goes around it
+    static void PlaceSafeRoomProps(Transform parent)
+    {
+        foreach ((string prefabName, string room, float x, float z, float yaw) in SafeRoomProps)
+        {
+            PlaceOnFloor($"{PropsFolder}/{prefabName}.prefab", parent, room, x, z, yaw);
+        }
+    }
+
+    // Prefab instance with its lowest visible point resting on the room's floor (pivots differ between models)
+    static GameObject PlaceOnFloor(string path, Transform parent, string room, float x, float z, float yaw)
+    {
+        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        if (prefab == null)
+        {
+            Debug.LogWarning($"Build House: prefab not found at {path}");
+            return null;
+        }
+        float floorY = FloorHeight(FindPlan(room).floor);
+        GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
+        instance.transform.SetPositionAndRotation(new Vector3(x, floorY, z), Quaternion.Euler(0f, yaw, 0f));
+
+        Renderer[] renderers = instance.GetComponentsInChildren<Renderer>();
+        if (renderers.Length > 0)
+        {
+            Bounds bounds = renderers[0].bounds;
+            foreach (Renderer renderer in renderers)
+            {
+                bounds.Encapsulate(renderer.bounds);
+            }
+            instance.transform.position += Vector3.up * (floorY - bounds.min.y);
+        }
+        return instance;
     }
 
     static bool HasRooms(Zones zone)
@@ -727,6 +901,11 @@ public static class HouseBuilder
             serialized.FindProperty("keyLock").objectReferenceValue = BuildKeyLock(component, serialized, key, plan.consumeKey);
         }
         serialized.ApplyModifiedPropertiesWithoutUndo();
+        // The bolt's state is saved by this id
+        if (plan.bolt != Door.BoltSide.None)
+        {
+            component.gameObject.AddComponent<UniqueId>().Regenerate();
+        }
     }
 
     // Lock plate near the leaf's free edge (child of the hinge, so it swings with it) holding a puzzle that
@@ -862,6 +1041,8 @@ public static class HouseBuilder
         CombinationLock deskLock = AddCombinationLock(desk, DrawerCode,
             new Vector3(17.9f, 1.15f, 3f), new Vector3(18.95f, 0.6f, 3f));
         WireOpening(deskLock, slide, ironKey);
+
+        PlaceSafeRoomProps(parent);
 
         // Master bedroom: safe against the north wall, door facing south, Padlock Key inside
         float upper = FloorHeight(1);
@@ -1114,34 +1295,27 @@ public static class HouseBuilder
         player.transform.SetPositionAndRotation(new Vector3(PlayerStart.x, player.transform.position.y, PlayerStart.z), Quaternion.identity);
     }
 
+    // The start Hollows, from HollowSpawns
     static void PlaceHollows()
     {
-        if (FindRoot("Enemies") != null)
-        {
-            return;
-        }
         Transform enemies = new GameObject("Enemies").transform;
         GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(HollowPrefabPath);
         if (prefab == null)
         {
             return;
         }
-        foreach (Vector3 spawn in HollowSpawns)
+        foreach ((string room, float x, float z, float yaw) in HollowSpawns)
         {
             GameObject hollow = (GameObject)PrefabUtility.InstantiatePrefab(prefab, enemies);
-            hollow.transform.position = spawn;
+            hollow.name = $"Hollow_{room}";
+            hollow.transform.SetPositionAndRotation(new Vector3(x, FloorHeight(FindPlan(room).floor), z), Quaternion.Euler(0f, yaw, 0f));
         }
     }
 
     // Act 4: Hollows waiting inactive on the way back to the exit, woken when the Padlock Key enters the
-    // inventory (also on a save loaded after that). Rebuilt with the house
+    // inventory (also on a save loaded after that). Moving them keeps the trigger working (it's on the group)
     static void PlaceAct4Hollows()
     {
-        GameObject old = FindRoot("Act4Enemies");
-        if (old != null)
-        {
-            Object.DestroyImmediate(old);
-        }
         GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(HollowPrefabPath);
         if (prefab == null)
         {

@@ -13,8 +13,8 @@ MonoBehaviour:
   m_Name: PadlockKey
   m_EditorClassIdentifier: Assembly-CSharp::ItemData
   itemType: 0
-  itemName: Padlock Key
-  description: A short key for a padlock.
+  itemName: Chave do Cadeado
+  description: Uma chave curta, de cadeado.
   icon: {fileID: 0}
   width: 1
   height: 1

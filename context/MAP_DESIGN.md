@@ -139,7 +139,7 @@ Parte 4a feita (não testada): **trancas na `Door`**.
 - Sons `Sounds.DoorLocked` / `DoorUnlock` (mudos até ter os arquivos).
 - Gerador: `OpeningPlan` com `key`/`consumeKey`/`lockedMessage`/`bolt`; cria as chaves `ScriptableObjects/Keys/` (BrassKey, IronKey, PadlockKey, não descartáveis) e atualiza o ItemDatabase; põe `Pickup_BrassKey` na despensa e `Pickup_IronKey` no escritório (prefab `TestItem`, provisório até gaveta e cofre).
 - **Porta com chave usa o `PuzzleObject` do Raphael** (campo `keyLock` da `Door`): o gerador cria um filho `Lock` no `Hinge` (plaquinha perto da borda livre, sem collider) com `PuzzleObject` pedindo a chave (`consume` = `consumeKey`) e `onSolved`/`onRestoredSolved` → `Door.UnlockWithKey`. Tentar a porta trancada posiciona o `CameraPoint` do puzzle na frente da fechadura, do lado do player (`lockCameraDistance`), e abre o inventário em modo puzzle. Sem dica em texto. O progresso do puzzle é salvo pela sessão, então **porta de chave destrancada continua destrancada ao carregar**. Sem `keyLock`, a `Door` ainda aceita o modo antigo (chave usada sozinha com `key`).
-- **Pendente:** ferrolho não é salvo (recarregar tranca de novo).
+- Ferrolho salvo (não testado): a `Door` com `UniqueId` grava o destrancamento em `GameSession.SetPuzzleProgress` e lê no `Awake`. O gerador põe `UniqueId` nas portas com ferrolho.
 
 Parte 4b feita (não testada): **gaveta e cofre com código**.
 - `Puzzle/CombinationLock.cs`: código numérico (`code`, um dial por dígito). Interagir leva a câmera do puzzle (`PuzzleCameraRig`) ao `cameraPoint`, pausa o jogo e mostra os dials (tela própria, criada por código): esquerda/direita escolhe, cima/baixo gira, Confirm tenta (errado pisca vermelho), Cancel sai. Ações `Inventory/Navigate|Confirm|Cancel` do projeto. Progresso salvo pela sessão (`GameSession.SetPuzzleProgress`, como o `PuzzleObject`); eventos `onSolved` / `onRestoredSolved`. `CombinationLock.BlocksInput` bloqueia inventário, interação e pausa enquanto aberto (uma linha em `InventoryUI`, `PlayerInteractor` e `PauseMenu`).
@@ -154,6 +154,15 @@ Parte 4c feita (não testada): **saída e Ato 4**.
 - `UI/ModalScreens.BlocksInput` (tela de código + tela final) é a checagem única em `InventoryUI`, `PlayerInteractor` e `PauseMenu`.
 - Texto das telas criadas por código usa a fonte do jogo (`UI/HUD/GameFont.Apply`, copiada das dicas do inventário, como o `AmmoHUD`).
 
-Com isso o caminho crítico inteiro existe. Próximo: testar a casa do começo ao fim; salvar ferrolhos; colocar inimigos e itens de verdade (balas, ervas, tinta, baús).
+Com isso o caminho crítico inteiro existe (testado: dá para sair). Textos para o jogador em português.
+
+Parte 5a feita (não testada): **inimigos e itens** (tabelas no topo do `HouseBuilder`).
+- **Posicionar à mão:** `HouseItems`, `Enemies` e `Act4Enemies` são raízes fora do `Level` e o Build House **mantém** essas raízes se já existirem (só refaz o `Level`). Arrastar itens e Hollows na cena é o jeito normal de ajustar. **Tools > Amidst Doubts > Reset House Items and Enemies** recria as três a partir das tabelas. As chaves escondidas (gaveta, cofre) fazem parte da casa (`Level/Props`, inativas até resolver).
+- `HollowSpawns` (cômodo, x, z, direção): 6 Hollows no início (estar, jantar, despensa, escritório, banheiro de cima, costura) sob `Enemies`. Mais os 4 do Ato 4 = 10.
+- `ItemPickups` (prefab de `Prefabs/Items/World`, cômodo, x, z, quantidade): balas 15 cozinha, 10 safe room 1, 15 escritório, 10 quarto da criança (50 + 12 no pente; ~8 tiros por Hollow = 7 a 8 mortes de 10); ervas no lavabo, jantar e corredor de cima; soro na safe room 2; tinta 2 na safe room 1 e 1 na safe room 2. Ficam em `HouseItems` (fora do Level).
+- `SafeRoomProps`: `SavePoint` (mesa + diário + velas) e `ItemBox` nas duas safe rooms, dentro de `Level/Props` (o NavMesh contorna).
+- `PlaceOnFloor` apoia cada prefab no chão pela base dos renderers (os pivôs variam entre modelos).
+- `World/ItemGlint.cs` (não testado): brilho estilo RE nos itens do chão. Uma estrela (textura desenhada por código, `SpriteRenderer` virado para a câmera) cresce, gira e some em cima do item a cada 2,2 a 3,6 s, fora de sincronia entre itens; paredes escondem. Adicionado sozinho a todo `TestItem` (inclusive inativos) quando uma cena carrega (`RuntimeInitializeOnLoadMethod` + `sceneLoaded`), sem mexer nos prefabs. Itens largados pelo jogador (criados em jogo) ainda não brilham.
+- Balanço de referência: pistola 10 de dano, cabeça ×5 com 300 de vida = 6 tiros na cabeça; perna 50 = 5 tiros; pente 12; player 5 vidas.
 
 Próximo: combinação (gaveta), cofre, gatilho do Ato 4, saída com a 🔑 Cadeado.

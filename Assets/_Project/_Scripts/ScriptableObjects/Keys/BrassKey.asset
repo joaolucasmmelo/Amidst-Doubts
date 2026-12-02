@@ -13,8 +13,8 @@ MonoBehaviour:
   m_Name: BrassKey
   m_EditorClassIdentifier: Assembly-CSharp::ItemData
   itemType: 0
-  itemName: Brass Key
-  description: A small key with a brass emblem on its bow.
+  itemName: "Chave de Lat\xE3o"
+  description: "Uma chave pequena com um emblema de lat\xE3o na cabe\xE7a."
   icon: {fileID: 0}
   width: 1
   height: 1

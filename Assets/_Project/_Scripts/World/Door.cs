@@ -32,7 +32,8 @@ public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
     [SerializeField] string lockedMessage;
     [Tooltip("Distance from the lock to the puzzle camera")]
     [SerializeField] float lockCameraDistance = 0.6f;
-    [Tooltip("Bolted shut: only the player on this side can open it. Once unbolted it's a normal door")]
+    [Tooltip("Bolted shut: only the player on this side can open it. Once unbolted it's a normal door. " +
+             "Add a UniqueId to this object to keep it unbolted in saves")]
     [SerializeField] BoltSide bolt = BoltSide.None;
 
     [Header("Movement")]
@@ -117,9 +118,10 @@ public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
     CharacterController playerBody;
     // Horizontal reach of the leaf from the hinge, used to know what the swing can hit
     float leafLength;
-    // Lock state (TODO: not saved yet: a reload locks it again; keys are only consumed on their last door)
+    // Lock state. Key locks are saved by their PuzzleObject; the bolt by this door's UniqueId (when it has one)
     bool keyLocked;
     bool bolted;
+    string boltSaveKey;
 
     // Half the leaf thickness, measured from its collider
     float leafHalfThickness = 0.05f;
@@ -193,6 +195,12 @@ public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
         currentHealth = maxHealth;
         keyLocked = key != null || keyLock != null;
         bolted = bolt != BoltSide.None;
+        // Opened in this session (or in the loaded save) already
+        boltSaveKey = UniqueId.KeyOf(this);
+        if (bolted && GameSession.TryGetPuzzleProgress(boltSaveKey, out bool[] unbolted) && unbolted.Length == 1 && unbolted[0])
+        {
+            bolted = false;
+        }
         leafLength = MeasureLeafLength();
         leafHalfThickness = MeasureLeafHalfThickness();
         if (carveLeaf)
@@ -813,6 +821,7 @@ public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
                 return;
             }
             bolted = false;
+            GameSession.SetPuzzleProgress(boltSaveKey, new[] { true });
             SoundBank.Play(Sounds.DoorUnlock, soundPoint);
             WorldMessage.Show("Você abriu o ferrolho.");
             return;
