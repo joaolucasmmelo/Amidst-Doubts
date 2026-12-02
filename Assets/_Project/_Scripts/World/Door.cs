@@ -13,9 +13,29 @@ using UnityEngine.Serialization;
 // The player is slowed down only while pushing the leaf.
 // Doors forced or held open by enemies close by themselves; player-opened ones only with autoClose.
 // When closed it stays locked for enemies: they bash it until its health runs out,
-// which forces it open. It never breaks, and its health is restored once it closes again
+// which forces it open. It never breaks, and its health is restored once it closes again.
+// Locks (key item or a bolt on one side) keep it shut for everyone until the player unlocks it:
+// it can't be pushed, enemies don't path through it and their blows do nothing
 public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
 {
+    public enum BoltSide { None, SideA, SideB }
+
+    [Header("Lock")]
+    [Tooltip("Puzzle on the lock (child of the hinge), requiring the key. Trying the locked door opens the inventory " +
+             "beside the lock; using the key there unlocks it (its onSolved and onRestoredSolved call UnlockWithKey)")]
+    [SerializeField] PuzzleObject keyLock;
+    [Tooltip("Without Key Lock: item used automatically from the inventory when trying the door. Empty = no key lock")]
+    [SerializeField] ItemData key;
+    [Tooltip("Without Key Lock: removes the key from the inventory when it unlocks this door")]
+    [SerializeField] bool consumeKey;
+    [Tooltip("Without Key Lock: shown when trying the door without the key. Empty: \"Está trancada.\"")]
+    [SerializeField] string lockedMessage;
+    [Tooltip("Distance from the lock to the puzzle camera")]
+    [SerializeField] float lockCameraDistance = 0.6f;
+    [Tooltip("Bolted shut: only the player on this side can open it. Once unbolted it's a normal door. " +
+             "Add a UniqueId to this object to keep it unbolted in saves")]
+    [SerializeField] BoltSide bolt = BoltSide.None;
+
     [Header("Movement")]
     [SerializeField] Transform hinge;
     [SerializeField] float openAngle = 100f;
@@ -98,6 +118,10 @@ public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
     CharacterController playerBody;
     // Horizontal reach of the leaf from the hinge, used to know what the swing can hit
     float leafLength;
+    // Lock state. Key locks are saved by their PuzzleObject; the bolt by this door's UniqueId (when it has one)
+    bool keyLocked;
+    bool bolted;
+    string boltSaveKey;
 
     // Half the leaf thickness, measured from its collider
     float leafHalfThickness = 0.05f;
@@ -123,6 +147,13 @@ public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
     public bool StaysOpen => fullyOpen;
     public float Health => currentHealth;
     public float MaxHealth => maxHealth;
+    public bool IsLocked => keyLocked || bolted;
+
+    // Locked doors are closed to every enemy, whatever the passage permissions say
+    public override bool Allows(EnemyData enemy)
+    {
+        return !IsLocked && base.Allows(enemy);
+    }
 
     // ---------- Interaction prompt: only the key, without a name ----------
 
@@ -162,6 +193,14 @@ public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
         base.Awake();
         closedRotation = hinge.localRotation;
         currentHealth = maxHealth;
+        keyLocked = key != null || keyLock != null;
+        bolted = bolt != BoltSide.None;
+        // Opened in this session (or in the loaded save) already
+        boltSaveKey = UniqueId.KeyOf(this);
+        if (bolted && GameSession.TryGetPuzzleProgress(boltSaveKey, out bool[] unbolted) && unbolted.Length == 1 && unbolted[0])
+        {
+            bolted = false;
+        }
         leafLength = MeasureLeafLength();
         leafHalfThickness = MeasureLeafHalfThickness();
         if (carveLeaf)
@@ -530,6 +569,10 @@ public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
     // Keeps the door open while held (enemies walking through), swinging away from the holder
     public void Hold(Component holder)
     {
+        if (IsLocked)
+        {
+            return;
+        }
         openedByEnemy = true;
         if (!fullyOpen)
         {
@@ -667,6 +710,22 @@ public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
         return 0.05f;
     }
 
+    // Lock label above the door
+    protected override void OnDrawGizmos()
+    {
+        base.OnDrawGizmos();
+#if UNITY_EDITOR
+        bool hasKey = Application.isPlaying ? keyLocked : key != null || keyLock != null;
+        bool hasBolt = Application.isPlaying ? bolted : bolt != BoltSide.None;
+        if (hasKey || hasBolt)
+        {
+            string keyName = key != null ? key.ItemName : "puzzle";
+            string label = hasKey ? $"LOCK: {keyName}" : $"BOLT ({bolt})";
+            UnityEditor.Handles.Label(transform.position + Vector3.up * 2.4f, label, Map.LabelStyle(new Color(1f, 0.85f, 0.2f)));
+        }
+#endif
+    }
+
     // Swing area of the leaf (selected door only). Red while the player blocks it in Play mode
     void OnDrawGizmosSelected()
     {
@@ -724,6 +783,12 @@ public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
             return;
         }
 
+        if (IsLocked)
+        {
+            TryUnlock();
+            return;
+        }
+
         // The player takes over: it no longer closes by itself unless autoClose
         openedByEnemy = false;
 
@@ -738,6 +803,69 @@ public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
         else
         {
             Peek(player.position);
+        }
+    }
+
+    // Locked door tried by the player: the bolt opens from its own side, the key is used if they carry it.
+    // Unlocking only unlocks: the next press opens it
+    void TryUnlock()
+    {
+        Vector3 soundPoint = transform.position + Vector3.up * 1.2f;
+        if (bolted)
+        {
+            bool onBoltSide = SideOf(player.position) < 0f == (bolt == BoltSide.SideA);
+            if (!onBoltSide)
+            {
+                SoundBank.Play(Sounds.DoorLocked, soundPoint);
+                WorldMessage.Show("Está trancada pelo outro lado.");
+                return;
+            }
+            bolted = false;
+            GameSession.SetPuzzleProgress(boltSaveKey, new[] { true });
+            SoundBank.Play(Sounds.DoorUnlock, soundPoint);
+            WorldMessage.Show("Você abriu o ferrolho.");
+            return;
+        }
+
+        // Lock puzzle: camera on the lock from the player's side, inventory beside it
+        if (keyLock != null)
+        {
+            Vector3 lockPoint = keyLock.transform.position;
+            Vector3 toPlayer = transform.forward * SideOf(player.position);
+            Transform cameraPoint = keyLock.CameraPoint;
+            cameraPoint.position = lockPoint + toPlayer * lockCameraDistance + Vector3.up * 0.1f;
+            cameraPoint.rotation = Quaternion.LookRotation(lockPoint - cameraPoint.position);
+            keyLock.Interact();
+            return;
+        }
+
+        Inventory inventory = FindFirstObjectByType<Inventory>();
+        if (inventory == null || inventory.CountOf(key) <= 0)
+        {
+            SoundBank.Play(Sounds.DoorLocked, soundPoint);
+            WorldMessage.Show(string.IsNullOrEmpty(lockedMessage) ? "Está trancada." : lockedMessage);
+            return;
+        }
+        if (consumeKey)
+        {
+            inventory.Consume(key, 1);
+        }
+        keyLocked = false;
+        SoundBank.Play(Sounds.DoorUnlock, soundPoint);
+        WorldMessage.Show($"Você usou: {key.ItemName}.");
+    }
+
+    // Called by the lock puzzle when the key is used on it, or when a save loads with it already solved
+    public void UnlockWithKey()
+    {
+        if (!keyLocked)
+        {
+            return;
+        }
+        keyLocked = false;
+        if (Time.timeSinceLevelLoad > 0.1f)
+        {
+            SoundBank.Play(Sounds.DoorUnlock, transform.position + Vector3.up * 1.2f);
         }
     }
 
@@ -769,7 +897,7 @@ public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
     void UpdatePush()
     {
         beingPushed = false;
-        if (!playerCanOpen || player == null)
+        if (!playerCanOpen || player == null || IsLocked)
         {
             return;
         }
@@ -901,6 +1029,11 @@ public class Door : Passage, IBashable, IInteractable, IInteractionPrompt
             return;
         }
         SoundBank.Play(Sounds.DoorBash, hinge.position + Vector3.up * 1.2f);
+        // Locked: it shakes but never gives
+        if (IsLocked)
+        {
+            return;
+        }
 
         // Someone already opened it (it's ajar or opening): no more damage, the blow shoves it the rest of the way,
         // the way it's already going (it used to break it open the other way: shut, then open toward the player)

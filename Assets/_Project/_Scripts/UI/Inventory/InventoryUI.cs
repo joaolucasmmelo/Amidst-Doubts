@@ -225,7 +225,7 @@ public class InventoryUI : MonoBehaviour
     {
         // The pause menu and the save screen share the navigation/confirm/cancel actions,
         // so the inventory ignores input while either is open
-        if (PauseMenu.BlocksInput || SaveMenu.BlocksInput)
+        if (PauseMenu.BlocksInput || SaveMenu.BlocksInput || ModalScreens.BlocksInput)
         {
             return;
         }

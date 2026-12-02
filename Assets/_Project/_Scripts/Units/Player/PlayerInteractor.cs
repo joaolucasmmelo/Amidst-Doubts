@@ -60,7 +60,7 @@ public class PlayerInteractor : MonoBehaviour
         SetTarget(FindTarget());
 
         // No interacting from behind a menu (the save screen keeps the interactor running)
-        if (PauseMenu.BlocksInput || SaveMenu.BlocksInput)
+        if (PauseMenu.BlocksInput || SaveMenu.BlocksInput || ModalScreens.BlocksInput)
         {
             return;
         }

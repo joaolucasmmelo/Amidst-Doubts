@@ -98,6 +98,18 @@ PrefabInstance:
       value: Ammo9mmBox
       objectReference: {fileID: 0}
     - target: {fileID: 4701232439242716288, guid: 0434386581cb891629064a86a35a38ea, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 3
+      objectReference: {fileID: 0}
+    - target: {fileID: 4701232439242716288, guid: 0434386581cb891629064a86a35a38ea, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 3
+      objectReference: {fileID: 0}
+    - target: {fileID: 4701232439242716288, guid: 0434386581cb891629064a86a35a38ea, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 3
+      objectReference: {fileID: 0}
+    - target: {fileID: 4701232439242716288, guid: 0434386581cb891629064a86a35a38ea, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0
       objectReference: {fileID: 0}
