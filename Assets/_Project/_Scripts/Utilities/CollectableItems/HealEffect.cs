@@ -32,6 +32,12 @@ public class HealEffect : ItemEffect
         }
 
         // Infinity is clamped to the max health by the receiver
-        return healable.TryHeal(healToFull ? float.PositiveInfinity : amount);
+        bool healed = healable.TryHeal(healToFull ? float.PositiveInfinity : amount);
+        // A sigh of relief. Drinking the serum sighs after the pouring instead (InventoryUI)
+        if (healed && !DrinkAnimation.IsPlaying)
+        {
+            SoundBank.Play(Sounds.PlayerHeal, user.transform.position, 0.9f, 0f, 0.2f);
+        }
+        return healed;
     }
 }

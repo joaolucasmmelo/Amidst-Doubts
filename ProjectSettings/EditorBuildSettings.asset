@@ -9,6 +9,9 @@ EditorBuildSettings:
     path: Assets/_Project/Scenes/MainMenu.unity
     guid: ade495e6e4412bc4896b08e27772e1db
   - enabled: 1
+    path: Assets/_Project/Scenes/House.unity
+    guid: 89c57513cd32b5545833f6312c6c635b
+  - enabled: 1
     path: Assets/_Project/Scenes/_Sandbox.unity
     guid: 99c9720ab356a0642a771bea13969a05
   - enabled: 1

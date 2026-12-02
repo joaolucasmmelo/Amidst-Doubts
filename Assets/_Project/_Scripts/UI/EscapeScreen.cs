@@ -90,10 +90,10 @@ public class EscapeScreen : MonoBehaviour
         black.rectTransform.sizeDelta = Vector2.zero;
 
         int seconds = Mathf.FloorToInt(GameSession.PlayTime);
-        Label(root.transform, "Você escapou.", 90f, 60f);
-        Label(root.transform, $"Tempo  {seconds / 60:00}:{seconds % 60:00}", 40f, -40f);
+        Label(root.transform, Loc.T("You escaped."), 90f, 60f);
+        Label(root.transform, Loc.F("Time  {0}", $"{seconds / 60:00}:{seconds % 60:00}"), 40f, -40f);
         string key = confirmAction != null ? InventoryUI.GetKeyLabel(confirmAction) : "Enter";
-        Label(root.transform, $"{key}  Menu principal", 30f, -300f).color = new Color(0.75f, 0.75f, 0.75f);
+        Label(root.transform, Loc.F("{0}  Main menu", key), 30f, -300f).color = new Color(0.75f, 0.75f, 0.75f);
     }
 
     static TextMeshProUGUI Label(Transform parent, string content, float size, float y)

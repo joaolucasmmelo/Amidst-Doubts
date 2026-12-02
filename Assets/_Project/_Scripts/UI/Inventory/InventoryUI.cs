@@ -118,6 +118,9 @@ public class InventoryUI : MonoBehaviour
 
     bool originRotated;
     public event Action<bool> OnOpenChanged;
+    // The pickup screen of a world item closed (item placed or the pickup cancelled), with that item
+    public static event Action<ItemData> PickupScreenClosed;
+    ItemData pickupData;
 
     
 
@@ -397,7 +400,7 @@ public class InventoryUI : MonoBehaviour
     // Formats a single hint as the highlighted key followed by its description
     string Hint(string key, string description)
     {
-        return $"<color=#{UnityEngine.ColorUtility.ToHtmlStringRGB(hintKeyColor)}>[{key}]</color> {description}";
+        return $"<color=#{UnityEngine.ColorUtility.ToHtmlStringRGB(hintKeyColor)}>[{key}]</color> {Loc.T(description)}";
     }
     static string JoinHints(params string[] hints)
     {
@@ -499,6 +502,12 @@ public class InventoryUI : MonoBehaviour
         }
 
         OnOpenChanged?.Invoke(open);
+        if (!open && pickupData != null)
+        {
+            ItemData closed = pickupData;
+            pickupData = null;
+            PickupScreenClosed?.Invoke(closed);
+        }
 
         inventoryAction.action.Enable();
         navigateAction.action.Enable();
@@ -530,9 +539,11 @@ public class InventoryUI : MonoBehaviour
         {
             RefreshAllQuantities();
             Destroy(worldObject);
+            PickupScreenClosed?.Invoke(item.ItemData);
             return;
         }
         SetOpen(true);
+        pickupData = item.ItemData;
         pendingWorldObject = worldObject;
         heldFromWorld = true;
         pickupFrame = Time.frameCount;
@@ -930,9 +941,10 @@ public class InventoryUI : MonoBehaviour
             DrinkAnimation.Play(item.ItemData.InspectModel, () =>
             {
                 // The player may be gone if the scene changed mid-sip
-                if (user != null)
+                // The sigh of relief comes once the pouring is over
+                if (user != null && effect.Apply(user))
                 {
-                    effect.Apply(user);
+                    SoundBank.Play(Sounds.PlayerHeal, user.transform.position, 0.9f, 0f, 0.9f);
                 }
             });
             return;
@@ -1120,7 +1132,7 @@ public class InventoryUI : MonoBehaviour
         }
         RemoveItem(item);
         itemDropper.Drop(item);
-        ShowMessage($"Discarded {item.ItemData.ItemName}.");
+        ShowMessage(Loc.F("Discarded {0}.", item.ItemData.ItemName));
     }
 
     // Uses the assigned dropper, one in the scene, or adds one to the player so discarding needs no setup
@@ -1195,7 +1207,7 @@ public class InventoryUI : MonoBehaviour
             SetOpen(false);
             return;
         }
-        ShowMessage($"{itemName} used.");
+        ShowMessage(Loc.F("Used {0}.", itemName));
     }
 
     // ---------- Item box mode ----------
@@ -1318,7 +1330,7 @@ public class InventoryUI : MonoBehaviour
         GameSession.ItemBox.Add(data, quantity);
         RefreshBox();
         boxPanel.Select(data);
-        ShowMessage($"Stored {data.ItemName}.");
+        ShowMessage(Loc.F("Stored {0}.", data.ItemName));
     }
 
     // Takes one stack (at most a full stack) out of the selected line. It joins the stacks already carried
@@ -1339,7 +1351,7 @@ public class InventoryUI : MonoBehaviour
         {
             RefreshAllQuantities();
             RefreshBox();
-            ShowMessage($"Took {data.ItemName}.");
+            ShowMessage(Loc.F("Took {0}.", data.ItemName));
             return;
         }
         RefreshBox();
@@ -1365,7 +1377,7 @@ public class InventoryUI : MonoBehaviour
         {
             itemUI.SetTint(combineSourceColor);
         }
-        ShowMessage($"Select an item to combine with {item.ItemData.ItemName}.");
+        ShowMessage(Loc.F("Select an item to combine with {0}.", item.ItemData.ItemName));
     }
 
     // Removes the highlight and goes back to Browsing
@@ -1397,7 +1409,7 @@ public class InventoryUI : MonoBehaviour
 
         if (!ItemData.TryGetCombination(source.ItemData, target.ItemData, out ItemCombination combination))
         {
-            ShowMessage($"{source.ItemData.ItemName} and {target.ItemData.ItemName} can't be combined.");
+            ShowMessage(Loc.F("{0} and {1} can't be combined.", source.ItemData.ItemName, target.ItemData.ItemName));
             return;
         }
         if (!TryCraft(source, target, combination))
@@ -1405,7 +1417,7 @@ public class InventoryUI : MonoBehaviour
             ShowMessage("Not enough space for the combined item.");
             return;
         }
-        ShowMessage($"Created {combination.Result.ItemName}.");
+        ShowMessage(Loc.F("Created {0}.", combination.Result.ItemName));
     }
 
     // Consumes one of each ingredient and creates the result where the second (target) item was
@@ -1487,9 +1499,10 @@ public class InventoryUI : MonoBehaviour
     // ---------- Messages ----------
 
     // Shows a short message at the top of the inventory that fades out after a while
+    // Plain texts are translated here; texts with values come already filled by Loc.F
     void ShowMessage(string text)
     {
-        messageText.text = text;
+        messageText.text = Loc.T(text, false);
         messageText.alpha = 1f;
         messageText.gameObject.SetActive(true);
         messageText.transform.SetAsLastSibling();

@@ -2090,7 +2090,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2c4db839d933c8466adc6380a87cd3fe, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MainMenuController
-  gameSceneName: _Sandbox
+  gameSceneName: House
   mainPage: {fileID: 694821995}
   mainMenu: {fileID: 1891166537}
   scenesPage: {fileID: 1649685464}

@@ -1,0 +1,68 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6888beb30559d344cae3270d06e68702, type: 3}
+  m_Name: FirstBossData
+  m_EditorClassIdentifier: Assembly-CSharp::BossData
+  bodyMultiplier: 1
+  weakPointStagger: 0.8
+  staggerCooldown: 3
+  torsoZoneRadius: 0.32
+  headZoneRadius: 0.2
+  armZoneRadius: 0.12
+  legZoneRadius: 0.15
+  deathImpulse: 2.5
+  ragdollMassScale: 2.5
+  corpseLifetime: 0
+  patrolSpeed: 1.1
+  searchSpeed: 1.3
+  chaseSpeed: 1.8
+  acceleration: 3
+  turnSpeed: 140
+  turnAcceleration: 400
+  walkClipSpeed: 1.2
+  viewDistance: 28
+  viewAngle: 160
+  eyeHeight: 1.85
+  senseRadius: 5
+  hearing: 1.8
+  hearingThroughWalls: 0.6
+  trackingTime: 4
+  loseInterestTime: 10
+  searchRooms: 3
+  searchLookTime: 4
+  trailTime: 4
+  lookAroundChance: 0.6
+  lookAroundTime: {x: 3, y: 6}
+  pauseTime: {x: 2, y: 5}
+  roomSpotSpread: 3
+  recentRoomMemory: 2
+  safeRoomWaitTime: 10
+  attackRange: 2.2
+  attackReach: 2.6
+  attackHitAngle: 55
+  attackClipSpeed: 1
+  attackAimTime: 0.9
+  attackHitStart: 1.1
+  attackHitEnd: 1.5
+  attackDuration: 0
+  attackLunge: 0.6
+  attackCooldown: 1.5
+  livesPerHit: 2
+  hitPushDistance: 1.8
+  hitPushTime: 0.25
+  doorDamage: 50
+  bashCooldown: 1.3
+  bashGiveUpTime: 15
+  roars: []
+  attackGrunts: []
+  voiceVolume: 1
+  voiceDistance: 25

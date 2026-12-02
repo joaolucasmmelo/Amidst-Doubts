@@ -20,6 +20,13 @@ public static class HouseBuilder
     const string TemplateScenePath = "Assets/_Project/Scenes/_Sandbox.unity";
     const string DoorPrefabPath = "Assets/_Project/Prefabs/Level/Walls/WallDoor.prefab";
     const string HollowPrefabPath = "Assets/_Project/Prefabs/Units/Hollow.prefab";
+    const string BossPrefabPath = "Assets/_Project/Prefabs/Units/FirstBoss.prefab";
+    // Act 4: the boss ambush. It waits in the Living Room behind its door to the Hall and bursts through it when the
+    // player reaches the Hall (it replaces the Hollow that would spawn in the Hall)
+    static readonly Vector3 Act4BossSpawn = new Vector3(6.6f, 0f, 3f);
+    const float Act4BossYaw = 90f;
+    const string Act4BossRoom = "Hall";
+    const string Act4BossDoor = "Door_LivingRoom_Hall";
 
     // Clear height of a story; walls also go through the slab above (WallHeight + FloorThickness)
     const float WallHeight = 3f;
@@ -1086,6 +1093,15 @@ public static class HouseBuilder
     // Small box pickup resting on a surface at the given point
     static GameObject KeyPickup(GameObject prefab, Transform parent, string key, Vector3 restPoint)
     {
+        // With its model built (Props > Build Save Room Props), the key's own pickup lies there instead of a box
+        ItemData data = LoadKey(key);
+        if (data != null && data.WorldPrefab != null)
+        {
+            GameObject placed = (GameObject)PrefabUtility.InstantiatePrefab(data.WorldPrefab, parent);
+            placed.name = $"Pickup_{key}";
+            placed.transform.position = restPoint;
+            return placed;
+        }
         GameObject pickup = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
         pickup.name = $"Pickup_{key}";
         pickup.transform.localScale = Vector3.one * PickupSize;
@@ -1462,13 +1478,148 @@ public static class HouseBuilder
         UnityEvent restored = EventField(trigger, "onRestored");
         foreach (Vector3 spawn in Act4Spawns)
         {
+            if (InAct4BossRoom(spawn))
+            {
+                continue;
+            }
             GameObject hollow = (GameObject)PrefabUtility.InstantiatePrefab(prefab, group.transform);
             hollow.transform.position = spawn;
             hollow.SetActive(false);
             UnityEventTools.AddBoolPersistentListener(triggered, hollow.SetActive, true);
             UnityEventTools.AddBoolPersistentListener(restored, hollow.SetActive, true);
         }
+        PlaceAct4Boss(group, trigger);
         EditorUtility.SetDirty(trigger);
+    }
+
+    static bool InAct4BossRoom(Vector3 position)
+    {
+        RoomPlan hall = FindPlan(Act4BossRoom);
+        return hall != null && hall.floor == 0 && position.y < 1.5f && hall.rect.Contains(new Vector2(position.x, position.z));
+    }
+
+    // One boss, switched off until its ambush (BossAmbush), plus the roar that wakes it (BossAwakening), on the group
+    static void PlaceAct4Boss(GameObject group, ItemTrigger trigger)
+    {
+        BossBrain existing = group.GetComponentInChildren<BossBrain>(true);
+        GameObject boss = existing != null ? existing.gameObject : null;
+        if (boss == null)
+        {
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(BossPrefabPath);
+            if (prefab == null)
+            {
+                Debug.LogWarning($"Build House: boss prefab not found at {BossPrefabPath} (run Tools > Amidst Doubts > Setup First Boss)");
+                return;
+            }
+            boss = (GameObject)PrefabUtility.InstantiatePrefab(prefab, group.transform);
+            boss.name = "FirstBoss";
+        }
+        Vector3 spawn = new Vector3(Act4BossSpawn.x, FloorHeight(0), Act4BossSpawn.z);
+        Quaternion facing = Quaternion.Euler(0f, Act4BossYaw, 0f);
+        boss.transform.SetPositionAndRotation(spawn, facing);
+        boss.SetActive(false);
+        // The ambush switches it on, not the key (an older setup did)
+        RemoveListenersFor(EventField(trigger, "onTriggered"), boss);
+        RemoveListenersFor(EventField(trigger, "onRestored"), boss);
+
+        Transform wait = group.transform.Find("BossWaitPoint");
+        if (wait == null)
+        {
+            wait = new GameObject("BossWaitPoint").transform;
+            wait.SetParent(group.transform, false);
+        }
+        wait.SetPositionAndRotation(spawn, facing);
+
+        Door door = null;
+        // The Door component sits on a child of the object named after the rooms
+        foreach (Door candidate in Object.FindObjectsByType<Door>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            for (Transform t = candidate.transform; t != null; t = t.parent)
+            {
+                if (t.name.StartsWith(Act4BossDoor))
+                {
+                    door = candidate;
+                    break;
+                }
+            }
+        }
+        Room hall = null;
+        foreach (Room room in Object.FindObjectsByType<Room>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (room.name == Act4BossRoom)
+            {
+                hall = room;
+            }
+        }
+        if (door == null || hall == null)
+        {
+            Debug.LogWarning($"Build House: {(door == null ? Act4BossDoor : Act4BossRoom)} not found, the boss ambush has no {(door == null ? "door" : "trigger room")}");
+        }
+        BossAmbush ambush = group.GetComponent<BossAmbush>();
+        if (ambush == null) ambush = group.AddComponent<BossAmbush>();
+        SerializedObject ambushSo = new SerializedObject(ambush);
+        ambushSo.FindProperty("boss").objectReferenceValue = boss.GetComponent<BossBrain>();
+        ambushSo.FindProperty("door").objectReferenceValue = door;
+        ambushSo.FindProperty("triggerRoom").objectReferenceValue = hall;
+        ambushSo.FindProperty("waitPoint").objectReferenceValue = wait;
+        ambushSo.FindProperty("key").objectReferenceValue = LoadKey("PadlockKey");
+        ambushSo.ApplyModifiedPropertiesWithoutUndo();
+
+        BossAwakening awakening = group.GetComponent<BossAwakening>();
+        if (awakening == null) awakening = group.AddComponent<BossAwakening>();
+        SerializedObject serialized = new SerializedObject(awakening);
+        serialized.FindProperty("key").objectReferenceValue = LoadKey("PadlockKey");
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    // Puts the boss ambush into the House scene that's already built, without rebuilding anything else: the Act 4
+    // Hollow standing in the Hall goes (with its wake-up calls), the boss waits behind the Living Room door.
+    // Safe to run again (it updates what's there)
+    [MenuItem("Tools/Amidst Doubts/House/Setup Boss Ambush")]
+    static void AddBossToAct4()
+    {
+        if (SceneManager.GetActiveScene().path != ScenePath)
+        {
+            EditorUtility.DisplayDialog("Add Boss", "Open the House scene first.", "OK");
+            return;
+        }
+        GameObject group = FindRoot("Act4Enemies");
+        ItemTrigger trigger = group != null ? group.GetComponent<ItemTrigger>() : null;
+        if (trigger == null)
+        {
+            EditorUtility.DisplayDialog("Add Boss", "No Act4Enemies group in the scene.", "OK");
+            return;
+        }
+        UnityEvent triggered = EventField(trigger, "onTriggered");
+        UnityEvent restored = EventField(trigger, "onRestored");
+        foreach (EnemyBrain hollow in group.GetComponentsInChildren<EnemyBrain>(true))
+        {
+            if (!InAct4BossRoom(hollow.transform.position))
+            {
+                continue;
+            }
+            RemoveListenersFor(triggered, hollow.gameObject);
+            RemoveListenersFor(restored, hollow.gameObject);
+            Debug.Log($"Add Boss: {hollow.name} in the {Act4BossRoom} removed (the boss takes its place)");
+            Object.DestroyImmediate(hollow.gameObject);
+        }
+        PlaceAct4Boss(group, trigger);
+        EditorUtility.SetDirty(trigger);
+        Scene scene = SceneManager.GetActiveScene();
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        Debug.Log("Setup Boss Ambush: after the Padlock Key, the boss waits behind the Living Room door and bursts into the Hall when the player gets there. Scene saved.");
+    }
+
+    static void RemoveListenersFor(UnityEvent unityEvent, Object target)
+    {
+        for (int i = unityEvent.GetPersistentEventCount() - 1; i >= 0; i--)
+        {
+            if (unityEvent.GetPersistentTarget(i) == target)
+            {
+                UnityEventTools.RemovePersistentListener(unityEvent, i);
+            }
+        }
     }
 
     // ========================================================

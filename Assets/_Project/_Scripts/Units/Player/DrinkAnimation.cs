@@ -84,6 +84,8 @@ public class DrinkAnimation : MonoBehaviour
             renderer.shadowCastingMode = ShadowCastingMode.Off;
         }
         bottle = copy.transform;
+        // The syrup pouring, as the bottle tips toward the mouth
+        SoundBank.Play(Sounds.SerumUse, transform.position, 1f, 0f, 0.55f);
 
         viewmodel = ViewmodelMeshes.Hide(transform);
         Apply(0f);

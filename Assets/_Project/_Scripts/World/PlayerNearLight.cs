@@ -6,9 +6,9 @@ using UnityEngine;
 public class PlayerNearLight : MonoBehaviour
 {
     [SerializeField] Color color = new Color(1f, 0.93f, 0.85f);
-    [SerializeField] float intensity = 0.5f;
+    [SerializeField] float intensity = 0.7f;
     [Tooltip("Meters the light reaches; past this it does nothing")]
-    [SerializeField] float range = 3.5f;
+    [SerializeField] float range = 4.2f;
     [Tooltip("Offset from the camera: a little above and behind keeps the light even on what's in front")]
     [SerializeField] Vector3 offset = new Vector3(0f, 0.15f, -0.2f);
 

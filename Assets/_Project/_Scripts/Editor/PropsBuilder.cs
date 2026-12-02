@@ -39,7 +39,7 @@ public static class PropsBuilder
     const float DiaryLength = 0.44f;
     const float CandlesHeight = 0.13f;
     const float ChestLength = 0.85f;
-    const float AmmoLength = 0.16f;
+    const float AmmoLength = 0.2f;
     // Where the "INK" label is on the inkpot texture (u, v, width, height)
     static readonly Rect InkLabelUV = new Rect(0.66f, 0.30f, 0.20f, 0.20f);
     // Front label of the serum bottle on its atlas (where Serum_Albedo draws "ANALGESIC")
@@ -79,6 +79,7 @@ public static class PropsBuilder
         BuildSavePoint(m, ink, inkPickup);
         BuildItemBox(m);
         ItemData[] healing = BuildHealing(m);
+        ItemData[] keys = BuildKeys(m);
 
         AssetDatabase.SaveAssets();
         ItemDatabaseBuilder.Refresh();
@@ -91,7 +92,7 @@ public static class PropsBuilder
         if (serumYaw.HasValue) ItemIconGenerator.SetFixedYaw(serumItem, serumYaw.Value);
         // The herb's leaves are sparse: a little closer so the plant reads at icon size
         ItemIconGenerator.SetZoom(healing.FirstOrDefault(item => item.name == "GreenHerb"), 1.15f);
-        ItemIconGenerator.GenerateIcons(new[] { ink, pistolAmmo }.Concat(healing).ToArray());
+        ItemIconGenerator.GenerateIcons(new[] { ink, pistolAmmo }.Concat(healing).Concat(keys).ToArray());
         Debug.Log("[Props] Built: SavePoint (desk + ink to pick up), ItemBox (chest), Ink, Pistol Ammo model, herbs and serum.");
     }
 
@@ -157,6 +158,15 @@ public static class PropsBuilder
             // The kit came without its color map: Serum_Albedo is ours (amber glass, labels in the two recesses)
             ["Serum"] = Lit("M_Serum", Tex("Healing/Serum/Serum_Albedo.png"), Color.white, Tex("Healing/Serum/Serum_Normal.png"),
                 Tex("Healing/Serum/Serum_MetallicSmoothness.png"), Tex("Healing/Serum/Serum_AO.png"), 0f, 1f),
+            // Keys are only partly metallic: fully metallic surfaces show nothing but reflections, and the inspect
+            // view has none to show (they came out black). The color comes from the albedo, warmed for brass
+            ["BrassKey"] = Lit("M_BrassKey", Tex("Keys/BrassKey/BrassKey_Albedo.png"), new Color(1f, 0.88f, 0.55f), Tex("Keys/BrassKey/BrassKey_Normal.png"),
+                null, Tex("Keys/BrassKey/BrassKey_AO.png"), 0.35f, 0.55f),
+            // A photo-scanned key with just a color map
+            ["IronKey"] = Lit("M_IronKey", Tex("Keys/IronKey/IronKey_Albedo.png"), new Color(0.8f, 0.78f, 0.76f), null, null, null, 0.3f, 0.35f),
+            // Its texture cuts the holes of the bow out with transparency
+            ["PadlockKey"] = Cutout(Lit("M_PadlockKey", Tex("Keys/PadlockKey/PadlockKey_Albedo.png"), Color.white, Tex("Keys/PadlockKey/PadlockKey_Normal.png"),
+                null, Tex("Keys/PadlockKey/PadlockKey_AO.png"), 0.35f, 0.5f), 0.5f),
         };
         return m;
     }
@@ -239,6 +249,9 @@ public static class PropsBuilder
             case "herbmix": return m["HerbMix"];
             case "herbmixstrong": return m["HerbMixStrong"];
             case "serum": return m["Serum"];
+            case "brasskey": return m["BrassKey"];
+            case "ironkey": return m["IronKey"];
+            case "padlockkey": return m["PadlockKey"];
             case "diary":
                 if (r.Contains("ink")) return m["Inkpot"];
                 if (r.Contains("pen")) return m["Pen"];
@@ -916,15 +929,113 @@ public static class PropsBuilder
         return new[] { herb, mix, strong, serum };
     }
 
+    // ---------------------------------------------------------------- keys
+
+    const string KeysFolder = "Assets/_Project/_Scripts/ScriptableObjects/Keys";
+    // Real length of a door key
+    const float KeyLength = 0.17f;
+
+    static ItemData[] BuildKeys(Dictionary<string, Material> m)
+    {
+        var built = new List<ItemData>();
+        foreach (string name in new[] { "BrassKey", "IronKey", "PadlockKey" })
+        {
+            ItemData key = AssetDatabase.LoadAssetAtPath<ItemData>($"{KeysFolder}/{name}.asset");
+            string extension = name == "IronKey" ? "obj" : "fbx";
+            string model = $"{ModelsFolder}/Keys/{name}/{name}.{extension}";
+            if (key == null || AssetDatabase.LoadAssetAtPath<GameObject>(model) == null)
+            {
+                Debug.LogWarning($"[Props] {name}: item or model missing, skipped.");
+                continue;
+            }
+            GameObject visual = BuildSimpleVisual(name, model, name.ToLowerInvariant(), m, KeyLength, byHeight: false, lieFlat: true);
+            GameObject pickup = BuildPickup($"Item_{name}", visual, key, 1);
+            SetItemModels(key, visual, pickup);
+            ReplacePlaceholders(key, visual);
+            built.Add(key);
+        }
+        return built.ToArray();
+    }
+
+    // Keys already placed in the open scenes are small grey boxes (test pickups): their box goes and the key
+    // model takes its place, on the same spot. Same object, so puzzles pointing at it and its save id still work
+    static void ReplacePlaceholders(ItemData key, GameObject visual)
+    {
+        foreach (TestItem pickup in Object.FindObjectsByType<TestItem>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            MeshRenderer box3d = pickup.GetComponent<MeshRenderer>();
+            if (pickup.data != key || box3d == null || EditorUtility.IsPersistent(pickup))
+            {
+                continue;
+            }
+            // Already swapped on an earlier run: the key model follows its prefab, only the collider is refitted
+            Transform swapped = pickup.transform.Find("Model");
+            if (swapped != null)
+            {
+                FitPickupCollider(pickup, swapped.gameObject);
+                continue;
+            }
+            Transform root = pickup.transform;
+            Bounds old = box3d.bounds;
+            Vector3 rest = new Vector3(old.center.x, old.min.y, old.center.z);
+
+            // Hidden rather than removed: these pickups are prefab instances, whose components can't be deleted
+            box3d.enabled = false;
+            MeshFilter filter = pickup.GetComponent<MeshFilter>();
+            if (filter != null) filter.sharedMesh = null;
+            // Pivot on the spot it rested on: the key model stands on its own pivot
+            root.localScale = Vector3.one;
+            root.position = rest;
+            GameObject model = (GameObject)PrefabUtility.InstantiatePrefab(visual, root);
+            model.name = "Model";
+
+            FitPickupCollider(pickup, model);
+            EditorUtility.SetDirty(pickup.gameObject);
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(pickup.gameObject.scene);
+            Debug.Log($"[Props] {pickup.name}: box replaced by the {key.name} model. Save the scene.", pickup);
+        }
+    }
+
+    // Collider fitted to the key, worked out with the pickup unrotated
+    static void FitPickupCollider(TestItem pickup, GameObject model)
+    {
+        Transform root = pickup.transform;
+        Quaternion rotation = root.rotation;
+        root.rotation = Quaternion.identity;
+        Bounds bounds = WorldBounds(model);
+        BoxCollider box = pickup.GetComponent<BoxCollider>();
+        if (box != null)
+        {
+            box.center = root.InverseTransformPoint(bounds.center);
+            box.size = bounds.size;
+            EditorUtility.SetDirty(box);
+        }
+        root.rotation = rotation;
+        UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(pickup.gameObject.scene);
+    }
+
     // Model standing on its bottom center at real size; 'keepPart' keeps only the parts whose name contains it
     static GameObject BuildSimpleVisual(string name, string modelPath, string model, Dictionary<string, Material> m,
-        float size, bool byHeight, string keepPart = null, Rect? faceLabel = null)
+        float size, bool byHeight, string keepPart = null, Rect? faceLabel = null, bool lieFlat = false)
     {
         GameObject root = new GameObject(name);
         GameObject instance = SpawnModel(modelPath, root.transform, "Model");
         if (keepPart != null)
         {
             StripParts(instance, name => !name.Contains(keepPart));
+        }
+        // Lying down on its thinnest side (a key on a table)
+        if (lieFlat)
+        {
+            Vector3 extents = WorldBounds(instance).size;
+            if (extents.x < extents.y && extents.x <= extents.z)
+            {
+                instance.transform.rotation = Quaternion.Euler(0f, 0f, 90f) * instance.transform.rotation;
+            }
+            else if (extents.z < extents.y && extents.z < extents.x)
+            {
+                instance.transform.rotation = Quaternion.Euler(90f, 0f, 0f) * instance.transform.rotation;
+            }
         }
         // Turns it so the label faces -Z
         Vector3? facing = faceLabel.HasValue ? LabelFacing(root, faceLabel.Value) : null;

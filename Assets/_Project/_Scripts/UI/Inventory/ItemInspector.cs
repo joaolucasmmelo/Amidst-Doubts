@@ -12,6 +12,29 @@ public class ItemInspector : MonoBehaviour
     void Awake()
     {
         previewCamera.enabled = false;
+        AddStageLights();
+    }
+
+    // The stage sits far from the level and had no light of its own: it borrowed the scene's sun, and in a
+    // scene without one (the House) every item came out black. A warm key light and a cool fill, kept short
+    // so they never reach the level
+    void AddStageLights()
+    {
+        Transform view = previewCamera.transform;
+        StageLight("InspectKeyLight", view.TransformPoint(new Vector3(-1.2f, 1.4f, 0.4f)), new Color(1f, 0.93f, 0.82f), 7f);
+        StageLight("InspectFillLight", view.TransformPoint(new Vector3(1.4f, -0.4f, 0.8f)), new Color(0.7f, 0.78f, 0.95f), 3f);
+    }
+
+    void StageLight(string lightName, Vector3 position, Color color, float intensity)
+    {
+        Light light = new GameObject(lightName).AddComponent<Light>();
+        light.transform.SetParent(transform, true);
+        light.transform.position = position;
+        light.type = LightType.Point;
+        light.color = color;
+        light.intensity = intensity;
+        light.range = 8f;
+        light.shadows = LightShadows.None;
     }
     public bool Show(ItemData data)
     {

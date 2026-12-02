@@ -20,7 +20,7 @@ public class WorldMessage : MonoBehaviour
         {
             instance = Create();
         }
-        instance.text.text = message;
+        instance.text.text = Loc.T(message, false);
         instance.hideAt = Time.unscaledTime + duration;
         instance.text.alpha = 1f;
     }

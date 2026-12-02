@@ -130,14 +130,14 @@ public class ItemActionMenu : MonoBehaviour
     {
         switch (action)
         {
-            case ItemAction.Move: return "Move";
-            case ItemAction.Use: return "Use";
-            case ItemAction.Equip: return "Equip";
-            case ItemAction.Inspect: return "Inspect";
-            case ItemAction.Unequip: return "Unequip";
-            case ItemAction.Combine: return "Combine";
-            case ItemAction.Discard: return "Discard";
-            case ItemAction.Store: return "Store";
+            case ItemAction.Move: return Loc.T("Move");
+            case ItemAction.Use: return Loc.T("Use");
+            case ItemAction.Equip: return Loc.T("Equip");
+            case ItemAction.Inspect: return Loc.T("Inspect");
+            case ItemAction.Unequip: return Loc.T("Unequip");
+            case ItemAction.Combine: return Loc.T("Combine");
+            case ItemAction.Discard: return Loc.T("Discard");
+            case ItemAction.Store: return Loc.T("Store");
             default: return action.ToString();
         }
     }
