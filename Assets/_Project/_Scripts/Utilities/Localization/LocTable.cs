@@ -22,6 +22,7 @@ public static class LocTable
         ("Choose / Turn", "Escolher / Girar"),
         ("Try", "Tentar"),
         ("Mouse", "Mouse"),
+        ("Read", "Ler"),
 
         // ---------- Main menu ----------
         ("New Game", "Novo Jogo"),
@@ -166,5 +167,16 @@ public static class LocTable
             "Um desenho de giz de cera de uma mulher com um bolo. Embaixo, com letra de criança: \"O aniversário da mamãe é em abril. 04!\""),
         ("A photograph torn in half among the fabrics. On the back, in faded ink: \"...the 29th. Happy birthday, my love.\"",
             "Uma fotografia rasgada no meio dos tecidos. No verso, com tinta desbotada: \"...dia 29. Feliz aniversário, meu amor.\""),
+
+        // ---------- Story letters (House) ----------
+        // Mike's torn diary page (living room coffee table)
+        ("Lately Daddy has been making strange noises at night... It's not the first time I've heard Mommy scream in the middle of the night.\n\nI hope Daddy is okay. I love Daddy.",
+            "Ultimamente o papai tem feito uns barulhos estranhos durante a noite... Não é a primeira vez que escuto a mamãe gritar em plena madrugada.\n\nTomara que o papai esteja bem. Eu amo o papai."),
+        // Johan's letter (pantry bookshelf, by the brass key)
+        ("I haven't been feeling well since my last chemotherapy session with Dr. Sereika. He said there could be some side effects, but I don't know if the fevers I get at night and the migraines that come out of nowhere were expected...\n\nNot to mention the two times I passed out getting up to go to the bathroom and woke up to Maggie telling me I had been howling??? I didn't believe her. I thought she was joking.\n\nI hope the treatment works. I just want to stay alive, with Mike and Maggie.",
+            "Não tenho me sentido bem desde a última quimioterapia com o doutor Sereika. Ele disse que poderia haver alguns efeitos colaterais, mas não sei se a febre que sinto durante a noite e as crises de enxaqueca que aparecem do nada estavam previstas...\n\nFora as duas vezes em que desmaiei ao levantar para ir ao banheiro e acordei com a Maggie me dizendo que eu estava urrando??? Não acreditei. Achei que ela estivesse brincando.\n\nEspero que o tratamento funcione. Eu só quero continuar vivo, junto do Mike e da Maggie."),
+        // Maggie's letter (sewing table, beside the torn photo)
+        ("I knew there was something wrong with that Dr. Sereika. From the first time I saw him, I knew that man was a maniac, by the way he treated my husband's cancer with humor and sadism.\n\nWe're doomed. Something is wrong with Johan. Last night, wounds opened up on his arm and his left eye turned purple. Even after all of this, he refuses to go to the hospital.",
+            "Eu sabia que havia algo de errado com aquele doutor Sereika. Desde a primeira vez que o vi, eu soube que aquele homem era um maníaco, pelo jeito como tratou o câncer do meu marido com humor e sadismo.\n\nEstamos condenados. Tem algo de errado com o Johan. Ontem à noite, apareceram feridas no braço dele e o seu olho esquerdo ficou roxo. Mesmo depois de tudo isso, ele não quer ir ao hospital."),
     };
 }
