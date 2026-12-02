@@ -293,6 +293,14 @@ public class EnemyBrain : MonoBehaviour
             spawnRoom = RoomAt(transform.position);
         }
 
+        // Never starts inside a safe room (saved while standing in the doorway of one, placed a little off):
+        // put outside it before anything else, so it can't take the safe room as its own
+        if (spawnRoom != null && spawnRoom.IsSafeRoom)
+        {
+            MoveOutOfSafeRoom();
+            spawnRoom = RoomAt(transform.position);
+        }
+
         fullAreaMask = agent.areaMask;
         borderArea = NavMesh.GetAreaFromName(Map.ZoneBorderArea);
         crossesZones = territory.CrossesZones();
@@ -927,9 +935,7 @@ public class EnemyBrain : MonoBehaviour
     }
 
     // Last resort, whatever let it through (a door pushed open, a gap in the doorway checks): an enemy is never
-    // inside a safe room it didn't start in. It's put back where it last stood outside and sent home
-    Room spawnRoom;
-    bool spawnRoomKnown;
+    // inside a safe room. It's put back where it last stood outside (or the nearest spot outside) and sent home
     Vector3 lastOutside;
     bool hasLastOutside;
     float nextSafeCheck;
@@ -942,16 +948,15 @@ public class EnemyBrain : MonoBehaviour
         }
         nextSafeCheck = Time.time + 0.2f;
         Room here = territory.RoomHere();
-        if (!spawnRoomKnown)
-        {
-            spawnRoomKnown = true;
-            spawnRoom = here;
-        }
-        if (here != null && here.IsSafeRoom && here != spawnRoom)
+        if (here != null && here.IsSafeRoom)
         {
             if (hasLastOutside)
             {
                 agent.Warp(lastOutside);
+            }
+            else
+            {
+                MoveOutOfSafeRoom();
             }
             StopMoving();
             GoHome();
@@ -962,6 +967,38 @@ public class EnemyBrain : MonoBehaviour
             lastOutside = transform.position;
             hasLastOutside = true;
         }
+    }
+
+    // Out of the safe room it's in: home if that's outside one, else the nearest walkable spot outside
+    void MoveOutOfSafeRoom()
+    {
+        Room homeRoom = RoomAt(homePosition);
+        if (homeRoom == null || !homeRoom.IsSafeRoom)
+        {
+            if (NavMesh.SamplePosition(homePosition, out NavMeshHit home, 1f, agent.areaMask))
+            {
+                agent.Warp(home.position);
+                return;
+            }
+        }
+        for (float radius = 0.5f; radius <= 8f; radius += 0.5f)
+        {
+            for (int i = 0; i < 16; i++)
+            {
+                float angle = i * Mathf.PI * 2f / 16f;
+                Vector3 probe = transform.position + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius;
+                if (NavMesh.SamplePosition(probe, out NavMeshHit hit, 0.4f, agent.areaMask))
+                {
+                    Room room = RoomAt(hit.position);
+                    if (room != null && !room.IsSafeRoom)
+                    {
+                        agent.Warp(hit.position);
+                        return;
+                    }
+                }
+            }
+        }
+        Debug.LogWarning($"{name} is inside a safe room and found no spot outside it", this);
     }
 
     void GoHome()
