@@ -20,6 +20,13 @@ public static class HouseBuilder
     const string TemplateScenePath = "Assets/_Project/Scenes/_Sandbox.unity";
     const string DoorPrefabPath = "Assets/_Project/Prefabs/Level/Walls/WallDoor.prefab";
     const string HollowPrefabPath = "Assets/_Project/Prefabs/Units/Hollow.prefab";
+    const string BossPrefabPath = "Assets/_Project/Prefabs/Units/FirstBoss.prefab";
+    // Act 4: the boss ambush. It waits in the Living Room behind its door to the Hall and bursts through it when the
+    // player reaches the Hall (it replaces the Hollow that would spawn in the Hall)
+    static readonly Vector3 Act4BossSpawn = new Vector3(6.6f, 0f, 3f);
+    const float Act4BossYaw = 90f;
+    const string Act4BossRoom = "Hall";
+    const string Act4BossDoor = "Door_LivingRoom_Hall";
 
     // Clear height of a story; walls also go through the slab above (WallHeight + FloorThickness)
     const float WallHeight = 3f;
@@ -190,7 +197,8 @@ public static class HouseBuilder
     const float PickupSize = 0.15f;
     static readonly (string key, Vector3 position)[] KeyPickups =
     {
-        ("BrassKey", new Vector3(15f, 0f, 16f)),
+        // On the pantry bookshelf (placed by hand, 2026-12-02; moved with the shelf to the south wall)
+        ("BrassKey", new Vector3(15.021f, 1.284f, 12.461f)),
     };
 
     // Number codes: study drawer (hint on the living room painting) and master bedroom safe
@@ -235,27 +243,30 @@ public static class HouseBuilder
     static readonly (string room, float x, float z, float yaw)[] HollowSpawns =
     {
         ("LivingRoom", 6f, 6f, 225f),     // first encounter, heard before seen
-        ("DiningRoom", 3f, 13f, 0f),      // on the way to the kitchen
-        ("Pantry", 15f, 13.2f, 0f),       // guarding the Brass Key in the narrow pantry
+        ("DiningRoom", 2.296f, 13.642f, 0f), // on the way to the kitchen
+        ("Pantry", 15f, 13.8f, 0f),       // guarding the Brass Key in the narrow pantry
         ("Study", 16f, 4.5f, 90f),        // waiting behind the locked door
-        ("Bathroom", 5f, 8f, 270f),       // the only way into the master bedroom
+        ("Bathroom", 6.936f, 7.597f, 118.6f), // the only way into the master bedroom
         ("SewingRoom", 17f, 10.5f, 180f), // next to the safe's clue
+        ("Kitchen", 11.5f, 15.2f, 200f),  // in the middle of the kitchen
     };
 
-    // Items lying around: world prefab, room, x, z, quantity (0 = the prefab's own)
+    // Items lying around: world prefab, room, x, z, quantity (0 = the prefab's own), height of the item's pivot above
+    // the room's floor (on furniture) or OnFloor (resting on the floor). Positions as arranged by hand (2026-12-02)
     const string ItemPrefabsFolder = "Assets/_Project/Prefabs/Items/World";
-    static readonly (string prefab, string room, float x, float z, int quantity)[] ItemPickups =
+    const float OnFloor = -1f;
+    static readonly (string prefab, string room, float x, float z, int quantity, float height)[] ItemPickups =
     {
-        ("Item_PistolAmmo", "Kitchen", 9f, 16.5f, 15),
-        ("Item_PistolAmmo", "MaidRoom", 16.6f, 13f, 10),
-        ("Item_PistolAmmo", "Study", 15f, 5.4f, 15),
-        ("Item_PistolAmmo", "ChildRoom", 2f, 2f, 10),
-        ("Item_GreenHerb", "Restroom", 18f, 8f, 0),
-        ("Item_GreenHerb", "DiningRoom", 1f, 9.5f, 0),
-        ("Item_GreenHerb", "UpperHall", 9f, 1f, 0),
-        ("Item_Serum", "GuestRoom", 15.2f, 3.4f, 0),
-        ("Item_Ink", "MaidRoom", 16.6f, 14.5f, 2),
-        ("Item_Ink", "GuestRoom", 19.5f, 1.2f, 1),
+        ("Item_PistolAmmo", "Kitchen", 9f, 12.479f, 15, 0.772f),       // kitchen table
+        ("Item_PistolAmmo", "MaidRoom", 17.513f, 17.685f, 10, 0.724f), // save desk
+        ("Item_PistolAmmo", "Study", 18.36f, 5.573f, 15, 0.959f),      // bookshelf
+        ("Item_PistolAmmo", "ChildRoom", 6.418f, 1.329f, 10, 0.426f),  // rocking chair
+        ("Item_GreenHerb", "Restroom", 18f, 8f, 0, OnFloor),
+        ("Item_GreenHerb", "DiningRoom", 4.563f, 11.923f, 0, 0.788f),  // dining table
+        ("Item_GreenHerb", "UpperHall", 8.326f, 6.61f, 0, 0.933f),     // console
+        ("Item_Serum", "GuestRoom", 16.93f, 3.503f, 0, 1.211f),        // commode
+        ("Item_Ink", "MaidRoom", 16.46f, 17.256f, 2, 0.75f),           // save desk
+        ("Item_Ink", "UpperHall", 8.417f, 7.196f, 1, 0.98f),           // console
     };
 
     // Safe room furniture (save desk with the diary, item box): prefab, room, x, z, facing.
@@ -529,6 +540,7 @@ public static class HouseBuilder
         // part of their puzzles, so they're rebuilt with them (inactive until solved, so the bake ignores them)
         Transform props = Group("Props", level.transform);
         BuildProps(props, rooms, props);
+        PlaceCluePictures(Group("Furniture", level.transform), props);
         return map;
     }
 
@@ -539,9 +551,13 @@ public static class HouseBuilder
     // Pickups stay out of the Level (the NavMesh bake would cut them out of the floor)
     static void PlaceItems(Transform parent)
     {
-        foreach ((string prefabName, string room, float x, float z, int quantity) in ItemPickups)
+        foreach ((string prefabName, string room, float x, float z, int quantity, float height) in ItemPickups)
         {
             GameObject item = PlaceOnFloor($"{ItemPrefabsFolder}/{prefabName}.prefab", parent, room, x, z, 0f);
+            if (item != null && height >= 0f)
+            {
+                item.transform.position = new Vector3(x, FloorHeight(FindPlan(room).floor) + height, z);
+            }
             if (item == null || quantity <= 0)
             {
                 continue;
@@ -1086,6 +1102,15 @@ public static class HouseBuilder
     // Small box pickup resting on a surface at the given point
     static GameObject KeyPickup(GameObject prefab, Transform parent, string key, Vector3 restPoint)
     {
+        // With its model built (Props > Build Save Room Props), the key's own pickup lies there instead of a box
+        ItemData data = LoadKey(key);
+        if (data != null && data.WorldPrefab != null)
+        {
+            GameObject placed = (GameObject)PrefabUtility.InstantiatePrefab(data.WorldPrefab, parent);
+            placed.name = $"Pickup_{key}";
+            placed.transform.position = restPoint;
+            return placed;
+        }
         GameObject pickup = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
         pickup.name = $"Pickup_{key}";
         pickup.transform.localScale = Vector3.one * PickupSize;
@@ -1110,9 +1135,10 @@ public static class HouseBuilder
         {
             float baseY = FloorHeight(FindPlan(room).floor);
             GameObject clue = Block(name, parent, center + Vector3.up * baseY, size);
-            if (name == "Painting")
+            if (name == "Painting" || name == "Drawing")
             {
-                // The picture frame model (Furniture) is what you see; this block only takes the examine
+                // A picture frame model is what you see; this block only takes the examine
+                // (Painting: Furniture table; Drawing: PlaceCluePictures)
                 clue.GetComponent<MeshRenderer>().enabled = false;
             }
             if (name == "SewingTable")
@@ -1462,13 +1488,148 @@ public static class HouseBuilder
         UnityEvent restored = EventField(trigger, "onRestored");
         foreach (Vector3 spawn in Act4Spawns)
         {
+            if (InAct4BossRoom(spawn))
+            {
+                continue;
+            }
             GameObject hollow = (GameObject)PrefabUtility.InstantiatePrefab(prefab, group.transform);
             hollow.transform.position = spawn;
             hollow.SetActive(false);
             UnityEventTools.AddBoolPersistentListener(triggered, hollow.SetActive, true);
             UnityEventTools.AddBoolPersistentListener(restored, hollow.SetActive, true);
         }
+        PlaceAct4Boss(group, trigger);
         EditorUtility.SetDirty(trigger);
+    }
+
+    static bool InAct4BossRoom(Vector3 position)
+    {
+        RoomPlan hall = FindPlan(Act4BossRoom);
+        return hall != null && hall.floor == 0 && position.y < 1.5f && hall.rect.Contains(new Vector2(position.x, position.z));
+    }
+
+    // One boss, switched off until its ambush (BossAmbush), plus the roar that wakes it (BossAwakening), on the group
+    static void PlaceAct4Boss(GameObject group, ItemTrigger trigger)
+    {
+        BossBrain existing = group.GetComponentInChildren<BossBrain>(true);
+        GameObject boss = existing != null ? existing.gameObject : null;
+        if (boss == null)
+        {
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(BossPrefabPath);
+            if (prefab == null)
+            {
+                Debug.LogWarning($"Build House: boss prefab not found at {BossPrefabPath} (run Tools > Amidst Doubts > Setup First Boss)");
+                return;
+            }
+            boss = (GameObject)PrefabUtility.InstantiatePrefab(prefab, group.transform);
+            boss.name = "FirstBoss";
+        }
+        Vector3 spawn = new Vector3(Act4BossSpawn.x, FloorHeight(0), Act4BossSpawn.z);
+        Quaternion facing = Quaternion.Euler(0f, Act4BossYaw, 0f);
+        boss.transform.SetPositionAndRotation(spawn, facing);
+        boss.SetActive(false);
+        // The ambush switches it on, not the key (an older setup did)
+        RemoveListenersFor(EventField(trigger, "onTriggered"), boss);
+        RemoveListenersFor(EventField(trigger, "onRestored"), boss);
+
+        Transform wait = group.transform.Find("BossWaitPoint");
+        if (wait == null)
+        {
+            wait = new GameObject("BossWaitPoint").transform;
+            wait.SetParent(group.transform, false);
+        }
+        wait.SetPositionAndRotation(spawn, facing);
+
+        Door door = null;
+        // The Door component sits on a child of the object named after the rooms
+        foreach (Door candidate in Object.FindObjectsByType<Door>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            for (Transform t = candidate.transform; t != null; t = t.parent)
+            {
+                if (t.name.StartsWith(Act4BossDoor))
+                {
+                    door = candidate;
+                    break;
+                }
+            }
+        }
+        Room hall = null;
+        foreach (Room room in Object.FindObjectsByType<Room>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (room.name == Act4BossRoom)
+            {
+                hall = room;
+            }
+        }
+        if (door == null || hall == null)
+        {
+            Debug.LogWarning($"Build House: {(door == null ? Act4BossDoor : Act4BossRoom)} not found, the boss ambush has no {(door == null ? "door" : "trigger room")}");
+        }
+        BossAmbush ambush = group.GetComponent<BossAmbush>();
+        if (ambush == null) ambush = group.AddComponent<BossAmbush>();
+        SerializedObject ambushSo = new SerializedObject(ambush);
+        ambushSo.FindProperty("boss").objectReferenceValue = boss.GetComponent<BossBrain>();
+        ambushSo.FindProperty("door").objectReferenceValue = door;
+        ambushSo.FindProperty("triggerRoom").objectReferenceValue = hall;
+        ambushSo.FindProperty("waitPoint").objectReferenceValue = wait;
+        ambushSo.FindProperty("key").objectReferenceValue = LoadKey("PadlockKey");
+        ambushSo.ApplyModifiedPropertiesWithoutUndo();
+
+        BossAwakening awakening = group.GetComponent<BossAwakening>();
+        if (awakening == null) awakening = group.AddComponent<BossAwakening>();
+        SerializedObject serialized = new SerializedObject(awakening);
+        serialized.FindProperty("key").objectReferenceValue = LoadKey("PadlockKey");
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    // Puts the boss ambush into the House scene that's already built, without rebuilding anything else: the Act 4
+    // Hollow standing in the Hall goes (with its wake-up calls), the boss waits behind the Living Room door.
+    // Safe to run again (it updates what's there)
+    [MenuItem("Tools/Amidst Doubts/House/Setup Boss Ambush")]
+    static void AddBossToAct4()
+    {
+        if (SceneManager.GetActiveScene().path != ScenePath)
+        {
+            EditorUtility.DisplayDialog("Add Boss", "Open the House scene first.", "OK");
+            return;
+        }
+        GameObject group = FindRoot("Act4Enemies");
+        ItemTrigger trigger = group != null ? group.GetComponent<ItemTrigger>() : null;
+        if (trigger == null)
+        {
+            EditorUtility.DisplayDialog("Add Boss", "No Act4Enemies group in the scene.", "OK");
+            return;
+        }
+        UnityEvent triggered = EventField(trigger, "onTriggered");
+        UnityEvent restored = EventField(trigger, "onRestored");
+        foreach (EnemyBrain hollow in group.GetComponentsInChildren<EnemyBrain>(true))
+        {
+            if (!InAct4BossRoom(hollow.transform.position))
+            {
+                continue;
+            }
+            RemoveListenersFor(triggered, hollow.gameObject);
+            RemoveListenersFor(restored, hollow.gameObject);
+            Debug.Log($"Add Boss: {hollow.name} in the {Act4BossRoom} removed (the boss takes its place)");
+            Object.DestroyImmediate(hollow.gameObject);
+        }
+        PlaceAct4Boss(group, trigger);
+        EditorUtility.SetDirty(trigger);
+        Scene scene = SceneManager.GetActiveScene();
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        Debug.Log("Setup Boss Ambush: after the Padlock Key, the boss waits behind the Living Room door and bursts into the Hall when the player gets there. Scene saved.");
+    }
+
+    static void RemoveListenersFor(UnityEvent unityEvent, Object target)
+    {
+        for (int i = unityEvent.GetPersistentEventCount() - 1; i >= 0; i--)
+        {
+            if (unityEvent.GetPersistentTarget(i) == target)
+            {
+                UnityEventTools.RemovePersistentListener(unityEvent, i);
+            }
+        }
     }
 
     // ========================================================
@@ -1504,6 +1665,11 @@ public static class HouseBuilder
     // 270 west), height of its base above the room's floor (Hang = top against the ceiling), scale.
     // Inside the Level, so the NavMesh goes around it. Sizes (w x h x d, m): SourceArt/House/measure_models.py
     const float Hang = -1f;
+    // Tops that small pieces stand on: kitchen table (WoodenTable_01 stretched x1.38), painted_wooden_nightstand
+    // (also the washstands)
+    const float KitchenTableTop = 0.76f;
+    const float NightstandTop = 0.62f;
+    const float WashstandTop = NightstandTop;
     static readonly (string model, string room, float x, float z, float yaw, float height, Vector3 scale)[] Furniture =
     {
         // Living room
@@ -1526,7 +1692,7 @@ public static class HouseBuilder
         // Hall
         ("ClassicConsole_01", "Hall", 8.42f, 6.5f, 90f, 0f, Vector3.one),
         ("ornate_mirror_01", "Hall", 8.12f, 6.5f, 90f, 1.15f, Vector3.one * 1.6f),
-        ("vintage_oil_lamp", "Hall", 8.4f, 7.1f, 0f, 0.95f, Vector3.one),
+        ("vintage_oil_lamp", "Hall", 8.338f, 6.247f, 0f, 0.95f, Vector3.one),
         // Study
         ("wooden_bookshelf_worn", "Study", 16.2f, 5.59f, 180f, 0f, Vector3.one),
         ("wooden_bookshelf_worn", "Study", 18.4f, 5.59f, 180f, 0f, Vector3.one),
@@ -1534,15 +1700,43 @@ public static class HouseBuilder
         ("vintage_oil_lamp", "Study", 19.53f, 3.51f, 0f, 0.8f, Vector3.one),
         // Kitchen and pantry
         ("WoodenTable_01", "Kitchen", 9.1f, 12.45f, 0f, 0f, new Vector3(1f, 1.38f, 1f)),
-        ("wooden_bookshelf_worn", "Pantry", 15.59f, 14.8f, 270f, 0f, Vector3.one),
+        ("wooden_cutting_board", "Kitchen", 8.55f, 12.45f, 10f, KitchenTableTop, Vector3.one),
+        ("pot_enamel_01", "Kitchen", 9.6f, 12.45f, 0f, KitchenTableTop, Vector3.one),
+        ("painted_wooden_stool", "Kitchen", 8.7f, 13.2f, 180f, 0f, Vector3.one),
+        ("painted_wooden_stool", "Kitchen", 9.6f, 13.2f, 190f, 0f, Vector3.one),
+        ("painted_wooden_cabinet_02", "Kitchen", 8.62f, 17.52f, 180f, 0f, Vector3.one),
+        ("painted_wooden_cabinet", "Kitchen", 13.57f, 14.7f, 270f, 0f, Vector3.one),
+        // The pantry is 1.8 m wide: anything on its long walls splits the NavMesh into islands too small
+        // to keep, so its only furniture is the shelf against the back (south) wall, facing the door
+        ("wooden_bookshelf_worn", "Pantry", 15f, 12.39f, 0f, 0f, Vector3.one),
+        // Restroom: washstand with jug and basin under a mirror (no bath models in Poly Haven)
+        ("painted_wooden_nightstand", "Restroom", 19.63f, 7.6f, 270f, 0f, Vector3.one),
+        ("jug_01", "Restroom", 19.63f, 7.5f, 250f, WashstandTop, Vector3.one),
+        ("brass_pan_01", "Restroom", 19.6f, 7.75f, 200f, WashstandTop, Vector3.one),
+        ("ornate_mirror_01", "Restroom", 19.88f, 7.6f, 270f, 1f, Vector3.one * 1.2f),
+        ("wooden_bucket_01", "Restroom", 19.55f, 9.55f, 0f, 0f, Vector3.one),
         // Maid's room (safe room 1)
         ("old_bed_frame", "MaidRoom", 19.43f, 14.6f, 180f, 0f, Vector3.one),
+        ("painted_wooden_nightstand", "MaidRoom", 19.6f, 15.9f, 270f, 0f, Vector3.one),
+        ("painted_wooden_chair_01", "MaidRoom", 16.4f, 14.5f, 90f, 0f, Vector3.one),
         // Upper hall
         ("ClassicConsole_01", "UpperHall", 8.42f, 7f, 90f, 0f, Vector3.one),
         ("fancy_picture_frame_01", "UpperHall", 8.12f, 7f, 90f, 1.5f, Vector3.one * 1.2f),
         // Child's room
         ("old_bed_frame", "ChildRoom", 1.12f, 3.5f, 90f, 0f, Vector3.one),
         ("Rockingchair_01", "ChildRoom", 6.5f, 1.2f, 330f, 0f, Vector3.one),
+        ("painted_wooden_nightstand", "ChildRoom", 0.38f, 2.55f, 90f, 0f, Vector3.one),
+        ("alarm_clock_01", "ChildRoom", 0.38f, 2.55f, 90f, NightstandTop, Vector3.one),
+        ("rubber_duck_toy", "ChildRoom", 2.8f, 1.5f, 30f, 0f, Vector3.one),
+        ("wicker_basket_02", "ChildRoom", 7.65f, 5.72f, 200f, 0f, Vector3.one),
+        // Bathroom: washstand under a mirror on the east wall; the west half is kept free for a bath
+        ("painted_wooden_nightstand", "Bathroom", 7.63f, 8f, 270f, 0f, Vector3.one),
+        ("jug_01", "Bathroom", 7.63f, 7.9f, 250f, WashstandTop, Vector3.one),
+        ("brass_pan_01", "Bathroom", 7.6f, 8.15f, 200f, WashstandTop, Vector3.one),
+        ("ornate_mirror_01", "Bathroom", 7.88f, 8f, 270f, 1f, Vector3.one * 1.2f),
+        ("wooden_bucket_01", "Bathroom", 7.55f, 9.55f, 0f, 0f, Vector3.one),
+        ("wicker_basket_02", "Bathroom", 4f, 9.74f, 180f, 0f, Vector3.one),
+        ("painted_wooden_stool", "Bathroom", 6.9f, 6.35f, 0f, 0f, Vector3.one),
         // Master bedroom
         ("GothicBed_01", "MasterBedroom", 1.3f, 13f, 90f, 0f, Vector3.one),
         ("ClassicNightstand_01", "MasterBedroom", 0.33f, 11.85f, 90f, 0f, Vector3.one),
@@ -1551,8 +1745,9 @@ public static class HouseBuilder
         ("vintage_oil_lamp", "MasterBedroom", 0.58f, 14.42f, 0f, 0.8f, Vector3.one),
         // Guest room (safe room 2)
         ("GothicCommode_01", "GuestRoom", 17.3f, 3.59f, 180f, 0f, Vector3.one),
+        ("painted_wooden_chair_01", "GuestRoom", 15f, 3.61f, 180f, 0f, Vector3.one),
         // Sewing room
-        ("spinning_wheel_01", "SewingRoom", 18.8f, 6.5f, 270f, 0f, Vector3.one),
+        ("spinning_wheel_01", "SewingRoom", 18.123f, 8.051f, 0f, 0f, Vector3.one),
         ("vintage_oil_lamp", "SewingRoom", 17.4f, 8.1f, 0f, 0.8f, Vector3.one),
     };
 
@@ -1596,6 +1791,326 @@ public static class HouseBuilder
                 placed.name = $"{piece.model}_{piece.room}";
             }
         }
+    }
+
+    // ========================================================
+    // CLUE PICTURES (textures from SourceArt/House/make_clue_textures.py)
+    // ========================================================
+
+    const string ClueTexturesFolder = "Assets/_Project/Textures/Props";
+    const string ClueMaterialsFolder = "Assets/_Project/Materials/Props";
+    const string FramePrefabPath = FurnitureSetup.PrefabsFolder + "/fancy_picture_frame_01.prefab";
+    const string ChildDrawingName = "ChildDrawingFrame";
+    const string TornPhotoName = "TornPhoto";
+    // The child's drawing: the frame model over the (hidden) Drawing examine block on the child's room south wall,
+    // its canvas swapped for the crayon drawing. Frame at scale 1 is 0.6 x 0.46 m
+    const float DrawingFrameScale = 1.15f;
+    const float DrawingFrameBase = 1.13f;
+    static readonly Vector3 DrawingFrameSpot = new Vector3(4f, 0f, 0.12f);
+    // The torn photo lying on the sewing table (examined through the table), clear of the oil lamp
+    static readonly Vector3 TornPhotoSpot = new Vector3(16.6f, 0f, 7.8f);
+    const float TornPhotoYaw = 24f;
+    // Width in meters; the height follows the texture's proportions
+    const float TornPhotoWidth = 0.6f;
+    const float SewingTableTop = 0.8f;
+
+    // Places (or replaces) the two clue pictures of the upper floor in an existing House, without rebuilding it
+    [MenuItem("Tools/Amidst Doubts/Place Clue Pictures")]
+    static void PlaceCluePicturesMenu()
+    {
+        if (!OpenHouseScene())
+        {
+            return;
+        }
+        GameObject level = FindRoot("Level");
+        if (level == null)
+        {
+            EditorUtility.DisplayDialog("Place Clue Pictures", "No Level in the House scene. Run Build House first.", "OK");
+            return;
+        }
+        Transform props = Group("Props", level.transform);
+        HideDrawingBlock(props);
+        PlaceCluePictures(Group("Furniture", level.transform), props);
+        EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+        Debug.Log("Place Clue Pictures: child's drawing and torn photo placed. Save the scene (Ctrl+S)");
+    }
+
+    // Replaces only the furniture (the Furniture table) and the clue pictures in an existing House, then saves and
+    // runs Bake Map (furniture shapes the NavMesh). Walls, doors, props, lights, items and enemies stay as they are;
+    // furniture moved by hand goes back to where the table says (copy hand moves into the table first)
+    [MenuItem("Tools/Amidst Doubts/Rebuild House Furniture")]
+    static void RebuildFurnitureMenu()
+    {
+        if (!OpenHouseScene())
+        {
+            return;
+        }
+        GameObject level = FindRoot("Level");
+        Map map = level != null ? level.GetComponent<Map>() : null;
+        if (map == null)
+        {
+            EditorUtility.DisplayDialog("Rebuild House Furniture", "No Level with a Map in the House scene. Run Build House first.", "OK");
+            return;
+        }
+        if (!EditorUtility.DisplayDialog("Rebuild House Furniture",
+                "Replace all the furniture with the Furniture table of the House builder, then save and bake? " +
+                "Furniture moved by hand goes back to where the table says. Nothing else in the house changes.", "Rebuild", "Cancel"))
+        {
+            return;
+        }
+
+        Transform furniture = Group("Furniture", level.transform);
+        for (int i = furniture.childCount - 1; i >= 0; i--)
+        {
+            Object.DestroyImmediate(furniture.GetChild(i).gameObject);
+        }
+        PlaceFurniture(furniture);
+        Transform props = Group("Props", level.transform);
+        HideDrawingBlock(props);
+        PlaceCluePictures(furniture, props);
+
+        Scene scene = SceneManager.GetActiveScene();
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        Selection.activeGameObject = null;
+        MapBaker.BakeMap(map);
+        Debug.Log("Rebuild House Furniture: done. Bake Map is running; check the Console for its report");
+    }
+
+    // The Drawing examine block is shown by the frame model in front of it
+    static void HideDrawingBlock(Transform props)
+    {
+        Transform drawing = props.Find("Drawing");
+        if (drawing != null && drawing.TryGetComponent(out MeshRenderer block))
+        {
+            block.enabled = false;
+        }
+    }
+
+    static void PlaceCluePictures(Transform furniture, Transform props)
+    {
+        foreach (Transform parent in new[] { furniture, props })
+        {
+            foreach (string old in new[] { ChildDrawingName, TornPhotoName })
+            {
+                Transform existing = parent.Find(old);
+                if (existing != null)
+                {
+                    Object.DestroyImmediate(existing.gameObject);
+                }
+            }
+        }
+
+        // Child's drawing: same frame as the living room painting, with the drawing on its canvas
+        if (FurnitureSetup.Setup("fancy_picture_frame_01"))
+        {
+            GameObject frame = PlaceOnFloor(FramePrefabPath, furniture, "ChildRoom", DrawingFrameSpot.x, DrawingFrameSpot.z, 0f,
+                Vector3.one * DrawingFrameScale, DrawingFrameBase);
+            if (frame != null)
+            {
+                frame.name = ChildDrawingName;
+                Material drawing = ClueMaterial("M_Clue_ChildDrawing", "T_Clue_ChildDrawing.jpg", false, 0.05f);
+                foreach (Renderer renderer in frame.GetComponentsInChildren<Renderer>())
+                {
+                    Material[] slots = renderer.sharedMaterials;
+                    for (int i = 0; i < slots.Length; i++)
+                    {
+                        if (slots[i] != null && slots[i].name.ToLowerInvariant().Contains("canvas"))
+                        {
+                            slots[i] = drawing;
+                        }
+                    }
+                    renderer.sharedMaterials = slots;
+                }
+            }
+        }
+
+        // Torn photo: a flat quad on the sewing table, nothing to collide with (the table takes the examine)
+        GameObject photo = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        photo.name = TornPhotoName;
+        Object.DestroyImmediate(photo.GetComponent<Collider>());
+        photo.transform.SetParent(props, false);
+        float floorY = FloorHeight(FindPlan("SewingRoom").floor);
+        photo.transform.SetPositionAndRotation(TornPhotoSpot + Vector3.up * (floorY + SewingTableTop + 0.002f),
+            Quaternion.Euler(90f, TornPhotoYaw, 0f));
+        MeshRenderer photoRenderer = photo.GetComponent<MeshRenderer>();
+        photoRenderer.sharedMaterial = ClueMaterial("M_Clue_TornPhoto", "T_Clue_TornPhoto.png", true, 0.3f);
+        // The file's own size: the imported texture may be rescaled to a power of two
+        float aspect = 0.7f;
+        if (AssetImporter.GetAtPath($"{ClueTexturesFolder}/T_Clue_TornPhoto.png") is TextureImporter photoImporter)
+        {
+            photoImporter.GetSourceTextureWidthAndHeight(out int width, out int height);
+            if (width > 0)
+            {
+                aspect = (float)height / width;
+            }
+        }
+        photo.transform.localScale = new Vector3(TornPhotoWidth, TornPhotoWidth * aspect, 1f);
+        photoRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        MovePhotoExamine();
+    }
+
+    // The photo's text used to be on the whole sewing table, so the key prompt sat over the middle of the table
+    // (by Maggie's letter) instead of over the photo. The photo gets its own thin collider and the examine
+    static bool MovePhotoExamine()
+    {
+        GameObject table = GameObject.Find("SewingTable");
+        GameObject photo = GameObject.Find(TornPhotoName);
+        ExamineText tableExamine = table != null ? table.GetComponent<ExamineText>() : null;
+        if (photo == null || tableExamine == null)
+        {
+            return false;
+        }
+        string text = new SerializedObject(tableExamine).FindProperty("text").stringValue;
+        BoxCollider box = photo.GetComponent<BoxCollider>();
+        if (box == null) box = photo.AddComponent<BoxCollider>();
+        // The quad lies flat (rotated 90 on X): its local Z is the thickness
+        box.size = new Vector3(1f, 1f, 0.02f);
+        box.center = Vector3.zero;
+        ExamineText photoExamine = photo.GetComponent<ExamineText>();
+        if (photoExamine == null) photoExamine = photo.AddComponent<ExamineText>();
+        SerializedObject serialized = new SerializedObject(photoExamine);
+        serialized.FindProperty("text").stringValue = text;
+        serialized.FindProperty("promptHeight").floatValue = 0.06f;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+        Object.DestroyImmediate(tableExamine);
+        return true;
+    }
+
+    // Where the extra Kitchen Hollow waits: the open middle of the kitchen, away from the table and cabinets
+    static readonly Vector3 KitchenHollowSpot = new Vector3(11.5f, 0f, 15.2f);
+    const float KitchenHollowYaw = 200f;
+
+    // The Pantry Hollow was moved by hand to another room: renamed after the room it now stands in, and a
+    // second one added in the Kitchen (a copy of it, with its own save id). Works on the open scene and saves it
+    [MenuItem("Tools/Amidst Doubts/House/Update Hollows (Pantry moved + Kitchen)")]
+    static void UpdateHollows()
+    {
+        GameObject enemies = FindRoot("Enemies");
+        if (enemies == null)
+        {
+            Debug.LogWarning("Update Hollows: open the House scene (no 'Enemies' at its root)");
+            return;
+        }
+        Transform moved = enemies.transform.Find("Hollow_Pantry");
+        if (moved != null)
+        {
+            RoomPlan room = RoomAt(moved.position);
+            if (room == null)
+            {
+                Debug.LogWarning($"Update Hollows: no room found at {moved.position}, Hollow_Pantry kept its name");
+            }
+            else
+            {
+                Undo.RecordObject(moved.gameObject, "Rename Hollow");
+                moved.name = $"Hollow_{room.name}";
+                Debug.Log($"Update Hollows: Hollow_Pantry is in the {room.name} -> renamed {moved.name}");
+            }
+        }
+
+        if (enemies.transform.Find("Hollow_Kitchen") == null)
+        {
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(HollowPrefabPath);
+            if (prefab == null)
+            {
+                Debug.LogWarning("Update Hollows: Hollow prefab not found");
+            }
+            else
+            {
+                GameObject hollow = (GameObject)PrefabUtility.InstantiatePrefab(prefab, enemies.transform);
+                hollow.name = "Hollow_Kitchen";
+                Vector3 spot = KitchenHollowSpot + Vector3.up * FloorHeight(FindPlan("Kitchen").floor);
+                if (UnityEngine.AI.NavMesh.SamplePosition(spot, out UnityEngine.AI.NavMeshHit hit, 1.5f, UnityEngine.AI.NavMesh.AllAreas))
+                {
+                    spot = hit.position;
+                }
+                hollow.transform.SetPositionAndRotation(spot, Quaternion.Euler(0f, KitchenHollowYaw, 0f));
+                UniqueId id = hollow.GetComponent<UniqueId>();
+                if (id != null)
+                {
+                    id.Regenerate();
+                }
+                Undo.RegisterCreatedObjectUndo(hollow, "Add Kitchen Hollow");
+                Debug.Log($"Update Hollows: Hollow_Kitchen placed at {spot}");
+            }
+        }
+        EditorSceneManager.MarkSceneDirty(enemies.scene);
+        EditorSceneManager.SaveScene(enemies.scene);
+    }
+
+    // The room (from the plan) whose floor area holds this point
+    static RoomPlan RoomAt(Vector3 position)
+    {
+        foreach (RoomPlan room in Rooms)
+        {
+            float bottom = FloorHeight(room.floor) - 0.5f;
+            float top = FloorHeight(room.floor + room.levels) - 0.5f;
+            if (room.rect.Contains(new Vector2(position.x, position.z)) && position.y >= bottom && position.y < top)
+            {
+                return room;
+            }
+        }
+        return null;
+    }
+
+    [MenuItem("Tools/Amidst Doubts/House/Fix Photo Prompt")]
+    static void FixPhotoPrompt()
+    {
+        if (!MovePhotoExamine())
+        {
+            EditorUtility.DisplayDialog("Fix Photo Prompt", "Open the House scene (with the SewingTable examine still on the table).", "OK");
+            return;
+        }
+        Scene scene = SceneManager.GetActiveScene();
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        Debug.Log("Fix Photo Prompt: the torn photo has its own examine now. Scene saved.");
+    }
+
+    // URP Lit material for a clue texture (made once, updated on every run). cutout: the texture's alpha cuts holes
+    static Material ClueMaterial(string name, string textureFile, bool cutout, float smoothness)
+    {
+        string texturePath = $"{ClueTexturesFolder}/{textureFile}";
+        if (AssetImporter.GetAtPath(texturePath) is TextureImporter importer && cutout && !importer.alphaIsTransparency)
+        {
+            importer.alphaIsTransparency = true;
+            importer.SaveAndReimport();
+        }
+        Texture2D texture = AssetDatabase.LoadAssetAtPath<Texture2D>(texturePath);
+        if (texture == null)
+        {
+            Debug.LogWarning($"Place Clue Pictures: no texture at {texturePath} (run SourceArt/House/make_clue_textures.py)");
+        }
+
+        if (!AssetDatabase.IsValidFolder(ClueMaterialsFolder))
+        {
+            AssetDatabase.CreateFolder("Assets/_Project/Materials", "Props");
+        }
+        string path = $"{ClueMaterialsFolder}/{name}.mat";
+        Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (material == null)
+        {
+            material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            AssetDatabase.CreateAsset(material, path);
+        }
+        material.SetTexture("_BaseMap", texture);
+        material.SetColor("_BaseColor", Color.white);
+        material.SetFloat("_Smoothness", smoothness);
+        material.SetFloat("_AlphaClip", cutout ? 1f : 0f);
+        material.SetFloat("_Cutoff", 0.5f);
+        if (cutout)
+        {
+            material.EnableKeyword("_ALPHATEST_ON");
+            material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.AlphaTest;
+        }
+        else
+        {
+            material.DisableKeyword("_ALPHATEST_ON");
+            material.renderQueue = -1;
+        }
+        EditorUtility.SetDirty(material);
+        AssetDatabase.SaveAssetIfDirty(material);
+        return material;
     }
 
     // ========================================================

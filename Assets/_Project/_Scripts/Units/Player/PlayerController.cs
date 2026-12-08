@@ -142,7 +142,8 @@ public class PlayerController : MonoBehaviour
             stepProgress = 0f;
             // Only enemies in the same room hear the steps
             Noise.Emit(transform.position, IsSprinting ? sprintNoise : walkNoise, true);
-            SoundBank.Play(Sounds.PlayerStep, transform.position, IsSprinting ? 0.7f : 0.45f, 0f);
+            // Left and right in turn; running covers the step length sooner, so they come faster
+            SoundBank.PlayNext(Sounds.PlayerStep, transform.position, IsSprinting ? 0.7f : 0.45f, 0f);
         }
     }
 

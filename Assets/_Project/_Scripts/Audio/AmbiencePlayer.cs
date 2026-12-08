@@ -1,7 +1,7 @@
 using UnityEngine;
 
 // Background tension: a low drone loops all the time, its volume slowly swelling and fading so the ear doesn't tune it
-// out, and a stinger plays when an enemy spots the player after a calm stretch (not every time one sees them).
+// out, and a stinger plays only twice in a run: the first time any Hollow sees the player, and the first time the boss does.
 // Plays flat (not from a point). Put on the Player (Tools > Amidst Doubts > Setup Ambience)
 public class AmbiencePlayer : MonoBehaviour
 {
@@ -19,17 +19,13 @@ public class AmbiencePlayer : MonoBehaviour
     [SerializeField] AudioClip[] stingers;
     [Range(0f, 1f)]
     [SerializeField] float stingerVolume = 0.6f;
-    [Tooltip("Seconds nobody must have seen the player for the next sighting to play a stinger")]
-    [SerializeField] float calmTime = 15f;
-    [Tooltip("Shortest time between two stingers (seconds)")]
-    [SerializeField] float stingerCooldown = 30f;
 
     AudioSource droneSource;
     AudioSource stingerSource;
     float noiseOffset;
-    bool wasSeen;
-    float lastSeenTime = float.NegativeInfinity;
-    float lastStingerTime = float.NegativeInfinity;
+    // Each kind of enemy stings once: the first Hollow and the first sight of the boss, never again
+    bool hollowStung;
+    bool bossStung;
 
     void Awake()
     {
@@ -63,33 +59,45 @@ public class AmbiencePlayer : MonoBehaviour
         UpdateStinger();
     }
 
-    // Seen again after a calm stretch: the sting
+    // First Hollow ever to see the player, and the boss's first sight of them: one sting each
     void UpdateStinger()
     {
-        bool seen = false;
-        foreach (EnemyBrain enemy in EnemyBrain.All)
+        if (!hollowStung)
         {
-            if (enemy.SeesPlayer)
+            foreach (EnemyBrain enemy in EnemyBrain.All)
             {
-                seen = true;
-                break;
+                if (enemy.SeesPlayer)
+                {
+                    hollowStung = true;
+                    Sting();
+                    break;
+                }
             }
         }
+        if (!bossStung)
+        {
+            foreach (BossBrain boss in BossBrain.All)
+            {
+                if (boss.SeesPlayer)
+                {
+                    bossStung = true;
+                    Sting();
+                    break;
+                }
+            }
+        }
+    }
 
-        if (seen && !wasSeen && Time.time - lastSeenTime >= calmTime && Time.time - lastStingerTime >= stingerCooldown
-            && stingers != null && stingers.Length > 0)
+    void Sting()
+    {
+        if (stingers == null || stingers.Length == 0)
         {
-            AudioClip clip = stingers[Random.Range(0, stingers.Length)];
-            if (clip != null)
-            {
-                stingerSource.PlayOneShot(clip, stingerVolume);
-                lastStingerTime = Time.time;
-            }
+            return;
         }
-        if (seen)
+        AudioClip clip = stingers[Random.Range(0, stingers.Length)];
+        if (clip != null)
         {
-            lastSeenTime = Time.time;
+            stingerSource.PlayOneShot(clip, stingerVolume);
         }
-        wasSeen = seen;
     }
 }

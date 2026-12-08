@@ -39,7 +39,7 @@ public static class PropsBuilder
     const float DiaryLength = 0.44f;
     const float CandlesHeight = 0.13f;
     const float ChestLength = 0.85f;
-    const float AmmoLength = 0.16f;
+    const float AmmoLength = 0.2f;
     // Where the "INK" label is on the inkpot texture (u, v, width, height)
     static readonly Rect InkLabelUV = new Rect(0.66f, 0.30f, 0.20f, 0.20f);
     // Front label of the serum bottle on its atlas (where Serum_Albedo draws "ANALGESIC")
@@ -79,6 +79,7 @@ public static class PropsBuilder
         BuildSavePoint(m, ink, inkPickup);
         BuildItemBox(m);
         ItemData[] healing = BuildHealing(m);
+        ItemData[] keys = BuildKeys(m);
 
         AssetDatabase.SaveAssets();
         ItemDatabaseBuilder.Refresh();
@@ -91,7 +92,7 @@ public static class PropsBuilder
         if (serumYaw.HasValue) ItemIconGenerator.SetFixedYaw(serumItem, serumYaw.Value);
         // The herb's leaves are sparse: a little closer so the plant reads at icon size
         ItemIconGenerator.SetZoom(healing.FirstOrDefault(item => item.name == "GreenHerb"), 1.15f);
-        ItemIconGenerator.GenerateIcons(new[] { ink, pistolAmmo }.Concat(healing).ToArray());
+        ItemIconGenerator.GenerateIcons(new[] { ink, pistolAmmo }.Concat(healing).Concat(keys).ToArray());
         Debug.Log("[Props] Built: SavePoint (desk + ink to pick up), ItemBox (chest), Ink, Pistol Ammo model, herbs and serum.");
     }
 
@@ -150,13 +151,22 @@ public static class PropsBuilder
             ["Brass"] = Lit("M_Brass", null, new Color(0.8f, 0.54f, 0.05f), null, null, null, 1f, 0.75f),
             ["Copper"] = Lit("M_Copper", null, new Color(0.8f, 0.3f, 0.15f), null, null, null, 1f, 0.7f),
             // The leaves' texture is olive: a green tint and no shine keep them from looking grey
-            ["HerbPot"] = Cutout(Lit("M_HerbPot", Tex("Healing/Herbs/HerbPot_Green.png"), new Color(0.85f, 1f, 0.7f), null, null, null, 0f, 0.08f), 0.325f),
+            ["HerbPot"] = CullBack(Lit("M_HerbPot", Tex("Healing/Herbs/HerbPot_Green.png"), new Color(0.85f, 1f, 0.7f), null, null, null, 0f, 0.08f), 0.325f),
             ["HerbMix"] = Lit("M_HerbMix", Tex("Healing/Herbs/HerbMix_Green.png"), Color.white, null, null, null, 0f, 0.35f),
             // Three herbs: same bowl, a deeper green
             ["HerbMixStrong"] = Lit("M_HerbMixStrong", Tex("Healing/Herbs/HerbMix_Green.png"), new Color(0.6f, 0.85f, 0.55f), null, null, null, 0f, 0.4f),
             // The kit came without its color map: Serum_Albedo is ours (amber glass, labels in the two recesses)
             ["Serum"] = Lit("M_Serum", Tex("Healing/Serum/Serum_Albedo.png"), Color.white, Tex("Healing/Serum/Serum_Normal.png"),
                 Tex("Healing/Serum/Serum_MetallicSmoothness.png"), Tex("Healing/Serum/Serum_AO.png"), 0f, 1f),
+            // Keys are only partly metallic: fully metallic surfaces show nothing but reflections, and the inspect
+            // view has none to show (they came out black). The color comes from the albedo, warmed for brass
+            ["BrassKey"] = Lit("M_BrassKey", Tex("Keys/BrassKey/BrassKey_Albedo.png"), new Color(1f, 0.88f, 0.55f), Tex("Keys/BrassKey/BrassKey_Normal.png"),
+                null, Tex("Keys/BrassKey/BrassKey_AO.png"), 0.35f, 0.55f),
+            // A photo-scanned key with just a color map
+            ["IronKey"] = Lit("M_IronKey", Tex("Keys/IronKey/IronKey_Albedo.png"), new Color(0.8f, 0.78f, 0.76f), null, null, null, 0.3f, 0.35f),
+            // Its texture cuts the holes of the bow out with transparency
+            ["PadlockKey"] = Cutout(Lit("M_PadlockKey", Tex("Keys/PadlockKey/PadlockKey_Albedo.png"), Color.white, Tex("Keys/PadlockKey/PadlockKey_Normal.png"),
+                null, Tex("Keys/PadlockKey/PadlockKey_AO.png"), 0.35f, 0.5f), 0.5f),
         };
         return m;
     }
@@ -190,6 +200,15 @@ public static class PropsBuilder
         material.SetColor("_EmissionColor", emits ? emissionColor : Color.black);
         SetKeyword(material, "_EMISSION", emits);
         material.globalIlluminationFlags = emits ? MaterialGlobalIlluminationFlags.RealtimeEmissive : MaterialGlobalIlluminationFlags.EmissiveIsBlack;
+        EditorUtility.SetDirty(material);
+        return material;
+    }
+
+    // Cut out like Cutout, but only front faces drawn: for meshes made double sided (MakeDoubleSided)
+    static Material CullBack(Material material, float cutoff)
+    {
+        Cutout(material, cutoff);
+        material.SetFloat("_Cull", 2f);
         EditorUtility.SetDirty(material);
         return material;
     }
@@ -239,6 +258,9 @@ public static class PropsBuilder
             case "herbmix": return m["HerbMix"];
             case "herbmixstrong": return m["HerbMixStrong"];
             case "serum": return m["Serum"];
+            case "brasskey": return m["BrassKey"];
+            case "ironkey": return m["IronKey"];
+            case "padlockkey": return m["PadlockKey"];
             case "diary":
                 if (r.Contains("ink")) return m["Inkpot"];
                 if (r.Contains("pen")) return m["Pen"];
@@ -890,7 +912,7 @@ public static class PropsBuilder
 
     static ItemData[] BuildHealing(Dictionary<string, Material> m)
     {
-        GameObject herbVisual = BuildSimpleVisual("GreenHerb", HerbPotModel, "herbpot", m, HerbPotHeight, byHeight: true);
+        GameObject herbVisual = BuildSimpleVisual("GreenHerb", HerbPotModel, "herbpot", m, HerbPotHeight, byHeight: true, doubleSided: true);
         GameObject mixVisual = BuildSimpleVisual("MixedHerbs_GG", HerbMixModel, "herbmix", m, HerbMixLength, byHeight: false);
         GameObject strongVisual = BuildSimpleVisual("MixedHerbs_GGG", HerbMixModel, "herbmixstrong", m, HerbMixLength, byHeight: false);
         // Label toward -Z: facing the camera when held up to drink, and the reader in the world
@@ -916,15 +938,192 @@ public static class PropsBuilder
         return new[] { herb, mix, strong, serum };
     }
 
+    // Flat leaves drawn from both sides with a single face showed black from behind (their normal pointed away
+    // from the light). Each mesh gets a copy of its triangles turned the other way, with flipped normals, saved
+    // next to the model; the material then culls back faces as usual
+    static void MakeDoubleSided(GameObject model, string name)
+    {
+        int index = 0;
+        foreach (MeshFilter filter in model.GetComponentsInChildren<MeshFilter>(true))
+        {
+            Mesh source = filter.sharedMesh;
+            if (source == null)
+            {
+                continue;
+            }
+            string sourcePath = AssetDatabase.GetAssetPath(source);
+            string target = $"{Path.GetDirectoryName(sourcePath).Replace('\\', '/')}/{name}_DoubleSided_{index++}.asset";
+            Mesh doubled = new Mesh { name = source.name + " (double sided)" };
+            Vector3[] vertices = source.vertices;
+            Vector3[] normals = source.normals;
+            Vector4[] tangents = source.tangents;
+            Vector2[] uv = source.uv;
+            int n = vertices.Length;
+            var allVertices = new Vector3[n * 2];
+            var allNormals = new Vector3[n * 2];
+            var allUv = new Vector2[n * 2];
+            var allTangents = tangents.Length == n ? new Vector4[n * 2] : null;
+            for (int i = 0; i < n; i++)
+            {
+                allVertices[i] = allVertices[i + n] = vertices[i];
+                Vector3 normal = normals.Length == n ? normals[i] : Vector3.up;
+                allNormals[i] = normal;
+                allNormals[i + n] = -normal;
+                if (uv.Length == n) allUv[i] = allUv[i + n] = uv[i];
+                if (allTangents != null)
+                {
+                    allTangents[i] = tangents[i];
+                    allTangents[i + n] = new Vector4(-tangents[i].x, -tangents[i].y, -tangents[i].z, tangents[i].w);
+                }
+            }
+            doubled.indexFormat = n * 2 > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
+            doubled.vertices = allVertices;
+            doubled.normals = allNormals;
+            doubled.uv = allUv;
+            if (allTangents != null) doubled.tangents = allTangents;
+            doubled.subMeshCount = source.subMeshCount;
+            for (int sub = 0; sub < source.subMeshCount; sub++)
+            {
+                int[] triangles = source.GetTriangles(sub);
+                var both = new int[triangles.Length * 2];
+                for (int t = 0; t < triangles.Length; t += 3)
+                {
+                    both[t] = triangles[t];
+                    both[t + 1] = triangles[t + 1];
+                    both[t + 2] = triangles[t + 2];
+                    // Same triangle, other way round, on the flipped copy of the vertices
+                    both[triangles.Length + t] = triangles[t] + n;
+                    both[triangles.Length + t + 1] = triangles[t + 2] + n;
+                    both[triangles.Length + t + 2] = triangles[t + 1] + n;
+                }
+                doubled.SetTriangles(both, sub);
+            }
+            doubled.RecalculateBounds();
+            Mesh existing = AssetDatabase.LoadAssetAtPath<Mesh>(target);
+            if (existing != null)
+            {
+                EditorUtility.CopySerialized(doubled, existing);
+                doubled = existing;
+            }
+            else
+            {
+                AssetDatabase.CreateAsset(doubled, target);
+            }
+            filter.sharedMesh = doubled;
+        }
+    }
+
+    // ---------------------------------------------------------------- keys
+
+    const string KeysFolder = "Assets/_Project/_Scripts/ScriptableObjects/Keys";
+    // Real length of a door key
+    const float KeyLength = 0.17f;
+
+    static ItemData[] BuildKeys(Dictionary<string, Material> m)
+    {
+        var built = new List<ItemData>();
+        foreach (string name in new[] { "BrassKey", "IronKey", "PadlockKey" })
+        {
+            ItemData key = AssetDatabase.LoadAssetAtPath<ItemData>($"{KeysFolder}/{name}.asset");
+            string extension = name == "IronKey" ? "obj" : "fbx";
+            string model = $"{ModelsFolder}/Keys/{name}/{name}.{extension}";
+            if (key == null || AssetDatabase.LoadAssetAtPath<GameObject>(model) == null)
+            {
+                Debug.LogWarning($"[Props] {name}: item or model missing, skipped.");
+                continue;
+            }
+            GameObject visual = BuildSimpleVisual(name, model, name.ToLowerInvariant(), m, KeyLength, byHeight: false, lieFlat: true);
+            GameObject pickup = BuildPickup($"Item_{name}", visual, key, 1);
+            SetItemModels(key, visual, pickup);
+            ReplacePlaceholders(key, visual);
+            built.Add(key);
+        }
+        return built.ToArray();
+    }
+
+    // Keys already placed in the open scenes are small grey boxes (test pickups): their box goes and the key
+    // model takes its place, on the same spot. Same object, so puzzles pointing at it and its save id still work
+    static void ReplacePlaceholders(ItemData key, GameObject visual)
+    {
+        foreach (TestItem pickup in Object.FindObjectsByType<TestItem>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            MeshRenderer box3d = pickup.GetComponent<MeshRenderer>();
+            if (pickup.data != key || box3d == null || EditorUtility.IsPersistent(pickup))
+            {
+                continue;
+            }
+            // Already swapped on an earlier run: the key model follows its prefab, only the collider is refitted
+            Transform swapped = pickup.transform.Find("Model");
+            if (swapped != null)
+            {
+                FitPickupCollider(pickup, swapped.gameObject);
+                continue;
+            }
+            Transform root = pickup.transform;
+            Bounds old = box3d.bounds;
+            Vector3 rest = new Vector3(old.center.x, old.min.y, old.center.z);
+
+            // Hidden rather than removed: these pickups are prefab instances, whose components can't be deleted
+            box3d.enabled = false;
+            MeshFilter filter = pickup.GetComponent<MeshFilter>();
+            if (filter != null) filter.sharedMesh = null;
+            // Pivot on the spot it rested on: the key model stands on its own pivot
+            root.localScale = Vector3.one;
+            root.position = rest;
+            GameObject model = (GameObject)PrefabUtility.InstantiatePrefab(visual, root);
+            model.name = "Model";
+
+            FitPickupCollider(pickup, model);
+            EditorUtility.SetDirty(pickup.gameObject);
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(pickup.gameObject.scene);
+            Debug.Log($"[Props] {pickup.name}: box replaced by the {key.name} model. Save the scene.", pickup);
+        }
+    }
+
+    // Collider fitted to the key, worked out with the pickup unrotated
+    static void FitPickupCollider(TestItem pickup, GameObject model)
+    {
+        Transform root = pickup.transform;
+        Quaternion rotation = root.rotation;
+        root.rotation = Quaternion.identity;
+        Bounds bounds = WorldBounds(model);
+        BoxCollider box = pickup.GetComponent<BoxCollider>();
+        if (box != null)
+        {
+            box.center = root.InverseTransformPoint(bounds.center);
+            box.size = bounds.size;
+            EditorUtility.SetDirty(box);
+        }
+        root.rotation = rotation;
+        UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(pickup.gameObject.scene);
+    }
+
     // Model standing on its bottom center at real size; 'keepPart' keeps only the parts whose name contains it
     static GameObject BuildSimpleVisual(string name, string modelPath, string model, Dictionary<string, Material> m,
-        float size, bool byHeight, string keepPart = null, Rect? faceLabel = null)
+        float size, bool byHeight, string keepPart = null, Rect? faceLabel = null, bool lieFlat = false, bool doubleSided = false)
     {
         GameObject root = new GameObject(name);
         GameObject instance = SpawnModel(modelPath, root.transform, "Model");
+        if (doubleSided)
+        {
+            MakeDoubleSided(instance, name);
+        }
         if (keepPart != null)
         {
             StripParts(instance, name => !name.Contains(keepPart));
+        }
+        // Lying down on its thinnest side (a key on a table)
+        if (lieFlat)
+        {
+            Vector3 extents = WorldBounds(instance).size;
+            if (extents.x < extents.y && extents.x <= extents.z)
+            {
+                instance.transform.rotation = Quaternion.Euler(0f, 0f, 90f) * instance.transform.rotation;
+            }
+            else if (extents.z < extents.y && extents.z < extents.x)
+            {
+                instance.transform.rotation = Quaternion.Euler(90f, 0f, 0f) * instance.transform.rotation;
+            }
         }
         // Turns it so the label faces -Z
         Vector3? facing = faceLabel.HasValue ? LabelFacing(root, faceLabel.Value) : null;

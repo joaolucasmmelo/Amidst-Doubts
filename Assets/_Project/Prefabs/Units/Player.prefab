@@ -400,6 +400,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::RoomTracker
   checkInterval: 0.2
   showDebug: 1
+  font: {fileID: 12800000, guid: 49483140eeb7ff87189545046b55a740, type: 3}
+  fontSize: 22
 --- !u!114 &7707642102299238637
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -84,6 +84,9 @@ public class PlayerHealth : MonoBehaviour, IDamageable, IHealable
 
         lives--;
         Debug.Log($"Player lost a life ({lives}/{maxLives})");
+        // The flesh torn by the bite, then the scream
+        SoundBank.Play(Sounds.HollowBite, transform.position, 1f, 0f);
+        SoundBank.Play(Sounds.PlayerHurt, transform.position, 1f, 0f, 0.3f);
         LivesChanged?.Invoke(lives, maxLives);
 
         if (IsDead)

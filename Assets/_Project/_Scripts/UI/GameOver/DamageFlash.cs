@@ -20,11 +20,11 @@ public class DamageFlash : MonoBehaviour
     [Tooltip("At this many lives or fewer the border stays on, beating like a heart")]
     [SerializeField, Min(0)] int lowHealthLives = 3;
     [Tooltip("Strength of the border at lowHealthLives lives and at 1 life (in between it's interpolated)")]
-    [SerializeField] Vector2 lowHealthAlpha = new Vector2(0.18f, 0.4f);
+    [SerializeField] Vector2 lowHealthAlpha = new Vector2(0.035f, 0.17f);
     [Tooltip("Heartbeats per second at lowHealthLives lives and at 1 life")]
     [SerializeField] Vector2 heartRate = new Vector2(0.9f, 1.6f);
     [Tooltip("How much each beat adds on top of the steady border (fraction of its strength)")]
-    [SerializeField, Range(0f, 1f)] float beatStrength = 0.6f;
+    [SerializeField, Range(0f, 1f)] float beatStrength = 0.4f;
     [Tooltip("Seconds to fade the border in or out when lives change")]
     [SerializeField] float lowHealthBlend = 0.8f;
 
@@ -95,7 +95,8 @@ public class DamageFlash : MonoBehaviour
         bool low = lives > 0 && lives <= lowHealthLives;
         // 0 at lowHealthLives lives, 1 at a single life
         float danger = lowHealthLives > 1 ? Mathf.InverseLerp(lowHealthLives, 1f, lives) : 1f;
-        float target = low ? Mathf.Lerp(lowHealthAlpha.x, lowHealthAlpha.y, danger) : 0f;
+        // Discreet at the first low life (yellow), building up gently through orange to red
+        float target = low ? Mathf.Lerp(lowHealthAlpha.x, lowHealthAlpha.y, Mathf.Pow(danger, 1.3f)) : 0f;
         float blendSpeed = lowHealthBlend > 0f ? Time.unscaledDeltaTime / lowHealthBlend : 1f;
         lowHealthCurrent = Mathf.MoveTowards(lowHealthCurrent, target, Mathf.Max(lowHealthAlpha.y, 0.01f) * blendSpeed);
         if (lowHealthCurrent <= 0f)

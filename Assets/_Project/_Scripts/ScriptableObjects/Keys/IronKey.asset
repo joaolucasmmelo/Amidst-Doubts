@@ -15,15 +15,15 @@ MonoBehaviour:
   itemType: 0
   itemName: Chave de Ferro
   description: Uma chave de ferro pesada e enferrujada.
-  icon: {fileID: 0}
+  icon: {fileID: 21300000, guid: 56c31270fe0dee81cb6faed3e5b67996, type: 3}
   width: 1
   height: 1
   useEffect: {fileID: 0}
   drinkOnUse: 0
   stackable: 0
   maxStack: 10
-  inspectModel: {fileID: 0}
-  worldPrefab: {fileID: 0}
+  inspectModel: {fileID: 2903496505995423249, guid: c10319541225ff7fcb02037127d49415, type: 3}
+  worldPrefab: {fileID: 2617359775861349316, guid: d91406924b2983fe1bd6d84e7c93d2e2, type: 3}
   discardable: 0
   combinations: []
   id: e8e49b8d46cffe44782e5800c85e4ff5

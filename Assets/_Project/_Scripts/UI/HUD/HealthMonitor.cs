@@ -170,7 +170,7 @@ public class HealthMonitor : MonoBehaviour
         trace.color = color;
         if (statusText != null)
         {
-            statusText.text = condition.ToString();
+            statusText.text = Loc.T(condition.ToString());
             statusText.color = color;
         }
         if (labelText != null)

@@ -2,8 +2,9 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-// Hitscan shooting: casts a ray from the shoot origin (the camera) and damages what it hits. Shots stray inside a
-// spread cone (wider from the hip, walking and right after shooting); holding Aim zooms in and narrows it
+// Hitscan shooting: casts a ray from the shoot origin (the camera) and damages what it hits. Shots go where the aim
+// drifted to (AimNoise: noise over time, worse hurt, out of breath and after a shot) and stray inside a spread cone
+// around it (wider from the hip, walking and right after shooting); holding Aim zooms in and narrows it
 public class PlayerShooting : MonoBehaviour
 {
     [SerializeField] Transform shootOrigin;
@@ -79,12 +80,15 @@ public class PlayerShooting : MonoBehaviour
     // Half-angle (degrees) of the cone the next shot can go into: the crosshair opens and closes with it
     public float CurrentSpread { get; private set; }
     public Camera ViewCamera => viewCamera;
+    // Where the aim drifted off the screen center (degrees, x right, y up): the crosshair and the gun follow it
+    public Vector2 AimOffset => aimNoise != null ? aimNoise.Offset : Vector2.zero;
 
     InputAction aimAction;
     Camera viewCamera;
     float baseFieldOfView;
     float addedSpread;
     Vector3 lastPlayerPosition;
+    AimNoise aimNoise;
 
     void Awake()
     {
@@ -123,6 +127,12 @@ public class PlayerShooting : MonoBehaviour
         if (player != null)
         {
             lastPlayerPosition = player.transform.position;
+        }
+        // The aim drift (before the crosshair, which reads it from here)
+        aimNoise = GetComponent<AimNoise>();
+        if (aimNoise == null)
+        {
+            aimNoise = gameObject.AddComponent<AimNoise>();
         }
         // The crosshair reads the spread from here
         if (GetComponent<Crosshair>() == null)
@@ -263,7 +273,7 @@ public class PlayerShooting : MonoBehaviour
     // Shoots if the game is not paused, not reloading, the fire rate allows it and there is ammo
     void TryShoot()
     {
-        if (Time.timeScale == 0f || isReloading || Time.time < nextFireTime || DrinkAnimation.IsPlaying)
+        if (Time.timeScale == 0f || isReloading || Time.time < nextFireTime || DrinkAnimation.IsPlaying || IntroCutscene.IsPlaying)
         {
             return;
         }
@@ -294,6 +304,7 @@ public class PlayerShooting : MonoBehaviour
             player.BlockSprint(sprintBlockAfterShot);
         }
         Shoot();
+        SoundBank.Play(Sounds.PistolShot, shootOrigin.position, 1f, 0f, 0f, 0.04f);
         Noise.Emit(shootOrigin.position, shotNoise, shotHeardInRoomOnly);
         // The casing hits the floor a moment later
         SoundBank.Play(Sounds.PistolCasing, transform.position, 0.3f, 0f, Random.Range(0.45f, 0.65f));
@@ -307,17 +318,31 @@ public class PlayerShooting : MonoBehaviour
     void Shoot()
     {
         Vector3 origin = shootOrigin.position;
-        // Never dead on: somewhere inside the current spread, then the shot widens it
-        Vector3 direction = SpreadDirection(shootOrigin.forward);
+        // Straight out of the view, which the shaking hand already turned (PlayerCamera), then somewhere inside the
+        // current spread around it; the shot widens the spread and jolts the hand
+        Vector3 aimed = shootOrigin.forward;
+        Vector3 direction = SpreadDirection(aimed);
         addedSpread = Mathf.Min(addedSpread + shotSpread, maxShotSpread);
+        if (aimNoise != null)
+        {
+            aimNoise.Kick();
+        }
 
-        if (CastShot(origin, direction, out RaycastHit hit))
+        bool landed = CastShot(origin, direction, out RaycastHit hit);
+        // A boss the shot passes or lands close to notices it
+        BossBrain.NoticeShot(origin, landed ? hit.point : origin + direction * range);
+
+        if (landed)
         {
             Debug.DrawLine(origin, hit.point, Color.red, 1f);
 
             if (hit.collider.TryGetComponent(out Hitbox hitbox))
             {
                 hitbox.TakeShot(damage, hit.point, direction);
+            }
+            else if (hit.collider.TryGetComponent(out BossHitZone bossZone))
+            {
+                bossZone.TakeShot(damage, hit.point, direction);
             }
             else
             {
@@ -357,7 +382,7 @@ public class PlayerShooting : MonoBehaviour
 
     static bool CanBeShot(Collider target)
     {
-        if (target.GetComponent<Hitbox>() != null)
+        if (target.GetComponent<Hitbox>() != null || target.GetComponent<BossHitZone>() != null)
         {
             return true;
         }
@@ -366,7 +391,13 @@ public class PlayerShooting : MonoBehaviour
             return false;
         }
         EnemyHealth enemy = target.GetComponentInParent<EnemyHealth>();
-        return enemy == null || !enemy.HasHitboxes;
+        if (enemy != null && enemy.HasHitboxes)
+        {
+            return false;
+        }
+        // A boss with hit zones: its root capsule only blocks movement, shots go to the zones
+        BossHealth boss = target.GetComponentInParent<BossHealth>();
+        return boss == null || !boss.HasHitZones;
     }
 
     // ========================================================
@@ -378,7 +409,7 @@ public class PlayerShooting : MonoBehaviour
     {
         // A menu is open (game paused, or this component turned off by it): R belongs to the menu
         // (rotating an item in the inventory), not to the gun. PlayerInput still calls OnReload then
-        if (Time.timeScale == 0f || !isActiveAndEnabled || DrinkAnimation.IsPlaying)
+        if (Time.timeScale == 0f || !isActiveAndEnabled || DrinkAnimation.IsPlaying || IntroCutscene.IsPlaying)
         {
             return;
         }
@@ -387,6 +418,19 @@ public class PlayerShooting : MonoBehaviour
             return;
         }
         StartCoroutine(ReloadRoutine());
+    }
+
+    // The three beats of the reload (empty magazine out, new one in, slapped home), alternating the two
+    // recorded sounds: A B A or B A B
+    void PlayReloadSounds()
+    {
+        bool startWithA = Random.value < 0.5f;
+        string first = startWithA ? Sounds.PistolReloadA : Sounds.PistolReloadB;
+        string second = startWithA ? Sounds.PistolReloadB : Sounds.PistolReloadA;
+        Vector3 at = transform.position;
+        SoundBank.Play(first, at, 0.8f, 0f, reloadDuration * 0.18f, 0.03f);
+        SoundBank.Play(second, at, 0.8f, 0f, reloadDuration * 0.48f, 0.03f);
+        SoundBank.Play(first, at, 0.8f, 0f, reloadDuration * 0.72f, 0.03f);
     }
 
     // Plays the reload animation and refills the magazine once it ends
@@ -404,6 +448,7 @@ public class PlayerShooting : MonoBehaviour
         {
             viewmodel.PlayReload();
         }
+        PlayReloadSounds();
 
         yield return new WaitForSeconds(reloadDuration);
 

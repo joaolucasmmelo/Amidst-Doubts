@@ -17,6 +17,21 @@ public static class SaveSystem
 
     // ---------- Save ----------
 
+    // Slot of the last save made or loaded in this game (-1: none yet). "Try Again" goes back to it
+    public static int LastSlot { get; private set; } = -1;
+
+    // A new game forgets it: dying then starts over from the beginning
+    public static void ForgetLastSlot()
+    {
+        LastSlot = -1;
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetLastSlot()
+    {
+        LastSlot = -1;
+    }
+
     public static bool Save(int slot, out string error)
     {
         error = null;
@@ -52,6 +67,10 @@ public static class SaveSystem
         {
             enemy.WriteLiveState(file);
         }
+        foreach (BossBrain boss in UnityEngine.Object.FindObjectsByType<BossBrain>(FindObjectsSortMode.None))
+        {
+            boss.WriteLiveState(file);
+        }
 
         PlayerController controller = UnityEngine.Object.FindFirstObjectByType<PlayerController>();
         if (controller != null)
@@ -81,6 +100,7 @@ public static class SaveSystem
                 File.Move(temp, path);
             }
             Debug.Log($"Game saved to {path}");
+            LastSlot = slot;
             return true;
         }
         catch (Exception exception)
@@ -103,12 +123,13 @@ public static class SaveSystem
         }
         if (!Application.CanStreamedLevelBeLoaded(file.sceneName))
         {
-            error = $"Scene '{file.sceneName}' is not in the build scene list.";
+            error = Loc.F("Scene '{0}' is not in the build scene list.", file.sceneName);
             Debug.LogError($"Couldn't load slot {slot + 1}: {error}");
             return false;
         }
 
         GameSession.ApplySaveFile(file);
+        LastSlot = slot;
         // Menus froze the game; the loaded scene starts running
         Time.timeScale = 1f;
         SceneManager.LoadScene(file.sceneName);

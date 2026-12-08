@@ -112,6 +112,18 @@ public class PuzzleObject : MonoBehaviour, IInteractable, IInteractionPrompt
         inventoryUI.OpenForPuzzle(this);
     }
 
+    // The items this puzzle asks for (e.g. the key of a door lock)
+    public IEnumerable<ItemData> RequiredItems
+    {
+        get
+        {
+            foreach (Requirement requirement in requiredItems)
+            {
+                yield return requirement.item;
+            }
+        }
+    }
+
     // Checks the item against the requirements still missing; 'consume' tells the inventory whether to remove it
     public PuzzleUseResult TryUseItem(ItemData item, out bool consume)
     {
@@ -129,7 +141,8 @@ public class PuzzleObject : MonoBehaviour, IInteractable, IInteractionPrompt
             }
 
             fulfilled[i] = true;
-            consume = requiredItems[i].consume;
+            // Keys are kept after use (the player may want to look at them again)
+            consume = requiredItems[i].consume && !item.IsKey;
             // Saved right away: the item is consumed now, so the progress can't wait for the scene to unload
             GameSession.SetPuzzleProgress(saveKey, fulfilled);
 

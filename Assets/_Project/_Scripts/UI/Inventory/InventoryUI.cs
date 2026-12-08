@@ -118,6 +118,9 @@ public class InventoryUI : MonoBehaviour
 
     bool originRotated;
     public event Action<bool> OnOpenChanged;
+    // The pickup screen of a world item closed (item placed or the pickup cancelled), with that item
+    public static event Action<ItemData> PickupScreenClosed;
+    ItemData pickupData;
 
     
 
@@ -397,7 +400,7 @@ public class InventoryUI : MonoBehaviour
     // Formats a single hint as the highlighted key followed by its description
     string Hint(string key, string description)
     {
-        return $"<color=#{UnityEngine.ColorUtility.ToHtmlStringRGB(hintKeyColor)}>[{key}]</color> {description}";
+        return $"<color=#{UnityEngine.ColorUtility.ToHtmlStringRGB(hintKeyColor)}>[{key}]</color> {Loc.T(description)}";
     }
     static string JoinHints(params string[] hints)
     {
@@ -499,6 +502,12 @@ public class InventoryUI : MonoBehaviour
         }
 
         OnOpenChanged?.Invoke(open);
+        if (!open && pickupData != null)
+        {
+            ItemData closed = pickupData;
+            pickupData = null;
+            PickupScreenClosed?.Invoke(closed);
+        }
 
         inventoryAction.action.Enable();
         navigateAction.action.Enable();
@@ -519,20 +528,44 @@ public class InventoryUI : MonoBehaviour
         return true;
     }
 
-    // Starts the pickup of a world item, showing it in the pickup panel until the player drags it into the grid
+    public ItemInspectPanel InspectPanel => inspectPanel;
+
+    // Raised by the pickup screen when it closes
+    public static void RaisePickupClosed(ItemData item)
+    {
+        PickupScreenClosed?.Invoke(item);
+    }
+
+    // Picks up a world item (RE4 style): it goes straight into the inventory, on its stacks or the first free spot,
+    // and a screen shows what was found; no need to place it. Organising, using and combining happen later in the
+    // inventory. Only with no room left does the inventory open to make space, as before
     public void BeginItemPickup(Item item, GameObject worldObject)
     {
-        if (IsOpen)
+        if (IsOpen || PickupNotice.IsOpen)
         {
             return;
         }
-        if (inventory.TryMergeIntoStacks(item))
+        ItemData data = item.ItemData;
+        int amount = item.quantity;
+        bool taken = inventory.TryMergeIntoStacks(item);
+        if (taken)
         {
             RefreshAllQuantities();
+        }
+        else if (TryAddAnyWay(item))
+        {
+            SpawnItemUI(item);
+            taken = true;
+        }
+        if (taken)
+        {
             Destroy(worldObject);
+            PickupNotice.Show(this, data, amount);
             return;
         }
+
         SetOpen(true);
+        pickupData = item.ItemData;
         pendingWorldObject = worldObject;
         heldFromWorld = true;
         pickupFrame = Time.frameCount;
@@ -545,6 +578,22 @@ public class InventoryUI : MonoBehaviour
         }
         StartHolding(item, CreateItemUI(item), x, y);
     }
+    // First free spot, turned on its side if it only fits that way
+    bool TryAddAnyWay(Item item)
+    {
+        if (inventory.TryAdd(item))
+        {
+            return true;
+        }
+        item.Rotate();
+        if (inventory.TryAdd(item))
+        {
+            return true;
+        }
+        item.Rotate();
+        return false;
+    }
+
     // Creates the UI for a new item and registers it in the dictionary
     ItemUI CreateItemUI(Item item)
     {
@@ -930,9 +979,10 @@ public class InventoryUI : MonoBehaviour
             DrinkAnimation.Play(item.ItemData.InspectModel, () =>
             {
                 // The player may be gone if the scene changed mid-sip
-                if (user != null)
+                // The sigh of relief comes once the pouring is over
+                if (user != null && effect.Apply(user))
                 {
-                    effect.Apply(user);
+                    SoundBank.Play(Sounds.PlayerHeal, user.transform.position, 0.9f, 0f, 0.9f);
                 }
             });
             return;
@@ -1120,7 +1170,7 @@ public class InventoryUI : MonoBehaviour
         }
         RemoveItem(item);
         itemDropper.Drop(item);
-        ShowMessage($"Discarded {item.ItemData.ItemName}.");
+        ShowMessage(Loc.F("Discarded {0}.", item.ItemData.ItemName));
     }
 
     // Uses the assigned dropper, one in the scene, or adds one to the player so discarding needs no setup
@@ -1157,9 +1207,98 @@ public class InventoryUI : MonoBehaviour
         }
         activePuzzle = puzzle;
         layout.Apply(true);
+        ShowLockCard(puzzle);
         PuzzleCameraRig.Instance.Focus(puzzle.CameraPoint);
         hintsState = null;
         SetOpen(true);
+    }
+
+    // ---------- Lock card ----------
+
+    // What each kind of key lock looks like, shown beside the zoomed lock (by the key's asset name)
+    static readonly (string key, string text)[] LockDescriptions =
+    {
+        ("BrassKey", "The lock has a dull golden sheen, worn by countless hands. It looks like brass... perhaps a key of the same metal would open it."),
+        ("IronKey", "A heavy iron lock, stained with rust. Only a sturdy key, forged from the same iron, could turn this mechanism."),
+        ("PadlockKey", "A thick padlock holds the door shut. Its keyhole is small and short... a key made just for it must be somewhere in this house."),
+    };
+
+    GameObject lockCard;
+    TextMeshProUGUI lockCardText;
+
+    // A small card in the top left corner (free in the puzzle layout: grid and info sit on the right, the lock in
+    // the middle) describing the lock, when the puzzle is a key lock
+    void ShowLockCard(PuzzleObject puzzle)
+    {
+        string text = null;
+        foreach (ItemData required in puzzle.RequiredItems)
+        {
+            foreach ((string key, string description) in LockDescriptions)
+            {
+                if (required != null && required.name == key)
+                {
+                    text = description;
+                }
+            }
+        }
+        if (text == null)
+        {
+            if (lockCard != null) lockCard.SetActive(false);
+            return;
+        }
+        if (lockCard == null)
+        {
+            BuildLockCard();
+        }
+        lockCardText.text = Loc.T(text);
+        lockCard.SetActive(true);
+        lockCard.transform.SetAsLastSibling();
+    }
+
+    void BuildLockCard()
+    {
+        InventoryStyle style = GetComponentInParent<InventoryStyle>(true);
+        Transform parent = inventoryPanel.transform;
+        lockCard = new GameObject("LockCard", typeof(RectTransform));
+        RectTransform rect = (RectTransform)lockCard.transform;
+        rect.SetParent(parent, false);
+        rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
+        rect.pivot = new Vector2(0f, 1f);
+        rect.anchoredPosition = new Vector2(60f, -60f);
+        rect.sizeDelta = new Vector2(560f, 190f);
+
+        Image background = lockCard.AddComponent<Image>();
+        background.raycastTarget = false;
+        if (style != null && style.panelSprite != null)
+        {
+            background.sprite = style.panelSprite;
+            background.type = style.panelSprite.border != Vector4.zero ? Image.Type.Sliced : Image.Type.Simple;
+            background.color = Color.white;
+        }
+        else
+        {
+            background.color = new Color(0.06f, 0.05f, 0.05f, 0.88f);
+        }
+
+        lockCardText = new GameObject("Text", typeof(RectTransform)).AddComponent<TextMeshProUGUI>();
+        RectTransform textRect = lockCardText.rectTransform;
+        textRect.SetParent(rect, false);
+        textRect.anchorMin = Vector2.zero;
+        textRect.anchorMax = Vector2.one;
+        textRect.offsetMin = new Vector2(28f, 22f);
+        textRect.offsetMax = new Vector2(-28f, -22f);
+        if (style != null && style.font != null)
+        {
+            lockCardText.font = style.font;
+        }
+        lockCardText.fontSize = 30f;
+        lockCardText.enableAutoSizing = true;
+        lockCardText.fontSizeMin = 20f;
+        lockCardText.fontSizeMax = 30f;
+        lockCardText.color = style != null ? style.textColor : new Color(0.88f, 0.85f, 0.8f);
+        lockCardText.alignment = TextAlignmentOptions.MidlineLeft;
+        lockCardText.textWrappingMode = TextWrappingModes.Normal;
+        lockCardText.raycastTarget = false;
     }
 
     // Restores the normal layout and sends the camera back to the player; called whenever the inventory closes
@@ -1171,6 +1310,10 @@ public class InventoryUI : MonoBehaviour
         }
         activePuzzle = null;
         layout.Apply(false);
+        if (lockCard != null)
+        {
+            lockCard.SetActive(false);
+        }
         PuzzleCameraRig.Instance.Release();
         hintsState = null;
     }
@@ -1195,7 +1338,7 @@ public class InventoryUI : MonoBehaviour
             SetOpen(false);
             return;
         }
-        ShowMessage($"{itemName} used.");
+        ShowMessage(Loc.F("Used {0}.", itemName));
     }
 
     // ---------- Item box mode ----------
@@ -1318,7 +1461,7 @@ public class InventoryUI : MonoBehaviour
         GameSession.ItemBox.Add(data, quantity);
         RefreshBox();
         boxPanel.Select(data);
-        ShowMessage($"Stored {data.ItemName}.");
+        ShowMessage(Loc.F("Stored {0}.", data.ItemName));
     }
 
     // Takes one stack (at most a full stack) out of the selected line. It joins the stacks already carried
@@ -1339,7 +1482,7 @@ public class InventoryUI : MonoBehaviour
         {
             RefreshAllQuantities();
             RefreshBox();
-            ShowMessage($"Took {data.ItemName}.");
+            ShowMessage(Loc.F("Took {0}.", data.ItemName));
             return;
         }
         RefreshBox();
@@ -1365,7 +1508,7 @@ public class InventoryUI : MonoBehaviour
         {
             itemUI.SetTint(combineSourceColor);
         }
-        ShowMessage($"Select an item to combine with {item.ItemData.ItemName}.");
+        ShowMessage(Loc.F("Select an item to combine with {0}.", item.ItemData.ItemName));
     }
 
     // Removes the highlight and goes back to Browsing
@@ -1397,7 +1540,7 @@ public class InventoryUI : MonoBehaviour
 
         if (!ItemData.TryGetCombination(source.ItemData, target.ItemData, out ItemCombination combination))
         {
-            ShowMessage($"{source.ItemData.ItemName} and {target.ItemData.ItemName} can't be combined.");
+            ShowMessage(Loc.F("{0} and {1} can't be combined.", source.ItemData.ItemName, target.ItemData.ItemName));
             return;
         }
         if (!TryCraft(source, target, combination))
@@ -1405,7 +1548,7 @@ public class InventoryUI : MonoBehaviour
             ShowMessage("Not enough space for the combined item.");
             return;
         }
-        ShowMessage($"Created {combination.Result.ItemName}.");
+        ShowMessage(Loc.F("Created {0}.", combination.Result.ItemName));
     }
 
     // Consumes one of each ingredient and creates the result where the second (target) item was
@@ -1487,9 +1630,10 @@ public class InventoryUI : MonoBehaviour
     // ---------- Messages ----------
 
     // Shows a short message at the top of the inventory that fades out after a while
+    // Plain texts are translated here; texts with values come already filled by Loc.F
     void ShowMessage(string text)
     {
-        messageText.text = text;
+        messageText.text = Loc.T(text, false);
         messageText.alpha = 1f;
         messageText.gameObject.SetActive(true);
         messageText.transform.SetAsLastSibling();

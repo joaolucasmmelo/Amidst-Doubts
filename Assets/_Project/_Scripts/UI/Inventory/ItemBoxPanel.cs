@@ -111,7 +111,7 @@ public class ItemBoxPanel : MonoBehaviour
         }
 
         emptyText = CreateText("Empty", transform, new Vector2(0.04f, 0.4f), new Vector2(0.96f, 0.6f), TextAlignmentOptions.Center, 34f);
-        emptyText.text = "Empty";
+        emptyText.text = Loc.T("Empty");
         emptyText.color = unfocusedTitleColor;
 
         float rowHeight = (1f - TitleHeight - BottomMargin) / VisibleRows;
@@ -254,7 +254,7 @@ public class ItemBoxPanel : MonoBehaviour
         }
         scroll = Mathf.Clamp(scroll, 0, Mathf.Max(0, count - VisibleRows));
 
-        title.text = count > VisibleRows ? $"ITEM BOX  <size=70%>{selected + 1}/{count}</size>" : "ITEM BOX";
+        title.text = count > VisibleRows ? $"{Loc.T("ITEM BOX")}  <size=70%>{selected + 1}/{count}</size>" : Loc.T("ITEM BOX");
         title.color = focused ? focusedTitleColor : unfocusedTitleColor;
         emptyText.gameObject.SetActive(count == 0);
 

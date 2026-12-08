@@ -9,8 +9,8 @@ public abstract class ItemEffect : ScriptableObject
     [Tooltip("Shown in the inventory when the effect can't be applied (the item is not consumed)")]
     [SerializeField] string failMessage = "You can't use that now.";
 
-    public string SuccessMessage => successMessage;
-    public string FailMessage => failMessage;
+    public string SuccessMessage => Loc.T(successMessage);
+    public string FailMessage => Loc.T(failMessage);
 
     // Returns true if the effect was applied, which consumes one unit of the item
     public abstract bool Apply(GameObject user);

@@ -12,14 +12,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e5574b7bd8bb46c66b1630a123847ea7, type: 3}
   m_Name: HollowData
   m_EditorClassIdentifier: Assembly-CSharp::EnemyData
-  headHealth: 300
+  headHealth: 250
   headMultiplier: 5
   torsoHealth: 400
   torsoMultiplier: 1
-  armHealth: 50
+  armHealth: 40
   armMultiplier: 1
   crippledArmDamage: 0
-  legHealth: 50
+  legHealth: 40
   legMultiplier: 1
   limbDamageToTorso: 0
   deathImpulse: 4

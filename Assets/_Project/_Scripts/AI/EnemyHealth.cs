@@ -194,6 +194,7 @@ public class EnemyHealth : MonoBehaviour, IDamageable
         dead = true;
         Debug.Log($"{name} died ({part}{(HeadBurst ? ", head burst" : "")})");
         Killed?.Invoke();
+        SoundBank.Play(Sounds.HollowDeath, transform.position + Vector3.up * 1.2f, 1f);
         if (Died == null)
         {
             Destroy(gameObject);

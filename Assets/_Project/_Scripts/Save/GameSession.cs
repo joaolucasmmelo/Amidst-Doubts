@@ -73,6 +73,9 @@ public static class GameSession
     {
         Clear();
         clearOnNextLoad = false;
+        startingFresh = false;
+        loadingSave = false;
+        pendingPlacement = null;
         SceneManager.sceneLoaded -= OnSceneLoaded;
         SceneManager.sceneLoaded += OnSceneLoaded;
     }
@@ -88,6 +91,9 @@ public static class GameSession
     static bool loadingSave;
     // Where to put the player once the loaded scene is ready
     static SaveFile pendingPlacement;
+    // True from a new game / retry from the start until the next scene has loaded: the session was already
+    // wiped, and the scene being left must not write its state back into it
+    static bool startingFresh;
 
     // Forgets everything, e.g. when starting a new game
     public static void Clear()
@@ -189,11 +195,15 @@ public static class GameSession
         }
     }
 
-    // Starts fresh in the next scene (new game, retry after game over). Clearing right away would not be
-    // enough: the scene being left saves its state again while it unloads, so the reset happens on load
+    // Starts fresh in the next scene (new game, retry after game over). The session is wiped right away, because
+    // the next scene reads it in Awake (enemies, items, puzzles), before sceneLoaded runs. Until that scene has
+    // loaded, the scene being left doesn't write its state back (enemy positions, dropped items, inventory, lives).
+    // It's wiped once more on load, so nothing written in between (while the screen fades) survives either
     public static void ClearOnNextLoad()
     {
+        Clear();
         clearOnNextLoad = true;
+        startingFresh = true;
     }
 
     // True inside OnDestroy when the object is going away because its scene is unloading,
@@ -207,10 +217,12 @@ public static class GameSession
     // false while a save is being loaded (the file already has the state to use)
     public static bool SavesOnUnload(GameObject gameObject)
     {
-        return !loadingSave && IsSceneUnloading(gameObject);
+        return !DiscardsLeavingScene && IsSceneUnloading(gameObject);
     }
 
-    public static bool IsLoadingSave => loadingSave;
+    // True while a save is being loaded or a fresh start is pending: the state of the scene being left is thrown
+    // away (the save file, or nothing at all, takes its place)
+    public static bool DiscardsLeavingScene => loadingSave || startingFresh;
 
     // ---------- Save file conversion ----------
 
@@ -297,6 +309,7 @@ public static class GameSession
         Clear();
         // A pending new game/retry reset would wipe the save being loaded
         clearOnNextLoad = false;
+        startingFresh = false;
         playTimeBase = file.playTime;
         ItemDatabase database = ItemDatabase.Instance;
 
@@ -443,6 +456,7 @@ public static class GameSession
             clearOnNextLoad = false;
             Clear();
         }
+        startingFresh = false;
         loadingSave = false;
         if (pendingPlacement != null)
         {

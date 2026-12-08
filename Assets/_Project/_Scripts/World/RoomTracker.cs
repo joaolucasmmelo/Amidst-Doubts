@@ -7,8 +7,6 @@ public class RoomTracker : MonoBehaviour
 {
     [Tooltip("Seconds between room checks")]
     [SerializeField] float checkInterval = 0.2f;
-    [Tooltip("Shows the current room on screen")]
-    [SerializeField] bool showDebug;
 
     float nextCheckTime;
 
@@ -33,17 +31,5 @@ public class RoomTracker : MonoBehaviour
             CurrentRoom = room;
             RoomChanged?.Invoke(previous, room);
         }
-    }
-
-    void OnGUI()
-    {
-        if (!showDebug)
-        {
-            return;
-        }
-
-        string roomName = CurrentRoom != null ? CurrentRoom.name : "-";
-        string zoneName = CurrentZone != null ? CurrentZone.name : "-";
-        GUI.Label(new Rect(10f, 10f, 400f, 25f), $"{name}: {roomName} ({zoneName})");
     }
 }

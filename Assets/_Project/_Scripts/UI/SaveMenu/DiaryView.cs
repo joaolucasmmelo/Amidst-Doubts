@@ -20,6 +20,10 @@ public class DiaryView : MonoBehaviour
     // Pages turned toward the camera, like a book held up to read
     const float Tilt = -76f;
     const float DimAlpha = 0.82f;
+    // The PS1 screen effect (pixels, color banding) made the writing hard to read: it fades out while the
+    // diary is up and comes back as it goes
+    static readonly int PS1StrengthId = Shader.PropertyToID("_PS1Strength");
+    float ps1Strength = -1f;
 
     public RectTransform LeftPage { get; private set; }
     public RectTransform RightPage { get; private set; }
@@ -92,10 +96,12 @@ public class DiaryView : MonoBehaviour
 
         HideViewmodel();
         CreateDim();
+        ps1Strength = Shader.GetGlobalFloat(PS1StrengthId);
 
         time = 0f;
         state = State.Flying;
         Apply(0f);
+        SoundBank.Play(Sounds.DiaryOpen, viewCamera.transform.position, 0.9f, 0f);
         return true;
     }
 
@@ -109,6 +115,7 @@ public class DiaryView : MonoBehaviour
             return;
         }
         onReturned = onDone;
+        SoundBank.Play(Sounds.DiaryClose, viewCamera != null ? viewCamera.transform.position : diaryTransform.position, 0.9f, 0f);
         // Arms and gun come back right away, and the writing goes: it's only the book flying back now
         ShowViewmodel();
         if (LeftPage != null) LeftPage.gameObject.SetActive(false);
@@ -126,6 +133,11 @@ public class DiaryView : MonoBehaviour
     // Puts everything back at once (end of the return, scene change, menu destroyed)
     public void Clear()
     {
+        if (ps1Strength >= 0f)
+        {
+            Shader.SetGlobalFloat(PS1StrengthId, ps1Strength);
+            ps1Strength = -1f;
+        }
         if (diaryTransform != null)
         {
             diaryTransform.localPosition = restLocalPosition;
@@ -214,6 +226,10 @@ public class DiaryView : MonoBehaviour
         if (dim != null)
         {
             dim.color = new Color(0f, 0f, 0f, DimAlpha * shown);
+        }
+        if (ps1Strength > 0f)
+        {
+            Shader.SetGlobalFloat(PS1StrengthId, ps1Strength * (1f - shown));
         }
     }
 

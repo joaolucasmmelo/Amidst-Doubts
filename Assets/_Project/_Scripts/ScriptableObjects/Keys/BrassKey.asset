@@ -15,15 +15,15 @@ MonoBehaviour:
   itemType: 0
   itemName: "Chave de Lat\xE3o"
   description: "Uma chave pequena com um emblema de lat\xE3o na cabe\xE7a."
-  icon: {fileID: 0}
+  icon: {fileID: 21300000, guid: db1d83c76bcc52a9ca039bd88947aca6, type: 3}
   width: 1
   height: 1
   useEffect: {fileID: 0}
   drinkOnUse: 0
   stackable: 0
   maxStack: 10
-  inspectModel: {fileID: 0}
-  worldPrefab: {fileID: 0}
+  inspectModel: {fileID: 730698074283026247, guid: cabf55548811323e79440961f9701dc9, type: 3}
+  worldPrefab: {fileID: 5620337395939906800, guid: 3047a88318d1ec9aa9213f09f32d8c1c, type: 3}
   discardable: 0
   combinations: []
   id: 5bf2fe3a72cf1c54c8d6b320769bb00c

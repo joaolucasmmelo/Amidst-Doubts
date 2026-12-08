@@ -54,8 +54,8 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 0.16, y: 0.03165515, z: 0.054703534}
-  m_Center: {x: 0, y: 0.015827576, z: 0}
+  m_Size: {x: 0.2, y: 0.03956894, z: 0.06837942}
+  m_Center: {x: 0.000000007450581, y: 0.01978447, z: 0}
 --- !u!114 &5694641280968961930
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -96,18 +96,6 @@ PrefabInstance:
     - target: {fileID: 209700951459291444, guid: 0434386581cb891629064a86a35a38ea, type: 3}
       propertyPath: m_Name
       value: Ammo9mmBox
-      objectReference: {fileID: 0}
-    - target: {fileID: 4701232439242716288, guid: 0434386581cb891629064a86a35a38ea, type: 3}
-      propertyPath: m_LocalScale.x
-      value: 3
-      objectReference: {fileID: 0}
-    - target: {fileID: 4701232439242716288, guid: 0434386581cb891629064a86a35a38ea, type: 3}
-      propertyPath: m_LocalScale.y
-      value: 3
-      objectReference: {fileID: 0}
-    - target: {fileID: 4701232439242716288, guid: 0434386581cb891629064a86a35a38ea, type: 3}
-      propertyPath: m_LocalScale.z
-      value: 3
       objectReference: {fileID: 0}
     - target: {fileID: 4701232439242716288, guid: 0434386581cb891629064a86a35a38ea, type: 3}
       propertyPath: m_LocalPosition.x

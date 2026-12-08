@@ -49,14 +49,17 @@ public class ItemData : ScriptableObject
     public int MaxStack => stackable ? maxStack : 1;
 
     public ItemType Type => itemType;
-    public string ItemName => itemName;
-    public string Description => description;
+    // In the current language (see Loc)
+    public string ItemName => Loc.T(itemName);
+    public string Description => Loc.T(description);
     public Sprite Icon => icon;
     public int Width => width;
     public int Height => height;
 
     public ItemEffect UseEffect => useEffect;
     public bool DrinkOnUse => drinkOnUse;
+    // Keys (BrassKey, IronKey, PadlockKey...) stay in the inventory after opening their lock
+    public bool IsKey => name.EndsWith("Key");
     public GameObject InspectModel => inspectModel;
     public GameObject WorldPrefab => worldPrefab;
     public bool Discardable => discardable;
