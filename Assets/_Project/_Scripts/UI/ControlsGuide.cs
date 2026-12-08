@@ -53,6 +53,7 @@ public class ControlsGuide : MonoBehaviour
         "Combine items in the inventory to make them stronger (herbs, for example).",
         "Write in the diaries to save your progress. Each entry uses one Ink.",
         "The creatures never enter the safe rooms.",
+        "Hurt or out of breath, your aim shakes. Stand still while aiming to steady your hand.",
     };
 
     // Names of the menu's background pieces, which stay visible behind the page
@@ -354,7 +355,7 @@ public class ControlsGuide : MonoBehaviour
         }
 
         // Tips across the bottom
-        RectTransform tipsBlock = Piece("Tips", new Vector2(150f, -790f), new Vector2(1620f, 150f));
+        RectTransform tipsBlock = Piece("Tips", new Vector2(150f, -790f), new Vector2(1620f, 194f));
         for (int i = 0; i < Tips.Length; i++)
         {
             TextMeshProUGUI tip = Text($"Tip{i}", tipsBlock, 28f, TextAlignmentOptions.TopLeft, DimBone, font);

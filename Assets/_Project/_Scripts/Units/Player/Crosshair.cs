@@ -3,7 +3,8 @@ using UnityEngine.UI;
 
 // Crosshair: four strokes in a cross with an open center. The gap is the real spread of the next shot on screen
 // (PlayerShooting.CurrentSpread through the camera's field of view): it opens from the hip, walking and after
-// shooting, and closes when aiming. Built in code on its own overlay canvas (PlayerShooting adds this)
+// shooting, and closes when aiming. Always at the screen center: the aim shake moves the whole view (PlayerCamera).
+// Built in code on its own overlay canvas (PlayerShooting adds this)
 [RequireComponent(typeof(PlayerShooting))]
 public class Crosshair : MonoBehaviour
 {

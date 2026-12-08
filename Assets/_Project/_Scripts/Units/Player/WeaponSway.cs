@@ -4,7 +4,8 @@ using UnityEngine;
 // ease back into place with a little spring (the arms and gun animations do the walking bob).
 // Turning right, they drag to the left, tilt into the turn and catch up when the view stops. Goes on the arms model
 // (SK_FP_Arms_Pistol; the gun is its child), whose parent turns with the view. Not on the ViewmodelHolder: the camera
-// is in there too. Works on top of the arms and gun animations (they move the bones, this the model's root)
+// is in there too. Works on top of the arms and gun animations (they move the bones, this the model's root).
+// The aim shake (AimNoise) needs nothing here: it turns the whole view (PlayerCamera), and the gun turns with it
 public class WeaponSway : MonoBehaviour
 {
     [Header("Lag (rotation)")]
@@ -69,6 +70,7 @@ public class WeaponSway : MonoBehaviour
     bool hasBodyPosition;
     // Movement inertia spring: x = sideways, y = forward/back (meters), z = tilt (degrees)
     Vector3 trail, trailVelocity;
+
 
     void Awake()
     {

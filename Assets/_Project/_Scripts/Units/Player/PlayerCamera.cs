@@ -82,7 +82,22 @@ public class PlayerCamera : MonoBehaviour
             xRotation = Mathf.Clamp(xRotation, -90f, 90f);
         }
 
-        transform.rotation = Quaternion.Euler(xRotation, yRotation, 0f);
+        // The shaking hand (AimNoise) moves the whole view, gun included: added on top of where the player looks,
+        // never stored, so the mouse fights it instead of it pulling the view away for good
+        Vector2 shake = AimShake();
+        transform.rotation = Quaternion.Euler(xRotation - shake.y, yRotation + shake.x, 0f);
         orientation.rotation = Quaternion.Euler(0f, yRotation, 0f);
+    }
+
+    AimNoise aimNoise;
+
+    // Degrees off where the player looks (x right, y up). The AimNoise is added by PlayerShooting on the player
+    Vector2 AimShake()
+    {
+        if (aimNoise == null)
+        {
+            aimNoise = GetComponentInParent<AimNoise>();
+        }
+        return aimNoise != null ? aimNoise.Offset : Vector2.zero;
     }
 }
