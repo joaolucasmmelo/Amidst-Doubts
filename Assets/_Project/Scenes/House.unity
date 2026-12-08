@@ -18683,14 +18683,33 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 7465436584404547208, guid: 9e11ad5154fa415dca7f8da988d17d77, type: 3}
-      propertyPath: stingers.Array.size
-      value: 0
+    - target: {fileID: 6284287975686263065, guid: 9e11ad5154fa415dca7f8da988d17d77, type: 3}
+      propertyPath: m_ActionEvents.Array.size
+      value: 21
+      objectReference: {fileID: 0}
+    - target: {fileID: 6284287975686263065, guid: 9e11ad5154fa415dca7f8da988d17d77, type: 3}
+      propertyPath: m_ActionEvents.Array.data[19].m_ActionId
+      value: 3b9d7e21-5c4a-4f8e-b6d2-9a1e0c7f4b58
+      objectReference: {fileID: 0}
+    - target: {fileID: 6284287975686263065, guid: 9e11ad5154fa415dca7f8da988d17d77, type: 3}
+      propertyPath: m_ActionEvents.Array.data[20].m_ActionId
+      value: 7c1e5b0a-3f42-4d8e-9a61-2b8f4e6d1c93
+      objectReference: {fileID: 0}
+    - target: {fileID: 6284287975686263065, guid: 9e11ad5154fa415dca7f8da988d17d77, type: 3}
+      propertyPath: m_ActionEvents.Array.data[19].m_ActionName
+      value: 'Player/Aim[/Mouse/rightButton]'
+      objectReference: {fileID: 0}
+    - target: {fileID: 6284287975686263065, guid: 9e11ad5154fa415dca7f8da988d17d77, type: 3}
+      propertyPath: m_ActionEvents.Array.data[20].m_ActionName
+      value: 'Player/Sprint[/Keyboard/leftShift]'
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 112734115373780076, guid: 9e11ad5154fa415dca7f8da988d17d77, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 177913471}
   m_SourcePrefab: {fileID: 100100000, guid: 9e11ad5154fa415dca7f8da988d17d77, type: 3}
 --- !u!114 &177913456 stripped
 MonoBehaviour:
@@ -18719,6 +18738,38 @@ GameObject:
   m_CorrespondingSourceObject: {fileID: 112734115373780076, guid: 9e11ad5154fa415dca7f8da988d17d77, type: 3}
   m_PrefabInstance: {fileID: 177913455}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &177913471
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 177913458}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 147d20932a24abb3cb44310f6ee5789e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AimNoise
+  frequency: 0.45
+  octaves: 3
+  lacunarity: 2.2
+  gain: 0.5
+  breathSpeedUp: 1.2
+  baseSway: 2
+  hurtSway: 3
+  hurtFromLives: 3
+  breathSway: 1.6
+  recoilSway: 1.2
+  breathBuildTime: 3
+  breathRecoverTime: 4
+  recoilRecoverTime: 1
+  recoilKickUp: 5
+  recoilKickSide: 0.4
+  recoilReturnTime: 0.18
+  steadyTime: 1
+  steadyFactor: 0.6
+  hipFactor: 1.3
+  aimFactor: 1
 --- !u!114 &178382380 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 6747123064151358084, guid: 39b545b322edb89afa9d0316aacefbdd, type: 3}

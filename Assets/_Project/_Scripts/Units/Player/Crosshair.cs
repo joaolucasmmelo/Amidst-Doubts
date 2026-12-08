@@ -3,8 +3,8 @@ using UnityEngine.UI;
 
 // Crosshair: four strokes in a cross with an open center. The gap is the real spread of the next shot on screen
 // (PlayerShooting.CurrentSpread through the camera's field of view): it opens from the hip, walking and after
-// shooting, and closes when aiming. Its center drifts with the shaking aim (PlayerShooting.AimOffset), so it shows
-// where the shot will go. Built in code on its own overlay canvas (PlayerShooting adds this)
+// shooting, and closes when aiming. Always at the screen center: the aim shake moves the whole view (PlayerCamera).
+// Built in code on its own overlay canvas (PlayerShooting adds this)
 [RequireComponent(typeof(PlayerShooting))]
 public class Crosshair : MonoBehaviour
 {
@@ -87,24 +87,10 @@ public class Crosshair : MonoBehaviour
         float goal = Mathf.Max(minGap, SpreadInPixels());
         gap = Mathf.Lerp(gap, goal, 1f - Mathf.Exp(-follow * Time.deltaTime));
         float offset = gap + length * 0.5f;
-        Vector2 center = new Vector2(AngleInPixels(shooting.AimOffset.x), AngleInPixels(shooting.AimOffset.y));
-        strokes[0].anchoredPosition = center + new Vector2(0f, offset);
-        strokes[1].anchoredPosition = center + new Vector2(0f, -offset);
-        strokes[2].anchoredPosition = center + new Vector2(-offset, 0f);
-        strokes[3].anchoredPosition = center + new Vector2(offset, 0f);
-    }
-
-    // An angle off the view's center, in canvas pixels through the camera's current (zoomed) field of view
-    float AngleInPixels(float degrees)
-    {
-        Camera view = shooting.ViewCamera;
-        if (view == null)
-        {
-            return 0f;
-        }
-        float halfView = Mathf.Tan(view.fieldOfView * 0.5f * Mathf.Deg2Rad);
-        float scale = canvas.scaleFactor > 0f ? canvas.scaleFactor : 1f;
-        return Mathf.Tan(degrees * Mathf.Deg2Rad) / halfView * (Screen.height * 0.5f) / scale;
+        strokes[0].anchoredPosition = new Vector2(0f, offset);
+        strokes[1].anchoredPosition = new Vector2(0f, -offset);
+        strokes[2].anchoredPosition = new Vector2(-offset, 0f);
+        strokes[3].anchoredPosition = new Vector2(offset, 0f);
     }
 
     // The spread cone's radius on screen: the same angle seen through the camera's current (zoomed) field of view

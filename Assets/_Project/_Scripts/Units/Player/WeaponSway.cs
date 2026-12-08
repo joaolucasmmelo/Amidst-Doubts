@@ -5,7 +5,7 @@ using UnityEngine;
 // Turning right, they drag to the left, tilt into the turn and catch up when the view stops. Goes on the arms model
 // (SK_FP_Arms_Pistol; the gun is its child), whose parent turns with the view. Not on the ViewmodelHolder: the camera
 // is in there too. Works on top of the arms and gun animations (they move the bones, this the model's root).
-// The gun also turns with the aim shake (AimNoise), so it points where the crosshair drifted
+// The aim shake (AimNoise) needs nothing here: it turns the whole view (PlayerCamera), and the gun turns with it
 public class WeaponSway : MonoBehaviour
 {
     [Header("Lag (rotation)")]
@@ -71,10 +71,6 @@ public class WeaponSway : MonoBehaviour
     // Movement inertia spring: x = sideways, y = forward/back (meters), z = tilt (degrees)
     Vector3 trail, trailVelocity;
 
-    [Header("Aim shake")]
-    [Tooltip("How much of the aim shake (AimNoise) the gun follows (1 = points exactly where the shot goes)")]
-    [SerializeField] float aimShakeFollow = 1f;
-    AimNoise aimNoise;
 
     void Awake()
     {
@@ -84,13 +80,6 @@ public class WeaponSway : MonoBehaviour
         // reports the last of the moves it makes each frame, the gravity one)
         CharacterController controller = GetComponentInParent<CharacterController>();
         body = controller != null ? controller.transform : null;
-    }
-
-    // The aim shake lives on the shooting object, added in its Awake: looked up once every Awake has run
-    void Start()
-    {
-        Transform root = body != null ? body : transform.root;
-        aimNoise = root.GetComponentInChildren<AimNoise>(true);
     }
 
     void LateUpdate()
@@ -143,9 +132,7 @@ public class WeaponSway : MonoBehaviour
         {
             ResetMotion();
         }
-        // Aim shake, turned in the view's own axes (up is a negative pitch), whatever the model's own rotation
-        Vector2 shake = aimNoise != null ? aimNoise.Offset * aimShakeFollow : Vector2.zero;
-        transform.localRotation = Quaternion.Euler(-shake.y, shake.x, 0f) * baseLocalRotation * Quaternion.Euler(angles.x, angles.y, angles.z + trail.z);
+        transform.localRotation = baseLocalRotation * Quaternion.Euler(angles.x, angles.y, angles.z + trail.z);
         transform.localPosition = baseLocalPosition + new Vector3(shift.x + trail.x, shift.y, trail.y);
     }
 

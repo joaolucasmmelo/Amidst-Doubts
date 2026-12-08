@@ -318,9 +318,9 @@ public class PlayerShooting : MonoBehaviour
     void Shoot()
     {
         Vector3 origin = shootOrigin.position;
-        // Where the shaking hand points, then somewhere inside the current spread around it; the shot widens the
-        // spread and jolts the hand
-        Vector3 aimed = aimNoise != null ? aimNoise.Apply(shootOrigin.forward, shootOrigin.right, shootOrigin.up) : shootOrigin.forward;
+        // Straight out of the view, which the shaking hand already turned (PlayerCamera), then somewhere inside the
+        // current spread around it; the shot widens the spread and jolts the hand
+        Vector3 aimed = shootOrigin.forward;
         Vector3 direction = SpreadDirection(aimed);
         addedSpread = Mathf.Min(addedSpread + shotSpread, maxShotSpread);
         if (aimNoise != null)
