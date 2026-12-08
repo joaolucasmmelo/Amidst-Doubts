@@ -2,8 +2,9 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-// Hitscan shooting: casts a ray from the shoot origin (the camera) and damages what it hits. Shots stray inside a
-// spread cone (wider from the hip, walking and right after shooting); holding Aim zooms in and narrows it
+// Hitscan shooting: casts a ray from the shoot origin (the camera) and damages what it hits. Shots go where the aim
+// drifted to (AimNoise: noise over time, worse hurt, out of breath and after a shot) and stray inside a spread cone
+// around it (wider from the hip, walking and right after shooting); holding Aim zooms in and narrows it
 public class PlayerShooting : MonoBehaviour
 {
     [SerializeField] Transform shootOrigin;
@@ -79,12 +80,15 @@ public class PlayerShooting : MonoBehaviour
     // Half-angle (degrees) of the cone the next shot can go into: the crosshair opens and closes with it
     public float CurrentSpread { get; private set; }
     public Camera ViewCamera => viewCamera;
+    // Where the aim drifted off the screen center (degrees, x right, y up): the crosshair and the gun follow it
+    public Vector2 AimOffset => aimNoise != null ? aimNoise.Offset : Vector2.zero;
 
     InputAction aimAction;
     Camera viewCamera;
     float baseFieldOfView;
     float addedSpread;
     Vector3 lastPlayerPosition;
+    AimNoise aimNoise;
 
     void Awake()
     {
@@ -123,6 +127,12 @@ public class PlayerShooting : MonoBehaviour
         if (player != null)
         {
             lastPlayerPosition = player.transform.position;
+        }
+        // The aim drift (before the crosshair, which reads it from here)
+        aimNoise = GetComponent<AimNoise>();
+        if (aimNoise == null)
+        {
+            aimNoise = gameObject.AddComponent<AimNoise>();
         }
         // The crosshair reads the spread from here
         if (GetComponent<Crosshair>() == null)
@@ -308,9 +318,15 @@ public class PlayerShooting : MonoBehaviour
     void Shoot()
     {
         Vector3 origin = shootOrigin.position;
-        // Never dead on: somewhere inside the current spread, then the shot widens it
-        Vector3 direction = SpreadDirection(shootOrigin.forward);
+        // Where the shaking hand points, then somewhere inside the current spread around it; the shot widens the
+        // spread and jolts the hand
+        Vector3 aimed = aimNoise != null ? aimNoise.Apply(shootOrigin.forward, shootOrigin.right, shootOrigin.up) : shootOrigin.forward;
+        Vector3 direction = SpreadDirection(aimed);
         addedSpread = Mathf.Min(addedSpread + shotSpread, maxShotSpread);
+        if (aimNoise != null)
+        {
+            aimNoise.Kick();
+        }
 
         bool landed = CastShot(origin, direction, out RaycastHit hit);
         // A boss the shot passes or lands close to notices it

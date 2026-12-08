@@ -65,6 +65,8 @@ public static class LocTable
         ("Write in the diaries to save your progress. Each entry uses one Ink.",
             "Escreva nos diários para salvar o progresso. Cada registro gasta uma Tinta."),
         ("The creatures never enter the safe rooms.", "As criaturas nunca entram nas salas seguras."),
+        ("Hurt or out of breath, your aim shakes. Stand still while aiming to steady your hand.",
+            "Ferido ou ofegante, sua mira treme. Fique parado mirando para firmar a mão."),
 
         // ---------- Pause ----------
         ("Paused", "Pausado"),
